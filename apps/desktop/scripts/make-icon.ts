@@ -1,59 +1,41 @@
 /**
- * Draws the app icon with Motif's own engine: a slime on a dark tile, 32x32, enlarged to
- * 1024x1024 without smoothing. Writes build-resources/icon.png, which electron-builder turns
- * into the macOS icon. Run it again after changing the drawing.
+ * Draws the app icon with Motif's own engine: the Motif mark from the editor's top bar on a
+ * dark tile, 32x32, enlarged to 1024x1024 without smoothing. Writes build-resources/icon.png,
+ * which electron-builder turns into the macOS icon. Run it again after changing the drawing.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { encodePng, scaleNearest } from "@motif/codecs";
 import { applyOps, createSprite, decodeRows, flattenFrame } from "@motif/core";
 
-// 1 tile, 2 tile edge, 3 outline, 4 body, 5 light, 6 shine, 7 eye, 8 shadow
-const PALETTE = [
-  "#1d1f27",
-  "#2b2e3a",
-  "#173a22",
-  "#46b04a",
-  "#8fe06a",
-  "#f4ffe8",
-  "#0e1116",
-  "#2f7d32",
+// 1 tile, 2 tile edge, then the mark's colours as the editor defines them in styles.css:
+// 3 --agent, 4 --accent, 5 --human.
+const PALETTE = ["#1d1f27", "#2b2e3a", "#c58bff", "#7c9cff", "#5fd4a0"];
+
+/** A rounded tile with an edge, leaving the margin macOS icons have. */
+const TILE = [
+  "................................",
+  "................................",
+  "....222222222222222222222222....",
+  "...21111111111111111111111112...",
+  ...Array.from({ length: 24 }, () => "..2111111111111111111111111112.."),
+  "...21111111111111111111111112...",
+  "....222222222222222222222222....",
+  "................................",
+  "................................",
 ];
 
-const ROWS = [
-  "................................",
-  "................................",
-  "....222222222222222222222222....",
-  "...21111111111111111111111112...",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111133333311111111112..",
-  "..2111111113344444433111111112..",
-  "..2111111134455444444311111112..",
-  "..2111111344566544444431111112..",
-  "..2111113444556544444443111112..",
-  "..2111113444455444444443111112..",
-  "..2111134444444444444444311112..",
-  "..2111134447744447744444311112..",
-  "..2111134447744447744444311112..",
-  "..2111134444444444444444311112..",
-  "..2111134444444444444484311112..",
-  "..2111134444444444444884311112..",
-  "..2111134888444444448884311112..",
-  "..2111113888888888888883111112..",
-  "..2111111333333333333331111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "..2111111111111111111111111112..",
-  "...21111111111111111111111112...",
-  "....222222222222222222222222....",
-  "................................",
-  "................................",
+/**
+ * The mark, in its own 16x16 units: a purple block top left, a blue one bottom right, and two
+ * small green ones where they meet. Kept in step with .logo in the editor's styles.css.
+ */
+const MARK = [
+  { x: 0, y: 0, width: 8, height: 8, color: 3 },
+  { x: 8, y: 8, width: 8, height: 8, color: 4 },
+  { x: 8, y: 0, width: 4, height: 4, color: 5 },
+  { x: 4, y: 12, width: 4, height: 4, color: 5 },
 ];
+const MARK_ORIGIN = { x: 8, y: 8 };
 
 const sprite = createSprite({
   id: "icon",
@@ -62,13 +44,21 @@ const sprite = createSprite({
   height: 32,
   palette: PALETTE,
 });
+const target = { layer: "L1", frame: "F1" };
 applyOps(sprite, [
   {
     type: "paint_grid",
-    target: { layer: "L1", frame: "F1" },
+    target,
     at: { x: 0, y: 0 },
-    grid: decodeRows(ROWS, "compact"),
+    grid: decodeRows(TILE, "compact"),
   },
+  ...MARK.map(({ color, ...rect }) => ({
+    type: "rect" as const,
+    target,
+    rect: { ...rect, x: rect.x + MARK_ORIGIN.x, y: rect.y + MARK_ORIGIN.y },
+    color,
+    filled: true,
+  })),
 ]);
 const scale = 32;
 const png = encodePng(
