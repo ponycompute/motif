@@ -1,9 +1,10 @@
 import type { Rect, Sprite } from "@motif/core";
-import { Bot, RotateCcw, User } from "lucide-react";
+import { RotateCcw, User } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { IDLE_FRAME_MS, SLIME_SIZE, type SlimeStage } from "../art/slime";
 import { blankSlime, idleSlime, paintStage } from "../art/sprite";
+import { AgentIcon } from "../components/agent-icon";
 import { Mark } from "../components/mark";
 import { PixelCanvas } from "../components/pixel-canvas";
 
@@ -236,8 +237,8 @@ export function AgentDemo() {
                   transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                   className="group flex items-start gap-2 rounded-md px-2 py-1.5"
                 >
-                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-agent/15 text-agent">
-                    <Bot size={12} strokeWidth={2} />
+                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-raised text-ink">
+                    <AgentIcon logo="claude" size={12} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 block text-[12.5px] leading-snug">

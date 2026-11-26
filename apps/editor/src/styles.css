@@ -655,6 +655,20 @@ button:disabled {
   color: var(--agent);
 }
 
+/* An agent with a logo gets a neutral disc, so the logo keeps its own colours. */
+.entry.agent .avatar.branded {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.agent-logo {
+  display: inline-block;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
 .entry.human .avatar {
   background: var(--human-soft);
   color: var(--human);

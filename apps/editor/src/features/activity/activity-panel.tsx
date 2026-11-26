@@ -1,5 +1,6 @@
-import type { TransactionSummary } from "@motif/session";
+import { agentBrand, type TransactionSummary } from "@motif/session";
 import { Bot, RotateCcw, User } from "lucide-react";
+import { AgentIcon } from "./agent-icon";
 
 interface ActivityPanelProps {
   history: TransactionSummary[];
@@ -52,14 +53,24 @@ export function ActivityPanel({ history, onRevert }: ActivityPanelProps) {
       ) : (
         <ol className="entries">
           {edits.map((entry) => {
-            const Avatar = entry.actor.kind === "agent" ? Bot : User;
             return (
               <li
                 key={entry.id}
                 className={`entry ${entry.actor.kind}${entry.reverted ? " reverted" : ""}`}
               >
-                <span className="avatar" aria-hidden>
-                  <Avatar size={13} strokeWidth={2} />
+                <span
+                  className={
+                    entry.actor.kind === "agent" && agentBrand(entry.actor.name)
+                      ? "avatar branded"
+                      : "avatar"
+                  }
+                  aria-hidden
+                >
+                  {entry.actor.kind === "agent" ? (
+                    <AgentIcon name={entry.actor.name} />
+                  ) : (
+                    <User size={13} strokeWidth={2} />
+                  )}
                 </span>
                 <div className="entry-body">
                   <div className="entry-title">

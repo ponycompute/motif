@@ -1,3 +1,4 @@
+export { type AgentBrand, agentBrand, agentDisplayName } from "./agents";
 export {
   AGENT_LABELS,
   AGENT_NAMES,

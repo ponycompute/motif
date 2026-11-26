@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@lobehub/icons-static-svg": "^1.106.0",
     "@motif/core": "workspace:*",
     "@motif/session": "workspace:*",
     "lucide-react": "^1.81.0",

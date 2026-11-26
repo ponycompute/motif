@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { createMotifMcpServer, type ProjectFileAccess } from "@motif/mcp";
 import type { Session } from "@motif/session";
+import { agentDisplayName } from "@motif/session";
 import { VERSION } from "../install/package-name";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -76,7 +77,9 @@ export function createMcpEndpoint(
       actor: () => ({
         kind: "agent",
         id: `agent:${sessionId.slice(0, 8)}`,
-        name: server.server.getClientVersion()?.name ?? "Agent",
+        name: agentDisplayName(
+          server.server.getClientVersion()?.name ?? "Agent",
+        ),
       }),
     });
     await server.connect(transport);

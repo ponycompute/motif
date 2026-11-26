@@ -1,5 +1,5 @@
 import { diffFrames } from "@motif/core";
-import { Bot, RotateCcw, User } from "lucide-react";
+import { RotateCcw, User } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   siAseprite,
@@ -10,6 +10,7 @@ import {
 } from "simple-icons";
 import { IDLE_FRAME_MS } from "../art/slime";
 import { changedFromPrevious, idleSlime } from "../art/sprite";
+import { AgentIcon, type AgentLogo } from "../components/agent-icon";
 import { BrandIcon } from "../components/brand-icon";
 import { ChangeOutline } from "../components/change-outline";
 import { PixelCanvas } from "../components/pixel-canvas";
@@ -105,21 +106,35 @@ function ContactSheet() {
 }
 
 function History() {
-  const rows = [
+  const rows: {
+    actor: string;
+    logo: AgentLogo | null;
+    label: string;
+    detail: string;
+    reverted: boolean;
+  }[] = [
     {
-      actor: "agent",
+      actor: "Claude Code",
+      logo: "claude",
       label: "Ground shadow",
       detail: "T5 · 18 px",
       reverted: false,
     },
-    { actor: "human", label: "Pencil", detail: "T4 · 6 px", reverted: false },
     {
-      actor: "agent",
+      actor: "You",
+      logo: null,
+      label: "Pencil",
+      detail: "T4 · 6 px",
+      reverted: false,
+    },
+    {
+      actor: "Cursor",
+      logo: "cursor",
       label: "Spiky crown",
       detail: "T3 · 41 px",
       reverted: true,
     },
-  ] as const;
+  ];
   return (
     <ol className="product-dark w-full max-w-[300px] rounded-[10px] border border-line bg-surface p-1.5 text-ink">
       {rows.map((row) => (
@@ -129,21 +144,23 @@ function History() {
         >
           <span
             className={`grid size-5 shrink-0 place-items-center rounded-full ${
-              row.actor === "agent"
-                ? "bg-agent/15 text-agent"
-                : "bg-human/15 text-human"
+              row.logo ? "bg-raised text-ink" : "bg-human/15 text-human"
             }`}
           >
-            {row.actor === "agent" ? <Bot size={12} /> : <User size={12} />}
+            {row.logo ? (
+              <AgentIcon logo={row.logo} size={12} />
+            ) : (
+              <User size={12} />
+            )}
           </span>
           <span className="min-w-0 flex-1">
             <span
               className={`block truncate text-[12.5px] ${row.reverted ? "text-faint line-through" : ""}`}
             >
               <span
-                className={`font-semibold ${row.actor === "agent" ? "text-agent" : "text-human"}`}
+                className={`font-semibold ${row.logo ? "text-agent" : "text-human"}`}
               >
-                {row.actor === "agent" ? "Claude Code" : "You"}
+                {row.actor}
               </span>{" "}
               {row.label}
             </span>
@@ -219,7 +236,7 @@ export function Features() {
           <Cell
             className="h-full"
             title="Undo any one step"
-            text="Every edit is named and attributed. Revert the agent's crown and keep the shadow it drew after."
+            text="Every edit is named and attributed, whichever agent made it. Revert the crown and keep everything drawn after it."
           >
             <History />
           </Cell>
