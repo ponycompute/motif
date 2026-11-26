@@ -218,11 +218,13 @@ export function AgentDemo() {
             </AnimatePresence>
           </div>
         </div>
-        <div className="hidden border-l border-line sm:block">
+        {/* The canvas sets the height; the list is laid over its column so new entries push
+            old ones out of view instead of making the demo taller. */}
+        <div className="relative hidden border-l border-line sm:block">
           <div className="px-4 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
             Activity
           </div>
-          <ol className="flex flex-col gap-0.5 px-2 pb-3">
+          <ol className="absolute inset-x-0 bottom-0 top-9 flex flex-col gap-0.5 overflow-hidden px-2 pb-3 [mask-image:linear-gradient(to_bottom,black_75%,transparent)]">
             <AnimatePresence initial={false}>
               {entries.slice(0, 6).map((entry) => (
                 <motion.li
