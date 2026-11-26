@@ -1,6 +1,12 @@
 import path from "node:path";
 import { BrowserWindow, shell, type WebContents } from "electron";
 import { navigationAction } from "../window/navigation";
+import {
+  editorUrlForWindow,
+  fullScreenScript,
+  TRAFFIC_LIGHT_POSITION,
+  usesInsetTitleBar,
+} from "../window/title-bar";
 import { createKeptDaemons } from "./kept-daemons";
 import { connectProject, type ProjectConnection } from "./project-daemon";
 
@@ -104,7 +110,14 @@ export function createProjectWindows(
       minWidth: 720,
       minHeight: 480,
       show: false,
-      backgroundColor: "#17181c",
+      // The editor's background, so the window never flashes white while it loads.
+      backgroundColor: "#191a1f",
+      ...(usesInsetTitleBar(process.platform)
+        ? {
+            titleBarStyle: "hidden" as const,
+            trafficLightPosition: TRAFFIC_LIGHT_POSITION,
+          }
+        : {}),
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
@@ -140,9 +153,19 @@ export function createProjectWindows(
       }
     });
     keepToEditor(window.webContents, new URL(connection.editorUrl).origin);
+    const tellFullScreen = (): void => {
+      void window.webContents
+        .executeJavaScript(fullScreenScript(window.isFullScreen()))
+        .catch(() => {});
+    };
+    window.on("enter-full-screen", tellFullScreen);
+    window.on("leave-full-screen", tellFullScreen);
+    window.webContents.on("did-finish-load", tellFullScreen);
 
     try {
-      await window.loadURL(connection.editorUrl);
+      await window.loadURL(
+        editorUrlForWindow(connection.editorUrl, process.platform),
+      );
     } catch (error) {
       window.destroy();
       throw error;

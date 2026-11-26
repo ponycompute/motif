@@ -30,6 +30,7 @@ import { usePlayback } from "./features/timeline/use-playback";
 import { ToolRail } from "./features/tools/tool-rail";
 import { type Tool, toolForKey } from "./features/tools/tools";
 import { IconButton } from "./features/ui/icon-button";
+import { folderName, useWindowTitleBar } from "./features/window/title-bar";
 
 const STATUS_TEXT = {
   connecting: "Connecting…",
@@ -64,6 +65,8 @@ export function App({ client }: { client: DocumentClient }) {
   const hasWork = state.history.length > 0;
   const drop = useFileDrop(client, hasWork);
   const viewport = useViewport(sprite?.width ?? 0, sprite?.height ?? 0);
+  const titleBar = useWindowTitleBar();
+  const project = state.hello?.projectDirectory;
 
   // A selection can outlive what it points at: an agent may delete the layer or frame.
   const activeLayer =
@@ -227,7 +230,14 @@ export function App({ client }: { client: DocumentClient }) {
 
   return (
     <div
-      className={drop.dragging ? "app dropping" : "app"}
+      className={[
+        "app",
+        drop.dragging && "dropping",
+        titleBar.draggable && "window-titlebar",
+        titleBar.trafficLights && "traffic-lights",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       // A stable hook for automation, such as the desktop app's smoke test.
       data-connection={state.status}
       style={
@@ -271,6 +281,16 @@ export function App({ client }: { client: DocumentClient }) {
         <div className="document-title">
           {sprite && (
             <>
+              {project && (
+                <>
+                  <span className="project-name" title={project}>
+                    {folderName(project)}
+                  </span>
+                  <span className="title-separator" aria-hidden>
+                    /
+                  </span>
+                </>
+              )}
               <span className="sprite-name">{sprite.name}</span>
               <button
                 type="button"

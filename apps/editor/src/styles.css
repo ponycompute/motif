@@ -176,6 +176,17 @@ button:disabled {
   min-width: 0;
 }
 
+.project-name {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-separator {
+  color: var(--faint);
+}
+
 .sprite-name {
   font-weight: 600;
   overflow: hidden;
@@ -1694,4 +1705,22 @@ kbd {
   font-family: inherit;
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* The desktop app on macOS: the top bar is the title bar. */
+.app.traffic-lights .topbar {
+  padding-left: 84px;
+}
+
+.app.window-titlebar .topbar {
+  -webkit-app-region: drag;
+}
+
+/* A dialog can reach up over the top bar in a short window; it must get the clicks. */
+.app.window-titlebar:has(dialog[open]) .topbar {
+  -webkit-app-region: no-drag;
+}
+
+.app.window-titlebar .topbar :is(button, input, select, a, .connection) {
+  -webkit-app-region: no-drag;
 }

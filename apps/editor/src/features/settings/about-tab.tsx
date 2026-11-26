@@ -1,9 +1,10 @@
 import type { DocumentState } from "../session/document-client";
+import { shareableAddress } from "../window/title-bar";
 import { CopyButton, SettingRow } from "./controls";
 import { SHORTCUTS } from "./shortcuts";
 
 export function AboutTab({ state }: { state: DocumentState }) {
-  const address = window.location.href;
+  const address = shareableAddress();
   return (
     <>
       <section className="settings-section">
