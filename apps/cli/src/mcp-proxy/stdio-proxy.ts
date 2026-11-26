@@ -1,3 +1,4 @@
+import type { Readable, Writable } from "node:stream";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import type { DaemonInfo } from "../project/project-files";
@@ -10,8 +11,12 @@ import { createDaemonBridge } from "./daemon-bridge";
 export async function runStdioProxy(
   connect: () => Promise<DaemonInfo>,
   log: (message: string) => void,
+  streams: { input: Readable; output: Writable } = {
+    input: process.stdin,
+    output: process.stdout,
+  },
 ): Promise<void> {
-  const stdio = new StdioServerTransport();
+  const stdio = new StdioServerTransport(streams.input, streams.output);
   const bridge = createDaemonBridge({
     connect,
     log,
@@ -44,6 +49,12 @@ export async function runStdioProxy(
   const closed = new Promise<void>((resolve) => {
     stdio.onclose = () => resolve();
   });
+  // The SDK transport does not notice the agent closing its end. Without this, the open
+  // connection to the daemon keeps the process alive after the agent has gone. Listening
+  // starts before the transport does, so an end that comes at once is not missed.
+  const stop = (): void => void stdio.close();
+  streams.input.once("end", stop);
+  streams.input.once("close", stop);
   await stdio.start();
   await closed;
   await bridge.close();
