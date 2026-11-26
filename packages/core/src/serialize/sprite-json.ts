@@ -1,5 +1,12 @@
 import { MotifError } from "../errors";
-import type { CelKey, Frame, Layer, Sprite, Tag } from "../sprite/sprite";
+import type {
+  CelKey,
+  ExportTarget,
+  Frame,
+  Layer,
+  Sprite,
+  Tag,
+} from "../sprite/sprite";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 
 /** A sprite as plain JSON, for the wire and for autosave. Cel pixels are base64. */
@@ -15,6 +22,8 @@ export interface SpriteJson {
   frames: Frame[];
   cels: Record<string, string>;
   tags: Tag[];
+  /** Absent in documents saved before export targets existed. */
+  exportTargets?: ExportTarget[];
   nextLayerNumber: number;
   nextFrameNumber: number;
 }
@@ -36,6 +45,7 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
     frames: sprite.frames.map((frame) => ({ ...frame })),
     cels,
     tags: sprite.tags.map((tag) => ({ ...tag })),
+    exportTargets: sprite.exportTargets.map((target) => ({ ...target })),
     nextLayerNumber: sprite.nextLayerNumber,
     nextFrameNumber: sprite.nextFrameNumber,
   };
@@ -70,6 +80,9 @@ export function deserializeSprite(json: SpriteJson): Sprite {
     frames: json.frames.map((frame) => ({ ...frame })),
     cels,
     tags: json.tags.map((tag) => ({ ...tag })),
+    exportTargets: (json.exportTargets ?? []).map((target) => ({
+      ...target,
+    })),
     nextLayerNumber: json.nextLayerNumber,
     nextFrameNumber: json.nextFrameNumber,
   };

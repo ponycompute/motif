@@ -22,6 +22,13 @@ async function connect() {
     session,
     actor: () => AGENT,
     files: {
+      async read(relativePath) {
+        const bytes = written.get(relativePath);
+        if (!bytes) {
+          throw new Error(`no file ${relativePath}`);
+        }
+        return bytes;
+      },
       async write(relativePath, bytes) {
         written.set(relativePath, bytes);
         return `/project/${relativePath}`;
@@ -175,7 +182,7 @@ test("export writes a PNG, or a sprite sheet with its frame data", async () => {
     scale: 2,
   });
   expect(png.text).toBe(
-    "Wrote frame F1 as a 8x4 PNG to /project/assets/hero.png",
+    "Wrote frame F1 as a 8x4 PNG: /project/assets/hero.png",
   );
   expect([...(written.get("assets/hero.png") ?? []).slice(1, 4)]).toEqual([
     80, 78, 71,
@@ -187,7 +194,7 @@ test("export writes a PNG, or a sprite sheet with its frame data", async () => {
     tag: "idle",
   });
   expect(sheet.text).toContain(
-    "Wrote 2 frames as a 8x2 sprite sheet to /project/assets/hero-sheet.png",
+    "Wrote 2 frames as a 8x2 sprite sheet with frame data: /project/assets/hero-sheet.png, /project/assets/hero-sheet.json",
   );
   const metadata = JSON.parse(
     new TextDecoder().decode(written.get("assets/hero-sheet.json")),

@@ -1,5 +1,20 @@
+export {
+  analyzeFrame,
+  compositeIndices,
+  diffFrames,
+  diffMask,
+  type FrameAnalysis,
+  type FrameDiff,
+  unusedPaletteIndices,
+} from "./analyze/analyze";
 export { flattenFrame } from "./compose/flatten";
 export { MotifError, type MotifErrorCode } from "./errors";
+export {
+  describeExportTarget,
+  exportFrames,
+  MAX_EXPORT_SCALE,
+  validateExportTarget,
+} from "./export/export-target";
 export { intersectRects, type Point, type Rect } from "./geometry/rect";
 export { forcePatch } from "./history/force-patch";
 export { type RevertResult, revertPatches } from "./history/revert";
@@ -36,6 +51,7 @@ export {
   createPalette,
   createSprite,
   DEFAULT_FRAME_DURATION_MS,
+  type ExportTarget,
   type Frame,
   getCel,
   type Layer,

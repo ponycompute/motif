@@ -1,4 +1,5 @@
 import { MotifError } from "../errors";
+import { validateExportTarget } from "../export/export-target";
 import {
   type Cel,
   type CelKey,
@@ -233,6 +234,31 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         );
       }
       sprite.tags = sprite.tags.filter((tag) => tag.name !== op.name);
+      return;
+    }
+    case "set_export_target": {
+      const target = validateExportTarget(sprite, op.target);
+      const existing = sprite.exportTargets.findIndex(
+        (candidate) => candidate.path === target.path,
+      );
+      if (existing >= 0) {
+        sprite.exportTargets[existing] = target;
+      } else {
+        sprite.exportTargets.push(target);
+      }
+      return;
+    }
+    case "remove_export_target": {
+      const before = sprite.exportTargets.length;
+      sprite.exportTargets = sprite.exportTargets.filter(
+        (target) => target.path !== op.path,
+      );
+      if (sprite.exportTargets.length === before) {
+        throw new MotifError(
+          "invalid_argument",
+          `remove_export_target: no export target at "${op.path}". Targets: ${sprite.exportTargets.map((target) => target.path).join(", ") || "none"}.`,
+        );
+      }
       return;
     }
     default: {

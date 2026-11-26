@@ -1,0 +1,78 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { applyOps, createSprite, serializeSprite } from "@motif/core";
+import { createProjectFileAccess } from "./project-file-access";
+import { createProjectFiles } from "./project-files";
+import { runExports } from "./run-exports";
+
+async function withProject(body: (directory: string) => Promise<void>) {
+  const directory = await mkdtemp(path.join(tmpdir(), "motif-export-"));
+  try {
+    await body(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("writes every remembered export without a daemon", () =>
+  withProject(async (directory) => {
+    const sprite = createSprite({
+      id: "s",
+      name: "coin",
+      width: 2,
+      height: 2,
+      palette: ["#ffcc00"],
+    });
+    applyOps(sprite, [
+      {
+        type: "set_pixels",
+        target: { layer: "L1", frame: "F1" },
+        pixels: [{ x: 0, y: 0, color: 1 }],
+      },
+      { type: "add_frame", copyOf: "F1" },
+      {
+        type: "set_export_target",
+        target: { format: "png", path: "out/coin.png" },
+      },
+      {
+        type: "set_export_target",
+        target: { format: "gif", path: "out/coin.gif" },
+      },
+    ]);
+    const project = createProjectFiles(directory);
+    await project.saveDocument(serializeSprite(sprite));
+
+    const lines = await runExports(
+      project,
+      createProjectFileAccess(directory),
+      [],
+    );
+    expect(lines).toHaveLength(2);
+    const png = await readFile(path.join(directory, "out/coin.png"));
+    expect([...png.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    const gif = await readFile(path.join(directory, "out/coin.gif"));
+    expect(gif.subarray(0, 6).toString("latin1")).toBe("GIF89a");
+
+    await expect(
+      runExports(project, createProjectFileAccess(directory), ["out/none.png"]),
+    ).rejects.toThrow('No remembered export at "out/none.png"');
+  }));
+
+test("explains what to do when there is no document or nothing remembered", () =>
+  withProject(async (directory) => {
+    const project = createProjectFiles(directory);
+    const files = createProjectFileAccess(directory);
+    await expect(runExports(project, files, [])).rejects.toThrow(
+      "There is no Motif document",
+    );
+    await project.saveDocument(
+      serializeSprite(
+        createSprite({ id: "s", name: "x", width: 1, height: 1, palette: [] }),
+      ),
+    );
+    await expect(runExports(project, files, [])).rejects.toThrow(
+      "remembers no exports",
+    );
+  }));

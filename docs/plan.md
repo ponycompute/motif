@@ -1,6 +1,7 @@
 # Motif 구현 계획: agent-native 픽셀아트 / 스프라이트 애니메이션 에디터
 
 핵심 결정 세 가지는 다음과 같습니다.
+
 - 문서 모델은 indexed-palette 전용으로 시작합니다.
 - 로컬 daemon이 문서 원본을 소유하고, 브라우저 에디터와 MCP가 같은 op log에 붙습니다.
 - CRDT 없이 서버 순서 단일 op log로 갑니다.
@@ -11,21 +12,22 @@
 
 ### Pixelorama (`gh`로 저장소 직접 확인)
 
-| 항목 | 상태 | 내용 |
-|---|---|---|
-| 라이선스 | 검증 | MIT, "Copyright (c) 2019-present Orama Interactive and contributors" |
-| 스택 | 검증 | GDScript, Godot 4.7.1, 최신 릴리스 v1.2.4 (2026-11-03) |
-| 기능 | 검증 (README) | 타임라인(layers/frames), onion skinning, frame tags, indexed mode, tilemap layer, clipping mask, 비파괴 layer effect, 팔레트, PNG/APNG/spritesheet/GIF/video export, 3D layer, extensions, 프로젝트 metadata |
-| 내부 모델 | 검증 (`src/Classes`) | `Project`, `Frame`, `Layers/*`, `Cels/*`(Pixel, Group, TileMap, 3D, Audio), `AnimationTag`, `SelectionMap`, `ImageExtended` |
-| `.pxo` 포맷 | 검증 (`OpenSave.gd`) | ZIP 컨테이너. `data.json` + `mimetype` + `preview.png` + `image_data/frames/<n>/layer_<m>` raw 바이트, indexed cel은 `indices_layer_<m>` 별도 |
-| Aseprite 호환 | 파일 존재만 검증 | `SoftwareParsers/AsepriteParser.gd`, `AnimationExporters/AsepriteExporter.gd`. 지원 범위는 미확인 |
-| CLI | 부분 검증 | README는 "Automate file exports"라고만 명시. 인자 목록은 확인 못 함 |
-| Extensions API | 추론 | `ExtensionsApi.gd`는 존재. 외부 프로세스용 프로토콜이 없다는 것은 추론 |
-| Pixelorama용 MCP | 미검증 | 웹 검색 1회에서 못 찾음. 없다고 단정할 수 없음 |
+| 항목             | 상태                 | 내용                                                                                                                                                                                                         |
+| ---------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 라이선스         | 검증                 | MIT, "Copyright (c) 2019-present Orama Interactive and contributors"                                                                                                                                         |
+| 스택             | 검증                 | GDScript, Godot 4.7.1, 최신 릴리스 v1.2.4 (2026-11-03)                                                                                                                                                       |
+| 기능             | 검증 (README)        | 타임라인(layers/frames), onion skinning, frame tags, indexed mode, tilemap layer, clipping mask, 비파괴 layer effect, 팔레트, PNG/APNG/spritesheet/GIF/video export, 3D layer, extensions, 프로젝트 metadata |
+| 내부 모델        | 검증 (`src/Classes`) | `Project`, `Frame`, `Layers/*`, `Cels/*`(Pixel, Group, TileMap, 3D, Audio), `AnimationTag`, `SelectionMap`, `ImageExtended`                                                                                  |
+| `.pxo` 포맷      | 검증 (`OpenSave.gd`) | ZIP 컨테이너. `data.json` + `mimetype` + `preview.png` + `image_data/frames/<n>/layer_<m>` raw 바이트, indexed cel은 `indices_layer_<m>` 별도                                                                |
+| Aseprite 호환    | 파일 존재만 검증     | `SoftwareParsers/AsepriteParser.gd`, `AnimationExporters/AsepriteExporter.gd`. 지원 범위는 미확인                                                                                                            |
+| CLI              | 부분 검증            | README는 "Automate file exports"라고만 명시. 인자 목록은 확인 못 함                                                                                                                                          |
+| Extensions API   | 추론                 | `ExtensionsApi.gd`는 존재. 외부 프로세스용 프로토콜이 없다는 것은 추론                                                                                                                                       |
+| Pixelorama용 MCP | 미검증               | 웹 검색 1회에서 못 찾음. 없다고 단정할 수 없음                                                                                                                                                               |
 
 ### paper.design (공식 사이트와 docs 확인)
 
 검증된 것:
+
 - 캔버스는 HTML/CSS 기반입니다 ("Paper's HTML/CSS canvas means your design exports as code").
 - Paper Desktop을 열면 MCP 서버가 백그라운드로 뜨고 Paper CLI가 설치됩니다. agent는 `paper mcp`를 stdio로 실행합니다.
 - 레거시 엔드포인트 `http://127.0.0.1:29979/mcp`는 파일이 열려 있을 때만 동작합니다.
@@ -34,6 +36,7 @@
 - 가격은 Free가 MCP tool call 주 100회, Pro가 $20(연 결제 시 editor당 $16)에 주 1M회입니다. 과금 축이 MCP 호출량입니다.
 
 미검증 또는 추론:
+
 - tool 이름(`get_screenshot`, `write_html`, `get_jsx`, `get_selection`, `create_artboard`, `update_styles`)은 서드파티 글에서만 확인했습니다. 공식 docs 페이지에는 목록이 없고, 개수도 출처마다 20~36개로 다릅니다.
 - 사람과 agent 편집이 공존하는 방식(undo 귀속, 충돌 처리)과 내부 문서 모델은 공개 자료에서 확인하지 못했습니다.
 
@@ -52,6 +55,7 @@
 4. 사람과 agent가 같은 live 문서를 봅니다.
 
 **MVP 코어.**
+
 - indexed 스프라이트, 레이어(가시성, 불투명도, 순서), 프레임/cel, duration, 태그
 - 도구: pencil, eraser, bucket, line, rect, ellipse, color picker, rect selection, move
 - 팔레트 편집, onion skin, 재생
@@ -60,6 +64,7 @@
 **보류.** RGBA truecolor 모드, tilemap layer, layer effect와 clipping mask, 3D/audio layer, 회전 알고리즘(cleanEdge 등), extensions, 커스텀 브러시, 그라디언트/디더링, video export, 다중 사용자 실시간 협업.
 
 **Pixelorama CLI나 Aseprite 스크립팅 구동으로는 안 되는 것.**
+
 - 영역 단위로 픽셀을 텍스트로 읽고, 같은 표기법으로 다시 씁니다. Lua나 스크립트 생성이 필요 없습니다.
 - 매 쓰기마다 변경 bbox, 변경 픽셀 수, 확대 스냅샷을 돌려받습니다.
 - agent 작업이 사람 undo 스택과 분리된 단위로 남아, 사람이 작업 단위로 되돌릴 수 있습니다.
@@ -88,6 +93,7 @@ palette: . transparent | 1 #1a1c2c | 2 #b13e53 | 3 #ffcd75
 - 공백 없는 문자열과 공백 구분 중 어느 쪽이 LLM 정확도가 높은지는 미검증이라 Phase 0에서 측정합니다.
 
 **Operation log가 진실의 원천입니다.**
+
 - op은 의미 단위입니다: `set_pixels`, `line`, `rect`, `ellipse`, `fill`, `paint_grid`, `replace_color`, `shift`, `flip`, 그리고 layer / frame / tag / palette 구조 op.
 - op 적용 시 `Patch { celKey, rect, before, after }`를 만들어 undo는 patch로 수행합니다. op별 역연산을 구현할 필요가 없습니다.
 - `Transaction { id, seq, actor, label, task?, ops, patches }`가 undo 단위입니다.
@@ -95,6 +101,7 @@ palette: . transparent | 1 #1a1c2c | 2 #b13e53 | 3 #ffcd75
 **60fps 페인팅.** 진행 중인 stroke는 로컬 preview 버퍼에 그리고, pointerup에 op 하나로 commit합니다. 문서는 React 밖의 typed array이고 렌더는 dirty rect만 갱신합니다.
 
 **시각 피드백.** `screenshot`은 PNG image content를 반환합니다.
+
 - nearest-neighbour 확대(긴 변 512~1024px 자동), 투명 체커보드
 - N픽셀 간격 격자와 축 좌표 라벨
 - 특정 seq 이후 변경 픽셀 하이라이트
@@ -105,6 +112,7 @@ palette: . transparent | 1 #1a1c2c | 2 #b13e53 | 3 #ffcd75
 ## 3. Agent 인터페이스
 
 **연결 방식: 로컬 daemon + stdio 프록시 (Paper Desktop과 같은 형태, 앱 없이).**
+
 - `motif serve`: 127.0.0.1에 뜨는 daemon입니다. 문서 원본과 op log를 소유하고, 에디터 UI 정적 파일, WebSocket, Streamable HTTP MCP(`/mcp`)를 서빙합니다.
 - `motif mcp`: agent가 실행하는 stdio MCP입니다. daemon이 없으면 띄우고 프록시합니다. agent 여러 개가 붙어도 문서는 하나입니다.
 - 에디터 UI를 daemon이 localhost에서 직접 서빙하므로, hosted https 페이지에서 localhost로 접속할 때 생기는 브라우저 로컬 네트워크 권한 문제를 피합니다.
@@ -113,19 +121,19 @@ palette: . transparent | 1 #1a1c2c | 2 #b13e53 | 3 #ffcd75
 
 **Tool 세분성: shape/op 단위 batch가 기본, grid stamp가 래스터 쓰기, 픽셀 단위 호출은 없습니다.** tool call 하나가 transaction 하나입니다.
 
-| 분류 | Tool | 비고 |
-|---|---|---|
-| 읽기 | `get_document` | 구조 요약: 크기, 팔레트, 레이어, 프레임, 태그, 현재 seq |
-| 읽기 | `get_selection` | 사람의 선택 rect, 활성 layer/frame, 현재 색 |
-| 읽기 | `read_pixels` | 영역을 text-grid로 반환 |
-| 읽기 | `screenshot` | 프레임, 영역, contact sheet, diff 하이라이트 |
-| 읽기 | `get_history` | transaction 목록 (actor, label, bbox) |
-| 그리기 | `draw` | `ops[]` batch: pixels, line, rect, ellipse, fill |
-| 그리기 | `paint_grid` | text-grid를 위치에 스탬프. `write_html`에 해당 |
-| 그리기 | `replace_color`, `transform` | 색 치환, shift/flip/rotate90 |
-| 구조 | `create_sprite`, `edit_layers`, `edit_frames`, `edit_tags`, `edit_palette` | 각각 action 유니온 |
-| 흐름 | `undo`, `export` | transaction/task 단위 되돌리기, png/spritesheet/gif |
-| 분석 (Phase 3) | `analyze` | 팔레트 히스토그램, 프레임 간 diff, 고립 픽셀, bbox |
+| 분류           | Tool                                                                       | 비고                                                    |
+| -------------- | -------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 읽기           | `get_document`                                                             | 구조 요약: 크기, 팔레트, 레이어, 프레임, 태그, 현재 seq |
+| 읽기           | `get_selection`                                                            | 사람의 선택 rect, 활성 layer/frame, 현재 색             |
+| 읽기           | `read_pixels`                                                              | 영역을 text-grid로 반환                                 |
+| 읽기           | `screenshot`                                                               | 프레임, 영역, contact sheet, diff 하이라이트            |
+| 읽기           | `get_history`                                                              | transaction 목록 (actor, label, bbox)                   |
+| 그리기         | `draw`                                                                     | `ops[]` batch: pixels, line, rect, ellipse, fill        |
+| 그리기         | `paint_grid`                                                               | text-grid를 위치에 스탬프. `write_html`에 해당          |
+| 그리기         | `replace_color`, `transform`                                               | 색 치환, shift/flip/rotate90                            |
+| 구조           | `create_sprite`, `edit_layers`, `edit_frames`, `edit_tags`, `edit_palette` | 각각 action 유니온                                      |
+| 흐름           | `undo`, `export`                                                           | transaction/task 단위 되돌리기, png/spritesheet/gif     |
+| 분석 (Phase 3) | `analyze`                                                                  | 팔레트 히스토그램, 프레임 간 diff, 고립 픽셀, bbox      |
 
 모든 쓰기 tool은 `{ seq, changedRect, changedPixels }`를 반환하고 `preview: true`면 변경 영역 크롭 스냅샷을 함께 줍니다. 사용 가이드는 MCP server instructions에 넣습니다.
 
@@ -158,7 +166,7 @@ palette: . transparent | 1 #1a1c2c | 2 #b13e53 | 3 #ffcd75
   2. PNG / spritesheet import.
   3. `.pxo` import.
   4. `.aseprite` export.
-  
+
   256색을 넘는 파일은 경고와 함께 양자화합니다.
 - **클라우드 (Phase 5)**: Cloudflare Workers + 문서당 Durable Object에 같은 `session` 패키지를 올립니다. R2에 파일, D1에 메타데이터, Better Auth로 인증, 읽기 전용 공유 링크, OAuth 붙은 remote MCP를 둡니다. Vercel은 필요 없습니다.
 
@@ -195,6 +203,7 @@ motif/
 ```
 
 경계 규칙:
+
 - `core`는 아무것도 import하지 않습니다.
 - `session`은 `Transport`, `Clock`, `IdGenerator`, `Storage`를 주입받아 Node, 브라우저 테스트, Durable Object에서 같은 코드로 돕니다.
 - `mcp`는 `session` 인터페이스만 압니다.
@@ -239,6 +248,7 @@ motif/
 보안 기본값: 127.0.0.1에만 바인딩, `Origin` 검사, 실행 시 생성한 토큰을 WS와 HTTP MCP에 요구합니다(DNS rebinding 방지).
 
 검증:
+
 - **단위 테스트**: 모든 op에 대해 "적용 후 revert하면 원본과 바이트 동일"한지 봅니다. text-grid는 encode/decode 왕복을 테스트합니다. 스냅샷 PNG는 golden 파일과 비교합니다.
 - **통합 테스트**: MCP SDK `Client`와 `InMemoryTransport`로 `draw` → `read_pixels` → `undo` 시나리오를 돌립니다. 가짜 ws 클라이언트 2개로 순서 수렴을 확인합니다.
 - **수동 E2E**: `claude mcp add motif -- node apps/cli/dist/main.js mcp` 후 위 데모를 재현합니다. 탭을 닫은 상태에서도 agent가 그리고 `screenshot`을 받는지 확인합니다.

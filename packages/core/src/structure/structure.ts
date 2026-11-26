@@ -1,29 +1,35 @@
-import type { Frame, Layer, Sprite, Tag } from "../sprite/sprite";
+import type { ExportTarget, Frame, Layer, Sprite, Tag } from "../sprite/sprite";
 
 /** Everything about a sprite's shape other than pixels and palette. */
 export interface Structure {
   layers: Layer[];
   frames: Frame[];
   tags: Tag[];
+  exportTargets: ExportTarget[];
   nextLayerNumber: number;
   nextFrameNumber: number;
 }
 
-export function captureStructure(sprite: Sprite): Structure {
+export function captureStructure(sprite: Structure): Structure {
   return {
     layers: sprite.layers.map((layer) => ({ ...layer })),
     frames: sprite.frames.map((frame) => ({ ...frame })),
     tags: sprite.tags.map((tag) => ({ ...tag })),
+    // Older clients and saved documents predate export targets.
+    exportTargets: (sprite.exportTargets ?? []).map((target) => ({
+      ...target,
+    })),
     nextLayerNumber: sprite.nextLayerNumber,
     nextFrameNumber: sprite.nextFrameNumber,
   };
 }
 
 export function restoreStructure(sprite: Sprite, structure: Structure): void {
-  const copy = captureStructure({ ...sprite, ...structure });
+  const copy = captureStructure(structure);
   sprite.layers = copy.layers;
   sprite.frames = copy.frames;
   sprite.tags = copy.tags;
+  sprite.exportTargets = copy.exportTargets;
   sprite.nextLayerNumber = copy.nextLayerNumber;
   sprite.nextFrameNumber = copy.nextFrameNumber;
 }
@@ -39,6 +45,14 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
       ]),
       structure.frames.map((frame) => [frame.id, frame.durationMs]),
       structure.tags.map((tag) => [tag.name, tag.fromFrame, tag.toFrame]),
+      (structure.exportTargets ?? []).map((target) => [
+        target.format,
+        target.path,
+        target.scale,
+        target.tag,
+        target.frame,
+        target.columns,
+      ]),
       structure.nextLayerNumber,
       structure.nextFrameNumber,
     ]);

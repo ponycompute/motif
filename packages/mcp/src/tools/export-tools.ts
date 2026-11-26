@@ -1,40 +1,62 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { renderExport } from "@motif/codecs";
 import {
-  buildSpriteSheet,
-  encodePng,
-  requireScale,
-  scaleNearest,
-} from "@motif/codecs";
-import { flattenFrame, MotifError } from "@motif/core";
+  describeExportTarget,
+  type ExportTarget,
+  MotifError,
+} from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
-import { respond, text } from "./shared";
+import { describeCommit, respond, text } from "./shared";
 
-/** Where exported files go. Supplied by whoever hosts the server, since only they know the disk. */
-export interface ExportFiles {
+/** The user's project on disk. Supplied by whoever hosts the server, since only they know where it is. */
+export interface ProjectFileAccess {
   /** Writes a file at a path relative to the project and returns the absolute path written. */
   write(relativePath: string, bytes: Uint8Array): Promise<string>;
+  /** Reads a file at a path relative to the project. */
+  read(relativePath: string): Promise<Uint8Array>;
+}
+
+async function writeExport(
+  files: ProjectFileAccess,
+  rendered: ReturnType<typeof renderExport>,
+): Promise<string> {
+  const written: string[] = [];
+  for (const file of rendered.files) {
+    written.push(await files.write(file.path, file.bytes));
+  }
+  return `Wrote ${rendered.summary}: ${written.join(", ")}`;
 }
 
 export function registerExportTools(
   server: McpServer,
-  options: MotifMcpOptions & { files: ExportFiles },
+  options: MotifMcpOptions & { files: ProjectFileAccess },
 ): void {
-  const { session, files } = options;
+  const { session, files, actor } = options;
 
   server.registerTool(
     "export",
     {
       title: "Export to the project",
-      description:
-        'Writes the sprite into the user\'s project as game-ready files. "png" writes one frame. "spritesheet" writes every frame (or one tag\'s frames) in a single PNG plus a .json next to it with frame rectangles, durations and tags, in the layout Aseprite exports and most engines read. Existing files at the path are overwritten.',
+      description: [
+        "Writes the sprite into the user's project as game-ready files, overwriting what is at the path.",
+        '"png" writes one frame. "spritesheet" writes the frames (all, or one tag\'s) in one PNG plus a .json beside it with frame rectangles, durations and tags, in the layout Aseprite exports and most engines read. "gif" writes a looping animated GIF to preview or share.',
+        "Pass remember: true to save the export in the document, so that calling export with no arguments, or `motif export` in a terminal or build script, writes it again after later edits.",
+        "Call with no arguments to re-run every remembered export. Pass a path and forget: true to stop remembering one.",
+      ].join(" "),
       inputSchema: {
-        format: z.enum(["png", "spritesheet"]),
+        format: z
+          .enum(["png", "spritesheet", "gif"])
+          .optional()
+          .describe(
+            "Leave out (with no path) to re-run the remembered exports.",
+          ),
         path: z
           .string()
           .min(1)
+          .optional()
           .describe(
-            'Path relative to the project root, ending in .png, such as "assets/knight.png".',
+            'Path relative to the project root, ending in .png (or .gif for "gif"), such as "assets/knight.png".',
           ),
         scale: z
           .number()
@@ -54,7 +76,7 @@ export function registerExportTools(
         tag: z
           .string()
           .optional()
-          .describe("spritesheet only: export just this tag's frames."),
+          .describe("spritesheet and gif: export just this tag's frames."),
         columns: z
           .number()
           .int()
@@ -63,54 +85,82 @@ export function registerExportTools(
           .describe(
             "spritesheet only: frames per row. Defaults to a single row.",
           ),
+        remember: z
+          .boolean()
+          .optional()
+          .describe("Also save this export in the document to re-run later."),
+        forget: z
+          .boolean()
+          .optional()
+          .describe("With path: stop remembering that export. Writes nothing."),
       },
     },
-    ({ format, path, scale, frame, tag, columns }) =>
+    ({ format, path, scale, frame, tag, columns, remember, forget }) =>
       respond(async () => {
-        if (!path.toLowerCase().endsWith(".png")) {
+        const sprite = session.getSprite();
+        if (forget) {
+          if (!path) {
+            throw new MotifError(
+              "invalid_argument",
+              "forget needs the path of the remembered export.",
+            );
+          }
+          const transaction = session.submit(actor(), {
+            label: `Forget export ${path}`,
+            ops: [{ type: "remove_export_target", path }],
+          });
+          return text(
+            `${describeCommit(transaction)} No longer exporting to ${path}.`,
+          );
+        }
+
+        if (format === undefined) {
+          const saved = path
+            ? sprite.exportTargets.filter((target) => target.path === path)
+            : sprite.exportTargets;
+          if (saved.length === 0) {
+            throw new MotifError(
+              "invalid_argument",
+              path
+                ? `Nothing is remembered for "${path}". Give a format to export there.`
+                : 'No exports are remembered yet. Give a format and path, with remember: true to keep it, such as { format: "spritesheet", path: "assets/hero.png", remember: true }.',
+            );
+          }
+          const lines: string[] = [];
+          for (const target of saved) {
+            lines.push(await writeExport(files, renderExport(sprite, target)));
+          }
+          return text(lines.join("\n"));
+        }
+
+        if (!path) {
           throw new MotifError(
             "invalid_argument",
-            `The path must end in .png; got "${path}".`,
+            'A path is needed to export, such as "assets/hero.png".',
           );
         }
-        const sprite = session.getSprite();
-        if (format === "png") {
-          const factor = requireScale(scale);
-          const frameId = frame ?? sprite.frames[0].id;
-          const rgba = scaleNearest(
-            flattenFrame(sprite, frameId),
-            sprite.width,
-            sprite.height,
-            factor,
-          );
-          const written = await files.write(
-            path,
-            encodePng(rgba, sprite.width * factor, sprite.height * factor),
-          );
-          return text(
-            `Wrote frame ${frameId} as a ${sprite.width * factor}x${sprite.height * factor} PNG to ${written}`,
-          );
-        }
-        const imageName = path.split("/").pop() ?? path;
-        const sheet = buildSpriteSheet(sprite, {
+        const requested: ExportTarget = {
+          format,
+          path,
           scale,
+          frame,
           tag,
           columns,
-          imageName,
-        });
-        const image = await files.write(
-          path,
-          encodePng(sheet.rgba, sheet.width, sheet.height),
-        );
-        const metadata = await files.write(
-          `${path.slice(0, -4)}.json`,
-          new TextEncoder().encode(
-            `${JSON.stringify(sheet.metadata, null, 2)}\n`,
-          ),
-        );
-        return text(
-          `Wrote ${sheet.metadata.frames.length} frames as a ${sheet.width}x${sheet.height} sprite sheet to ${image}\nFrame data: ${metadata}`,
-        );
+        };
+        const rendered = renderExport(sprite, requested);
+        const lines = [await writeExport(files, rendered)];
+        if (remember) {
+          const transaction = session.submit(actor(), {
+            label: `Remember export ${rendered.target.path}`,
+            ops: [{ type: "set_export_target", target: rendered.target }],
+          });
+          lines.push(
+            transaction
+              ? `Remembered ${describeExportTarget(rendered.target)}. \`motif export\` or export with no arguments writes it again.`
+              : "That export was already remembered.",
+          );
+        }
+        return text(lines.join("\n"));
       }),
   );
 }

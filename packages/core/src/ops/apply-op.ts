@@ -33,6 +33,8 @@ export function applyOp(
     case "update_frame":
     case "set_tag":
     case "remove_tag":
+    case "set_export_target":
+    case "remove_export_target":
       return applyStructureOp(sprite, op);
     default:
       return applyPixelOp(sprite, op, options.clip);

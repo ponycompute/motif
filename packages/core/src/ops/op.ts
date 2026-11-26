@@ -1,5 +1,5 @@
 import type { Point, Rect } from "../geometry/rect";
-import type { CelKey, CelTarget } from "../sprite/sprite";
+import type { CelKey, CelTarget, ExportTarget } from "../sprite/sprite";
 import type { Structure } from "../structure/structure";
 
 /** A rectangle of palette indices, row-major. */
@@ -80,7 +80,10 @@ export type StructureOp =
   | { type: "update_frame"; frame: string; durationMs: number }
   /** Names a run of frames, such as "walk". Replaces a tag of the same name. */
   | { type: "set_tag"; name: string; fromFrame: string; toFrame: string }
-  | { type: "remove_tag"; name: string };
+  | { type: "remove_tag"; name: string }
+  /** Saves where to export. Replaces a target with the same path. */
+  | { type: "set_export_target"; target: ExportTarget }
+  | { type: "remove_export_target"; path: string };
 
 export type Op = PixelOp | PaletteOp | StructureOp;
 

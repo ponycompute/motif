@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
-import { createMotifMcpServer, type ExportFiles } from "@motif/mcp";
+import { createMotifMcpServer, type ProjectFileAccess } from "@motif/mcp";
 import type { Session } from "@motif/session";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -47,7 +47,7 @@ export interface McpEndpoint {
 export function createMcpEndpoint(
   session: Session,
   editorUrl: string,
-  files: ExportFiles,
+  files: ProjectFileAccess,
 ): McpEndpoint {
   const transports = new Map<string, StreamableHTTPServerTransport>();
 

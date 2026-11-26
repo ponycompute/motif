@@ -17,6 +17,11 @@ export interface SnapshotOptions {
   grid?: boolean;
   /** Regions to outline, in sprite pixels. */
   highlight?: Rect[];
+  /**
+   * One byte per sprite pixel (width * height), non-zero where something changed. Changed
+   * areas get a cyan outline, so an agent can see exactly what differs from another frame.
+   */
+  changed?: Uint8Array;
 }
 
 export interface Snapshot {
@@ -45,6 +50,8 @@ const CHECKER_LIGHT: Color = [200, 200, 200];
 const CHECKER_DARK: Color = [152, 152, 152];
 const GRID_COLOR: Color = [110, 110, 120];
 const HIGHLIGHT_COLOR: Color = [255, 0, 220];
+const CHANGED_COLOR: Color = [0, 230, 255];
+const MIN_OUTLINE_SCALE = 4;
 
 function createImage(width: number, height: number) {
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -217,6 +224,77 @@ export function renderSnapshot(
           marginLeft - 3 - textWidth,
           Math.min(top, height - textHeight),
         );
+      }
+    }
+  }
+
+  if (options.changed) {
+    const mask = options.changed;
+    if (mask.length !== sprite.width * sprite.height) {
+      throw new MotifError(
+        "invalid_argument",
+        `The change mask has ${mask.length} entries; the sprite has ${sprite.width * sprite.height} pixels.`,
+      );
+    }
+    const isChanged = (x: number, y: number): boolean =>
+      x >= rect.x &&
+      y >= rect.y &&
+      x < rect.x + rect.width &&
+      y < rect.y + rect.height &&
+      mask[y * sprite.width + x] !== 0;
+    const thickness = Math.max(1, Math.floor(scale / 8));
+    for (let row = 0; row < rect.height; row++) {
+      for (let column = 0; column < rect.width; column++) {
+        const x = rect.x + column;
+        const y = rect.y + row;
+        if (!isChanged(x, y)) {
+          continue;
+        }
+        const left = marginLeft + column * scale;
+        const top = marginTop + row * scale;
+        if (scale < MIN_OUTLINE_SCALE) {
+          image.fill(
+            { x: left, y: top, width: scale, height: scale },
+            CHANGED_COLOR,
+            0.6,
+          );
+          continue;
+        }
+        // Only the edges a changed region shares with unchanged pixels, so a region reads as one shape.
+        if (!isChanged(x, y - 1)) {
+          image.fill(
+            { x: left, y: top, width: scale, height: thickness },
+            CHANGED_COLOR,
+          );
+        }
+        if (!isChanged(x, y + 1)) {
+          image.fill(
+            {
+              x: left,
+              y: top + scale - thickness,
+              width: scale,
+              height: thickness,
+            },
+            CHANGED_COLOR,
+          );
+        }
+        if (!isChanged(x - 1, y)) {
+          image.fill(
+            { x: left, y: top, width: thickness, height: scale },
+            CHANGED_COLOR,
+          );
+        }
+        if (!isChanged(x + 1, y)) {
+          image.fill(
+            {
+              x: left + scale - thickness,
+              y: top,
+              width: thickness,
+              height: scale,
+            },
+            CHANGED_COLOR,
+          );
+        }
       }
     }
   }

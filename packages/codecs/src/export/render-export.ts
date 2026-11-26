@@ -1,0 +1,107 @@
+import {
+  type ExportTarget,
+  exportFrames,
+  flattenFrame,
+  type Sprite,
+  validateExportTarget,
+} from "@motif/core";
+import { encodeGif } from "../gif/encode";
+import { encodePng } from "../png/encode";
+import { buildSpriteSheet, scaleNearest } from "../spritesheet/sprite-sheet";
+
+export interface ExportFile {
+  /** Relative to the project root. */
+  path: string;
+  bytes: Uint8Array;
+}
+
+export interface RenderedExport {
+  target: ExportTarget;
+  files: ExportFile[];
+  /** One line saying what was produced, for agents and the terminal. */
+  summary: string;
+}
+
+/**
+ * Turns an export target into file contents. Writing them is left to the caller, which is
+ * the one that knows where the project is on disk.
+ */
+export function renderExport(
+  sprite: Sprite,
+  requested: ExportTarget,
+): RenderedExport {
+  const target = validateExportTarget(sprite, requested);
+  const scale = target.scale ?? 1;
+  const width = sprite.width * scale;
+  const height = sprite.height * scale;
+  const frameImage = (frame: string): Uint8ClampedArray =>
+    scaleNearest(
+      flattenFrame(sprite, frame),
+      sprite.width,
+      sprite.height,
+      scale,
+    );
+
+  switch (target.format) {
+    case "png": {
+      const [frame] = exportFrames(sprite, target);
+      return {
+        target,
+        files: [
+          {
+            path: target.path,
+            bytes: encodePng(frameImage(frame), width, height),
+          },
+        ],
+        summary: `frame ${frame} as a ${width}x${height} PNG`,
+      };
+    }
+    case "spritesheet": {
+      const sheet = buildSpriteSheet(sprite, {
+        scale,
+        tag: target.tag,
+        columns: target.columns,
+        imageName: target.path.split("/").pop() ?? target.path,
+      });
+      return {
+        target,
+        files: [
+          {
+            path: target.path,
+            bytes: encodePng(sheet.rgba, sheet.width, sheet.height),
+          },
+          {
+            path: `${target.path.slice(0, -4)}.json`,
+            bytes: new TextEncoder().encode(
+              `${JSON.stringify(sheet.metadata, null, 2)}\n`,
+            ),
+          },
+        ],
+        summary: `${sheet.metadata.frames.length} frames as a ${sheet.width}x${sheet.height} sprite sheet with frame data`,
+      };
+    }
+    case "gif": {
+      const frames = exportFrames(sprite, target);
+      const durations = new Map(
+        sprite.frames.map((frame) => [frame.id, frame.durationMs]),
+      );
+      const bytes = encodeGif(
+        frames.map((frame) => ({
+          rgba: frameImage(frame),
+          durationMs: durations.get(frame) ?? 100,
+        })),
+        width,
+        height,
+      );
+      const total = frames.reduce(
+        (sum, frame) => sum + (durations.get(frame) ?? 0),
+        0,
+      );
+      return {
+        target,
+        files: [{ path: target.path, bytes }],
+        summary: `${frames.length} frames as a looping ${width}x${height} GIF, ${total} ms per loop`,
+      };
+    }
+  }
+}

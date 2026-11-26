@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   COMPACT_ALPHABET,
   createSprite,
+  diffMask,
   formatTextGrid,
   MAX_SPRITE_SIZE,
   readRegion,
@@ -173,7 +174,7 @@ export function registerReadTools(
     {
       title: "Screenshot",
       description:
-        "Renders a frame (all visible layers) as an enlarged PNG with a pixel grid and coordinate labels, so you can see what you drew.",
+        "Renders a frame (all visible layers) as an enlarged PNG with a pixel grid and coordinate labels, so you can see what you drew. With compareTo, pixels that differ from that frame are outlined in cyan. For several frames at once, use contact_sheet.",
       inputSchema: {
         ...regionShape,
         frame: frameSchema,
@@ -183,18 +184,35 @@ export function registerReadTools(
           .describe(
             "Grid lines and coordinate labels. Defaults to true; pass false to judge the art itself.",
           ),
+        compareTo: z
+          .string()
+          .optional()
+          .describe(
+            "Another frame id, such as the previous frame: outlines the pixels that differ from it.",
+          ),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ frame, grid, ...region }) =>
+    ({ frame, grid, compareTo, ...region }) =>
       respond(() => {
         const sprite = session.getSprite();
+        const frameId = frame ?? sprite.frames[0].id;
         const { image, caption } = screenshotContent(sprite, {
-          frame: frame ?? sprite.frames[0].id,
+          frame: frameId,
           rect: resolveRegion(sprite, region),
           grid,
+          changed:
+            compareTo === undefined
+              ? undefined
+              : diffMask(sprite, compareTo, frameId),
         });
-        return { content: [image, { type: "text", text: caption }] };
+        const comparison =
+          compareTo === undefined
+            ? ""
+            : ` Cyan outlines mark pixels that differ from ${compareTo}.`;
+        return {
+          content: [image, { type: "text", text: caption + comparison }],
+        };
       }),
   );
 }

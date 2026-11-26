@@ -36,6 +36,21 @@ export interface Tag {
   toFrame: string;
 }
 
+/** Where `export` and `motif export` write the sprite in the user's project. */
+export interface ExportTarget {
+  format: "png" | "spritesheet" | "gif";
+  /** Relative to the project root; ends in .png, or .gif for "gif". Identifies the target. */
+  path: string;
+  /** Whole-number enlargement. Defaults to 1. */
+  scale?: number;
+  /** spritesheet and gif: only this tag's frames. */
+  tag?: string;
+  /** png: the frame to write. Defaults to the first. */
+  frame?: string;
+  /** spritesheet: frames per row. Defaults to one row. */
+  columns?: number;
+}
+
 export type CelKey = `${string}:${string}`;
 
 export interface CelTarget {
@@ -55,6 +70,7 @@ export interface Sprite {
   frames: Frame[];
   cels: Map<CelKey, Cel>;
   tags: Tag[];
+  exportTargets: ExportTarget[];
   /** Counters behind the short, stable ids ("L1", "F1") that agents address. */
   nextLayerNumber: number;
   nextFrameNumber: number;
@@ -111,6 +127,7 @@ export function createSprite(options: CreateSpriteOptions): Sprite {
     frames: [frame],
     cels: new Map(),
     tags: [],
+    exportTargets: [],
     nextLayerNumber: 2,
     nextFrameNumber: 2,
   };

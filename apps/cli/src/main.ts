@@ -1,6 +1,8 @@
 import { ensureDaemon, findDaemon } from "./mcp-proxy/find-daemon";
 import { runStdioProxy } from "./mcp-proxy/stdio-proxy";
+import { createProjectFileAccess } from "./project/project-file-access";
 import { createProjectFiles } from "./project/project-files";
+import { runExports } from "./project/run-exports";
 import { DEFAULT_PORT, serve } from "./serve/serve";
 
 const USAGE = `Usage: motif <command>
@@ -8,6 +10,8 @@ const USAGE = `Usage: motif <command>
   serve [--port <n>]   Run this project's Motif daemon and print the editor URL.
   mcp                  MCP server over stdio for coding agents. Starts the daemon if needed.
   stop                 Stop this project's daemon.
+  export [<path>...]   Write the document's remembered exports (or only those paths).
+                       Needs no daemon, so it works in build scripts and CI.
 
 The project is the current directory; its document lives in ./.motif/`;
 
@@ -51,6 +55,22 @@ async function main(argv: string[]): Promise<number> {
     case "mcp": {
       const daemon = await ensureDaemon(files, projectDirectory);
       await runStdioProxy(daemon, log);
+      return 0;
+    }
+    case "export": {
+      // A running daemon may hold edits newer than the last autosave.
+      const running = await findDaemon(files);
+      if (running) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      const lines = await runExports(
+        files,
+        createProjectFileAccess(projectDirectory),
+        rest,
+      );
+      for (const line of lines) {
+        log(`Wrote ${line}`);
+      }
       return 0;
     }
     case "stop": {

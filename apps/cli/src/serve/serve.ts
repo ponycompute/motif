@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createSprite, deserializeSprite, type Sprite } from "@motif/core";
 import { createSession } from "@motif/session";
 import { WebSocketServer } from "ws";
-import { createExportFiles } from "../project/export-files";
+import { createProjectFileAccess } from "../project/project-file-access";
 import { createProjectFiles } from "../project/project-files";
 import { startAutosave } from "./autosave";
 import { createEditorSockets } from "./editor-socket";
@@ -172,7 +172,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
   mcp = createMcpEndpoint(
     session,
     editorUrl,
-    createExportFiles(options.projectDirectory),
+    createProjectFileAccess(options.projectDirectory),
   );
   await files.writeDaemon({ pid: process.pid, port, token });
 
