@@ -3,6 +3,10 @@ import path from "node:path";
 import { skillMarkdown } from "./skill";
 
 export const AGENTS = ["claude", "cursor", "codex", "gemini"] as const;
+
+/** Cursor replaces this in mcp.json with the open workspace's path. */
+// biome-ignore lint/suspicious/noTemplateCurlyInString: a Cursor config variable, not a JS template.
+export const CURSOR_WORKSPACE_FOLDER = "${workspaceFolder}";
 export type AgentName = (typeof AGENTS)[number];
 
 export interface InstallOptions {
@@ -119,7 +123,7 @@ export async function installAgent(
       await mergeMcpJson(
         path.join(projectDirectory, ".cursor", "mcp.json"),
         // Cursor may start MCP servers outside the workspace, so the project is passed explicitly.
-        serverEntry(packageName, ["--project", "${workspaceFolder}"]),
+        serverEntry(packageName, ["--project", CURSOR_WORKSPACE_FOLDER]),
         result,
       );
       result.next =

@@ -1,4 +1,4 @@
-# Unsigned macOS build: `bun run desktop:build` from the repository root.
+# macOS build, ad-hoc signed (no Apple Developer identity yet): `bun run desktop:build` from the repository root.
 appId: dev.motif.desktop
 productName: Motif
 copyright: Copyright © 2026 Motif
@@ -18,7 +18,10 @@ mac:
     - dir
     - dmg
   category: public.app-category.graphics-design
-  identity: null
+  # "-" signs ad hoc: macOS then warns about an unidentified developer instead of calling a downloaded copy damaged.
+  identity: "-"
+  # Hardened runtime is only needed for notarization, and with an ad-hoc signature it stops Electron loading its own frameworks.
+  hardenedRuntime: false
   notarize: false
 dmg:
   writeUpdateInfo: false
