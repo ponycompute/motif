@@ -78,3 +78,40 @@ test("a stroke stays pending until the server commits it, then becomes part of t
   expect(state.history.map((entry) => entry.id)).toEqual(["T1"]);
   expect(state.remoteChange).toBeNull();
 });
+
+test("opening a file sends it to the server and keeps what could not be carried over", () => {
+  const sent: string[] = [];
+  const socket: SocketLike = {
+    onopen: null,
+    onclose: null,
+    onmessage: null,
+    send: (data) => sent.push(data),
+  };
+  const client = createDocumentClient({ createSocket: () => socket });
+
+  client.openFile("hero.aseprite", new Uint8Array([1, 2, 3]));
+  expect(sent).toEqual([]);
+  expect(client.getState().lastError).toContain("Not connected");
+
+  socket.onopen?.();
+  client.openFile("hero.aseprite", new Uint8Array([1, 2, 3]));
+  expect(JSON.parse(sent[0])).toEqual({
+    type: "open_file",
+    name: "hero.aseprite",
+    data: "AQID",
+  });
+
+  socket.onmessage?.({
+    data: JSON.stringify({
+      type: "opened",
+      name: "hero.aseprite",
+      warnings: ["Blend modes became normal."],
+    } satisfies ServerMessage),
+  });
+  expect(client.getState().opened).toEqual({
+    name: "hero.aseprite",
+    warnings: ["Blend modes became normal."],
+  });
+  client.dismissOpened();
+  expect(client.getState().opened).toBeNull();
+});

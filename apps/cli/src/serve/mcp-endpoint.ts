@@ -38,6 +38,8 @@ function rpcError(
 
 export interface McpEndpoint {
   handle(request: IncomingMessage, response: ServerResponse): Promise<void>;
+  /** Agents that sent a request within the last `withinMs`. */
+  activeAgents(withinMs: number): number;
   closeAll(): Promise<void>;
 }
 
@@ -51,6 +53,8 @@ export function createMcpEndpoint(
   files: ProjectFileAccess,
 ): McpEndpoint {
   const transports = new Map<string, StreamableHTTPServerTransport>();
+  // An agent killed outright never ends its session, so activity, not membership, says who is still there.
+  const lastSeen = new Map<string, number>();
 
   const open = async (): Promise<StreamableHTTPServerTransport> => {
     const sessionId = randomUUID();
@@ -62,6 +66,7 @@ export function createMcpEndpoint(
     });
     transport.onclose = () => {
       transports.delete(sessionId);
+      lastSeen.delete(sessionId);
     };
     const server = createMotifMcpServer({
       session,
@@ -108,7 +113,24 @@ export function createMcpEndpoint(
         }
         transport = await open();
       }
+      const id = transport.sessionId;
+      if (id) {
+        lastSeen.set(id, Date.now());
+      }
       await transport.handleRequest(request, response, body);
+      if (!id && transport.sessionId) {
+        lastSeen.set(transport.sessionId, Date.now());
+      }
+    },
+    activeAgents(withinMs) {
+      const since = Date.now() - withinMs;
+      let count = 0;
+      for (const [id, seen] of lastSeen) {
+        if (transports.has(id) && seen >= since) {
+          count++;
+        }
+      }
+      return count;
     },
     async closeAll() {
       await Promise.all(

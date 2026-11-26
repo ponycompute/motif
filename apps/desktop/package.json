@@ -9,10 +9,13 @@
     "build:main": "bun scripts/build-main.ts",
     "dev": "bun run build:main && electron .",
     "pack": "bun run build:main && electron-builder --mac --dir",
-    "dmg": "bun run build:main && electron-builder --mac dmg"
+    "dmg": "bun run build:main && electron-builder --mac dmg",
+    "make-icon": "bun scripts/make-icon.ts"
   },
   "devDependencies": {
     "@motif/cli": "workspace:*",
+    "@motif/codecs": "workspace:*",
+    "@motif/core": "workspace:*",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
   }

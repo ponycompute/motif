@@ -3,6 +3,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActivityPanel } from "./features/activity/activity-panel";
 import { CanvasView } from "./features/canvas/canvas-view";
 import { LayersPanel } from "./features/layers/layers-panel";
+import {
+  OpenedNotice,
+  OpenFileButton,
+  useFileDrop,
+} from "./features/open-file/open-file";
 import { PalettePanel } from "./features/palette/palette-panel";
 import type { DocumentClient } from "./features/session/document-client";
 import { Timeline } from "./features/timeline/timeline";
@@ -26,6 +31,8 @@ export function App({ client }: { client: DocumentClient }) {
   const [playing, setPlaying] = useState(false);
   const [selection, setSelection] = useState<Rect | null>(null);
   const { sprite } = state;
+  const hasWork = state.history.length > 0;
+  const drop = useFileDrop(client, hasWork);
 
   // A selection can outlive what it points at: an agent may delete the layer or frame.
   const activeLayer =
@@ -83,7 +90,7 @@ export function App({ client }: { client: DocumentClient }) {
   }, [client]);
 
   return (
-    <div className="app">
+    <div className={drop.dragging ? "app dropping" : "app"} {...drop.handlers}>
       <header className="toolbar">
         <strong className="brand">Motif</strong>
         <div className="tools" role="toolbar" aria-label="Tools">
@@ -122,6 +129,8 @@ export function App({ client }: { client: DocumentClient }) {
           <button type="button" onClick={client.redo} title="Redo (⇧⌘Z)">
             Redo
           </button>
+          <span className="divider" />
+          <OpenFileButton client={client} hasWork={hasWork} />
         </div>
         <span className="sprite-name">
           {sprite ? `${sprite.name} · ${sprite.width}×${sprite.height}` : ""}
@@ -183,6 +192,8 @@ export function App({ client }: { client: DocumentClient }) {
           onTogglePlay={() => setPlaying((value) => !value)}
         />
       )}
+
+      <OpenedNotice client={client} />
 
       <footer className="statusbar">
         <span className={`connection ${state.status}`}>

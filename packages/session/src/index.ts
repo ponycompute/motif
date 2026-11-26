@@ -4,6 +4,7 @@ export {
   type ClientMessage,
   clientMessageSchema,
   clientOpSchema,
+  MAX_OPEN_FILE_BYTES,
   type ServerMessage,
   summarizeTransaction,
   type TransactionSummary,

@@ -1,5 +1,6 @@
 import type { Actor } from "@motif/core";
-import { MotifError, serializeSprite } from "@motif/core";
+import { base64ToBytes, MotifError, serializeSprite } from "@motif/core";
+import { importFile } from "@motif/mcp";
 import {
   clientMessageSchema,
   type ServerMessage,
@@ -81,6 +82,15 @@ export function createEditorSockets(session: Session): EditorSockets {
         case "revert":
           session.revert(HUMAN, message.transactionId);
           return;
+        case "open_file": {
+          const { sprite, warnings } = importFile(
+            message.name,
+            base64ToBytes(message.data),
+          );
+          session.reset(sprite);
+          send(socket, { type: "opened", name: message.name, warnings });
+          return;
+        }
         case "presence":
           session.setPresence({
             layer: message.layer,

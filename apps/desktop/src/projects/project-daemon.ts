@@ -6,6 +6,8 @@ export interface ProjectConnection {
   editorUrl: string;
   /** True when this app started the daemon, so it stops it when the project closes. */
   owned: boolean;
+  /** Agents recently active on a daemon this app owns; always 0 for one it does not. */
+  activeAgents(): number;
   /** Stops an owned daemon; leaves one that someone else started running. Safe to call twice. */
   close(): Promise<void>;
 }
@@ -32,6 +34,7 @@ export async function connectProject(
     return {
       editorUrl: `http://127.0.0.1:${running.port}/?token=${running.token}`,
       owned: false,
+      activeAgents: () => 0,
       close: async () => {},
     };
   }
@@ -40,6 +43,7 @@ export async function connectProject(
   return {
     editorUrl: server.editorUrl,
     owned: true,
+    activeAgents: () => server.activeAgents(),
     close: () => {
       closing ??= server.close();
       return closing;

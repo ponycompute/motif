@@ -1,6 +1,7 @@
 import path from "node:path";
 import { BrowserWindow, shell, type WebContents } from "electron";
 import { navigationAction } from "../window/navigation";
+import { createKeptDaemons } from "./kept-daemons";
 import { connectProject, type ProjectConnection } from "./project-daemon";
 
 export interface ProjectWindow {
@@ -11,6 +12,8 @@ export interface ProjectWindow {
 
 export interface ProjectWindowsOptions {
   editorDirectory: string;
+  /** How often a daemon kept running for agents checks whether they are done. Defaults to a minute. */
+  idleCheckMs?: number;
   /** False in smoke-test mode: windows load but never appear. */
   showWindows: boolean;
   log: (message: string) => void;
@@ -23,6 +26,8 @@ export interface ProjectWindows {
   projectFor(window: BrowserWindow | undefined): ProjectWindow | undefined;
   focusAny(): boolean;
   count(): number;
+  /** Projects whose window is closed but whose daemon stays up for a connected agent. */
+  backgroundCount(): number;
   /** Stops every daemon this app started, waiting until each has saved. */
   closeAll(): Promise<void>;
 }
@@ -76,12 +81,20 @@ export function createProjectWindows(
     closing.add(done);
   };
 
+  const kept = createKeptDaemons<ProjectConnection>({
+    stop,
+    log: options.log,
+    checkEveryMs: options.idleCheckMs ?? 60_000,
+  });
+
   const create = async (projectDirectory: string): Promise<ProjectWindow> => {
-    const connection = await connectProject({
-      projectDirectory,
-      editorDirectory: options.editorDirectory,
-      log: options.log,
-    });
+    const connection =
+      kept.take(projectDirectory) ??
+      (await connectProject({
+        projectDirectory,
+        editorDirectory: options.editorDirectory,
+        log: options.log,
+      }));
     const window = new BrowserWindow({
       title: path.basename(projectDirectory),
       width: 1280,
@@ -118,7 +131,11 @@ export function createProjectWindows(
       if (lastFocused === projectWindow) {
         lastFocused = undefined;
       }
-      stop(connection);
+      if (connection.owned && connection.activeAgents() > 0) {
+        kept.keep(projectDirectory, connection);
+      } else {
+        stop(connection);
+      }
     });
     keepToEditor(window.webContents, new URL(connection.editorUrl).origin);
 
@@ -160,12 +177,16 @@ export function createProjectWindows(
       return target !== undefined;
     },
     count: () => windows.size,
+    backgroundCount: () => kept.size(),
     async closeAll() {
       const projects = await Promise.allSettled(windows.values());
       for (const project of projects) {
         if (project.status === "fulfilled") {
           stop(project.value.connection);
         }
+      }
+      for (const connection of kept.drain()) {
+        stop(connection);
       }
       await Promise.all(closing);
     },

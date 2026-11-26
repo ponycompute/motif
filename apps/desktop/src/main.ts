@@ -269,7 +269,11 @@ function runApp(): void {
   );
   handleQuit();
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") {
+    // macOS apps stay open without windows; elsewhere the app lives on only while an agent needs it.
+    if (
+      process.platform !== "darwin" &&
+      (projects?.backgroundCount() ?? 0) === 0
+    ) {
       void quit(0);
     }
   });

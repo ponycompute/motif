@@ -1,8 +1,14 @@
-import { deserializeSprite, type Rect, type Sprite } from "@motif/core";
+import {
+  bytesToBase64,
+  deserializeSprite,
+  type Rect,
+  type Sprite,
+} from "@motif/core";
 import {
   appendSummary,
   applyWirePatches,
   type ClientMessage,
+  MAX_OPEN_FILE_BYTES,
   type ServerMessage,
   type TransactionSummary,
 } from "@motif/session";
@@ -33,6 +39,8 @@ export interface DocumentState {
   /** The latest change made by someone else, so the canvas can point it out. */
   remoteChange: { seq: number; rect: Rect; actorName: string } | null;
   lastError: string | null;
+  /** The file this editor opened most recently, and what could not be carried over from it. */
+  opened: { name: string; warnings: string[] } | null;
 }
 
 export interface DocumentClient {
@@ -50,6 +58,9 @@ export interface DocumentClient {
   revert(transactionId: string): void;
   /** Tells the server what the user is looking at, so an agent can be pointed at it. */
   setPresence(presence: Presence): void;
+  /** Asks the server to replace the document with an .aseprite, .ase or .pxo file. */
+  openFile(name: string, bytes: Uint8Array): void;
+  dismissOpened(): void;
 }
 
 /** The subset of WebSocket the client uses, so tests can supply a fake. */
@@ -77,6 +88,7 @@ export function createDocumentClient(dependencies: {
     pending: [],
     remoteChange: null,
     lastError: null,
+    opened: null,
   };
   const listeners = new Set<() => void>();
   let socket: SocketLike | null = null;
@@ -128,6 +140,12 @@ export function createDocumentClient(dependencies: {
         });
         return;
       }
+      case "opened":
+        update({
+          opened: { name: message.name, warnings: message.warnings },
+          lastError: null,
+        });
+        return;
       case "ignored":
         update({ pending: withoutPending(message.clientRef) });
         return;
@@ -196,5 +214,19 @@ export function createDocumentClient(dependencies: {
       presence = next;
       send({ type: "presence", ...next });
     },
+    openFile(name, bytes) {
+      if (bytes.length > MAX_OPEN_FILE_BYTES) {
+        update({
+          lastError: `${name} is larger than ${MAX_OPEN_FILE_BYTES / 1024 / 1024} MB, which is more than Motif opens.`,
+        });
+        return;
+      }
+      if (!send({ type: "open_file", name, data: bytesToBase64(bytes) })) {
+        update({
+          lastError: "Not connected to Motif, so the file was not opened.",
+        });
+      }
+    },
+    dismissOpened: () => update({ opened: null }),
   };
 }

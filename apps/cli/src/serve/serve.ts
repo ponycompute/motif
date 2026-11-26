@@ -40,10 +40,15 @@ export interface ServeOptions {
   log?: (message: string) => void;
 }
 
+/** How recently an agent must have called Motif to count as still working with it. */
+export const AGENT_IDLE_MS = 30 * 60 * 1000;
+
 export interface RunningServer {
   port: number;
   token: string;
   editorUrl: string;
+  /** Agents connected over MCP that have been active in the last `AGENT_IDLE_MS`. */
+  activeAgents(): number;
   close(): Promise<void>;
 }
 
@@ -195,6 +200,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     port,
     token,
     editorUrl,
+    activeAgents: () => mcp?.activeAgents(AGENT_IDLE_MS) ?? 0,
     async close() {
       await saveNow();
       sockets.closeAll();

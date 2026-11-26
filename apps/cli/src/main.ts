@@ -75,8 +75,9 @@ async function main(argv: string[]): Promise<number> {
       return new Promise<number>(() => {});
     }
     case "mcp": {
-      const daemon = await ensureDaemon(files, projectDirectory);
-      await runStdioProxy(daemon, log);
+      // Started up front so that a broken setup shows up when the agent connects.
+      await ensureDaemon(files, projectDirectory);
+      await runStdioProxy(() => ensureDaemon(files, projectDirectory), log);
       return 0;
     }
     case "install": {

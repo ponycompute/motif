@@ -26,6 +26,10 @@ const color = z.number().int().min(0).max(255);
 const hexColor = z.string().max(9);
 const name = z.string().min(1).max(80);
 
+/** Files the editor may open: 32 MiB, as base64. */
+export const MAX_OPEN_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_OPEN_FILE_BASE64 = Math.ceil(MAX_OPEN_FILE_BYTES / 3) * 4;
+
 /** The ops an editor client may send. Agents go through MCP instead. */
 export const clientOpSchema = z.discriminatedUnion("type", [
   z.object({
@@ -101,6 +105,13 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("undo") }),
   z.object({ type: z.literal("redo") }),
   z.object({ type: z.literal("revert"), transactionId: z.string() }),
+  /** Replaces the document with an .aseprite, .ase or .pxo file the user picked. */
+  z.object({
+    type: z.literal("open_file"),
+    name: z.string().min(1).max(255),
+    /** The file's bytes, base64. */
+    data: z.string().max(MAX_OPEN_FILE_BASE64),
+  }),
   /** What the user is looking at, so an agent can be told "fix this". */
   z.object({
     type: z.literal("presence"),
@@ -159,6 +170,8 @@ export type ServerMessage =
       patches: WirePatch[];
       clientRef?: string;
     }
+  /** A file this client asked to open replaced the document. The new snapshot arrives just before it. */
+  | { type: "opened"; name: string; warnings: string[] }
   /** The submission was valid but changed nothing. */
   | { type: "ignored"; clientRef: string }
   | { type: "rejected"; clientRef?: string; code: string; message: string };
