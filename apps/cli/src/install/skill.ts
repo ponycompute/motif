@@ -11,7 +11,7 @@ Motif is a pixel-art editor the user can watch live in their browser while you d
 
 ## Before drawing
 - Ask, or decide from the game's existing art, the canvas size (16x16 and 32x32 are typical for characters) and a small palette (4 to 16 colours). Look in the repository for existing sprites and match their size, palette and outline style.
-- Call get_document. Use new_sprite only to start over, since it discards the drawing.
+- Call get_document. To change the canvas size, use resize_canvas, which keeps the drawing. Use new_sprite only to start over, since it discards the drawing.
 - If the user has the editor open, tell them the URL from get_document so they can watch.
 
 ## Drawing

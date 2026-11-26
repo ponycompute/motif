@@ -1,5 +1,11 @@
 import type { Actor } from "@motif/core";
-import { base64ToBytes, MotifError, serializeSprite } from "@motif/core";
+import {
+  base64ToBytes,
+  createSprite,
+  DEFAULT_PALETTE,
+  MotifError,
+  serializeSprite,
+} from "@motif/core";
 import { importFile } from "@motif/mcp";
 import {
   clientMessageSchema,
@@ -89,6 +95,21 @@ export function createEditorSockets(session: Session): EditorSockets {
           );
           session.reset(sprite);
           send(socket, { type: "opened", name: message.name, warnings });
+          return;
+        }
+        case "new_sprite": {
+          const current = session.getSprite();
+          session.reset(
+            createSprite({
+              id: crypto.randomUUID(),
+              name: message.name ?? "Untitled",
+              width: message.width,
+              height: message.height,
+              palette: message.keepPalette
+                ? current.palette.colors.slice(1)
+                : [...DEFAULT_PALETTE],
+            }),
+          );
           return;
         }
         case "presence":

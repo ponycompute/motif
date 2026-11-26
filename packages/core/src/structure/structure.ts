@@ -2,6 +2,8 @@ import type { ExportTarget, Frame, Layer, Sprite, Tag } from "../sprite/sprite";
 
 /** Everything about a sprite's shape other than pixels and palette. */
 export interface Structure {
+  width: number;
+  height: number;
   layers: Layer[];
   frames: Frame[];
   tags: Tag[];
@@ -12,6 +14,8 @@ export interface Structure {
 
 export function captureStructure(sprite: Structure): Structure {
   return {
+    width: sprite.width,
+    height: sprite.height,
     layers: sprite.layers.map((layer) => ({ ...layer })),
     frames: sprite.frames.map((frame) => ({ ...frame })),
     tags: sprite.tags.map((tag) => ({ ...tag })),
@@ -26,6 +30,8 @@ export function captureStructure(sprite: Structure): Structure {
 
 export function restoreStructure(sprite: Sprite, structure: Structure): void {
   const copy = captureStructure(structure);
+  sprite.width = copy.width;
+  sprite.height = copy.height;
   sprite.layers = copy.layers;
   sprite.frames = copy.frames;
   sprite.tags = copy.tags;
@@ -37,6 +43,8 @@ export function restoreStructure(sprite: Sprite, structure: Structure): void {
 export function structuresEqual(a: Structure, b: Structure): boolean {
   const key = (structure: Structure): string =>
     JSON.stringify([
+      structure.width,
+      structure.height,
       structure.layers.map((layer) => [
         layer.id,
         layer.name,

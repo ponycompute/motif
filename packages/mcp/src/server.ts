@@ -34,7 +34,7 @@ Conventions
 - Layers and frames have ids such as "L1" and "F1". While a sprite has one of each you can leave them out; once it has more, say which you mean.
 
 How to work
-1. get_document to see the size, palette, layers and frames. If you need a different canvas size, new_sprite (this replaces the whole document). For more colours, edit_palette.
+1. get_document to see the size, palette, layers and frames. To change the canvas size and keep the drawing, resize_canvas; to start over at a new size, new_sprite (this replaces the whole document). For more colours, edit_palette.
 2. paint_grid for anything detailed, draw for lines, rectangles, ellipses, fills and single pixels.
 3. screenshot to look at the result, then correct it. Do not assume a drawing looks right without looking.
 4. If something is in the wrong place or the wrong colour, transform it rather than repainting.

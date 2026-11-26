@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { Op } from "@motif/core";
+import { CANVAS_ANCHORS, MAX_SPRITE_SIZE, type Op } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
 import { describeCommit, respond, text } from "./shared";
@@ -209,6 +209,39 @@ export function registerStructureTools(
         });
         return text(
           `${describeCommit(transaction)} Layers, bottom first: ${listLayers(session.getSprite().layers)}.`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "resize_canvas",
+    {
+      title: "Resize canvas",
+      description:
+        "Changes the canvas size of every layer and frame, keeping the drawing, as one undoable step. `anchor` says where the existing drawing sits in the new canvas; when shrinking, whatever falls outside is cut off. Use new_sprite instead to start over.",
+      inputSchema: {
+        width: z.number().int().min(1).max(MAX_SPRITE_SIZE),
+        height: z.number().int().min(1).max(MAX_SPRITE_SIZE),
+        anchor: z
+          .enum(CANVAS_ANCHORS)
+          .optional()
+          .describe(
+            'Defaults to "center". For a character that stands on the ground, "bottom" keeps its feet in place.',
+          ),
+      },
+    },
+    ({ width, height, anchor }) =>
+      respond(() => {
+        const before = session.getSprite();
+        const from = `${before.width}x${before.height}`;
+        const transaction = session.submit(actor(), {
+          label: `Resize canvas to ${width}x${height}`,
+          ops: [{ type: "resize_canvas", width, height, anchor }],
+        });
+        return text(
+          transaction
+            ? `${describeCommit(transaction)} The canvas went from ${from} to ${width}x${height}, anchored ${anchor ?? "center"}.`
+            : `The canvas is already ${width}x${height}; nothing changed.`,
         );
       }),
   );

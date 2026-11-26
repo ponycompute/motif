@@ -81,3 +81,47 @@ test("a file Motif cannot read is rejected and the document stays", () => {
   expect(session.getSprite().name).toBe("old");
   expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
 });
+
+test("an editor can start a new sprite, keeping the palette or not", () => {
+  const session = createSession({
+    sprite: createSprite({
+      id: "s",
+      name: "old",
+      width: 4,
+      height: 4,
+      palette: ["#123456"],
+    }),
+  });
+  const sockets = createEditorSockets(session);
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+
+  editor.message({
+    type: "new_sprite",
+    name: "Hero",
+    width: 48,
+    height: 24,
+    keepPalette: true,
+  });
+  const kept = session.getSprite();
+  expect([kept.name, kept.width, kept.height]).toEqual(["Hero", 48, 24]);
+  expect(kept.palette.colors.slice(1)).toEqual(["#123456"]);
+  expect(editor.received.at(-1)?.type).toBe("snapshot");
+
+  editor.message({
+    type: "new_sprite",
+    width: 8,
+    height: 8,
+    keepPalette: false,
+  });
+  expect(session.getSprite().palette.colors.length).toBeGreaterThan(10);
+
+  editor.message({
+    type: "new_sprite",
+    width: 0,
+    height: 8,
+    keepPalette: false,
+  });
+  expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
+  expect(session.getSprite().width).toBe(8);
+});

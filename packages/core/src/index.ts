@@ -43,6 +43,12 @@ export {
   serializeSprite,
 } from "./serialize/sprite-json";
 export {
+  anchorOffset,
+  CANVAS_ANCHORS,
+  type CanvasAnchor,
+  resizePixels,
+} from "./sprite/resize";
+export {
   type Cel,
   type CelKey,
   type CelTarget,
@@ -51,6 +57,7 @@ export {
   createPalette,
   createSprite,
   DEFAULT_FRAME_DURATION_MS,
+  DEFAULT_PALETTE,
   type ExportTarget,
   type Frame,
   getCel,

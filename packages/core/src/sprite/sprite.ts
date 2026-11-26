@@ -82,16 +82,35 @@ export interface CreateSpriteOptions {
   width: number;
   height: number;
   /** Colours for palette indices 1..n. Index 0 (transparent) is added for you. */
-  palette: string[];
+  palette: readonly string[];
 }
 
 export const DEFAULT_FRAME_DURATION_MS = 100;
+
+/** The colours a new document starts with: greys, then a small rainbow and skin tones. */
+export const DEFAULT_PALETTE: readonly string[] = [
+  "#000000",
+  "#ffffff",
+  "#8b8b8b",
+  "#4a4a4a",
+  "#e03c32",
+  "#f28c28",
+  "#f6d743",
+  "#6abe30",
+  "#2f7d32",
+  "#3fa7d6",
+  "#2c4fa3",
+  "#7b3fa0",
+  "#e37bb5",
+  "#8a5a2b",
+  "#f0c9a0",
+];
 
 export function celKey(target: CelTarget): CelKey {
   return `${target.layer}:${target.frame}`;
 }
 
-export function createPalette(colors: string[]): Palette {
+export function createPalette(colors: readonly string[]): Palette {
   if (colors.length + 1 > MAX_PALETTE_SIZE) {
     throw new MotifError(
       "invalid_argument",

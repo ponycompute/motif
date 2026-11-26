@@ -1,4 +1,5 @@
 import type { Point, Rect } from "../geometry/rect";
+import type { CanvasAnchor } from "../sprite/resize";
 import type { CelKey, CelTarget, ExportTarget } from "../sprite/sprite";
 import type { Structure } from "../structure/structure";
 
@@ -81,6 +82,16 @@ export type StructureOp =
   /** Names a run of frames, such as "walk". Replaces a tag of the same name. */
   | { type: "set_tag"; name: string; fromFrame: string; toFrame: string }
   | { type: "remove_tag"; name: string }
+  /**
+   * Changes the canvas size. Every cel keeps its pixels, with the old canvas placed by
+   * `anchor` (centre by default); whatever falls outside the new size is cut off.
+   */
+  | {
+      type: "resize_canvas";
+      width: number;
+      height: number;
+      anchor?: CanvasAnchor;
+    }
   /** Saves where to export. Replaces a target with the same path. */
   | { type: "set_export_target"; target: ExportTarget }
   | { type: "remove_export_target"; path: string };
@@ -92,6 +103,8 @@ export interface PixelPatch {
   kind: "pixels";
   celKey: CelKey;
   rect: Rect;
+  /** The canvas size the rect refers to; a revert after a resize leaves the pixels alone. */
+  canvas?: { width: number; height: number };
   before: Uint8Array;
   after: Uint8Array;
 }

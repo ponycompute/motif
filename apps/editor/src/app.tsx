@@ -1,9 +1,19 @@
 import type { Rect } from "@motif/core";
-import { Grid3x3, Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  FilePlus,
+  Grid3x3,
+  Maximize,
+  Redo2,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityPanel } from "./features/activity/activity-panel";
 import { CanvasView, type HoverInfo } from "./features/canvas/canvas-view";
 import { useViewport } from "./features/canvas/use-viewport";
+import { CanvasSizeDialog } from "./features/document/canvas-size-dialog";
+import { NewSpriteDialog } from "./features/document/new-sprite-dialog";
 import {
   OpenedNotice,
   OpenFileButton,
@@ -46,6 +56,7 @@ export function App({ client }: { client: DocumentClient }) {
   const [showGrid, setShowGrid] = useState(true);
   const [onion, setOnion] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
+  const [dialog, setDialog] = useState<"new" | "size" | null>(null);
   const { sprite } = state;
   const hasWork = state.history.length > 0;
   const drop = useFileDrop(client, hasWork);
@@ -112,7 +123,7 @@ export function App({ client }: { client: DocumentClient }) {
       }
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (isTyping(event.target)) {
+      if (isTyping(event.target) || document.querySelector("dialog[open]")) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -203,6 +214,15 @@ export function App({ client }: { client: DocumentClient }) {
           <strong>Motif</strong>
         </div>
         <div className="group">
+          <button
+            type="button"
+            className="text-button"
+            title="Start a new, empty sprite"
+            onClick={() => setDialog("new")}
+          >
+            <FilePlus size={15} strokeWidth={1.75} aria-hidden />
+            New…
+          </button>
           <OpenFileButton client={client} hasWork={hasWork} />
           <span className="divider" />
           <IconButton
@@ -222,9 +242,14 @@ export function App({ client }: { client: DocumentClient }) {
           {sprite && (
             <>
               <span className="sprite-name">{sprite.name}</span>
-              <span className="sprite-size">
+              <button
+                type="button"
+                className="sprite-size"
+                title="Change the canvas size"
+                onClick={() => setDialog("size")}
+              >
                 {sprite.width}×{sprite.height}
-              </span>
+              </button>
             </>
           )}
         </div>
@@ -355,6 +380,30 @@ export function App({ client }: { client: DocumentClient }) {
       )}
 
       <OpenedNotice client={client} />
+
+      {dialog === "new" && (
+        <NewSpriteDialog
+          hasWork={hasWork}
+          onCreate={(options) => {
+            setSelection(null);
+            client.newSprite(options);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "size" && sprite && (
+        <CanvasSizeDialog
+          width={sprite.width}
+          height={sprite.height}
+          onResize={({ width, height, anchor }) => {
+            setSelection(null);
+            client.submit(`Resize canvas to ${width}×${height}`, [
+              { type: "resize_canvas", width, height, anchor },
+            ]);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
 
       <footer className="statusbar">
         {state.status !== "open" && (

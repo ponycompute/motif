@@ -30,7 +30,11 @@ function revertPixels(
 ): void {
   const changedCount = countChanged(patch);
   const cel = sprite.cels.get(patch.celKey);
-  if (!cel) {
+  const resizedSince =
+    patch.canvas !== undefined &&
+    (patch.canvas.width !== sprite.width ||
+      patch.canvas.height !== sprite.height);
+  if (!cel || resizedSince) {
     result.skippedPixels += changedCount;
     return;
   }
@@ -76,6 +80,26 @@ function highestIndexInUse(sprite: Sprite): number {
     }
   }
   return highest;
+}
+
+/** A resize swaps out every cel, so undoing one would drop anything drawn on the new cels. */
+function resizedWithDrawingSince(
+  sprite: Sprite,
+  patch: StructurePatch,
+): boolean {
+  if (
+    patch.before.width === patch.after.width &&
+    patch.before.height === patch.after.height
+  ) {
+    return false;
+  }
+  return patch.celsAdded.some((snapshot) => {
+    const current = sprite.cels.get(snapshot.key)?.pixels;
+    return (
+      !current ||
+      current.some((value, index) => value !== snapshot.pixels[index])
+    );
+  });
 }
 
 function revertStructure(
@@ -159,6 +183,11 @@ export function revertPatches(
         if (!structuresEqual(captureStructure(sprite), patch.after)) {
           conflict(
             "Layers, frames or tags have been changed again since this edit, so it cannot be reverted on its own. Revert the later changes first.",
+          );
+        }
+        if (resizedWithDrawingSince(sprite, patch)) {
+          conflict(
+            "Pixels have been drawn since the canvas was resized, and undoing the resize would lose them. Revert the later drawing first.",
           );
         }
         result.patches.push(revertStructure(sprite, patch));

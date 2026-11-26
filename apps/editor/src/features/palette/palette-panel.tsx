@@ -89,6 +89,60 @@ function HexInput({
   );
 }
 
+/**
+ * "+" opens the colour picker and adds whatever colour is chosen there, so adding a colour
+ * and choosing it are one step.
+ */
+function AddColorButton({
+  startColor,
+  onAdd,
+}: {
+  startColor: string;
+  onAdd(color: string): void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef(onAdd);
+  addRef.current = onAdd;
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) {
+      return;
+    }
+    const onChange = (): void => addRef.current(input.value);
+    input.addEventListener("change", onChange);
+    return () => input.removeEventListener("change", onChange);
+  }, []);
+  return (
+    <>
+      <IconButton
+        icon={Plus}
+        label="Add a new colour"
+        size={14}
+        className="compact"
+        onClick={() => {
+          const input = inputRef.current;
+          if (!input) {
+            return;
+          }
+          input.value = startColor;
+          if (typeof input.showPicker === "function") {
+            input.showPicker();
+          } else {
+            input.click();
+          }
+        }}
+      />
+      <input
+        ref={inputRef}
+        type="color"
+        className="visually-hidden"
+        tabIndex={-1}
+        aria-hidden
+      />
+    </>
+  );
+}
+
 /** A colour input only understands "#rrggbb". */
 const opaque = (color: string): string => color.slice(0, 7);
 
@@ -112,15 +166,11 @@ export function PalettePanel({
           {palette.colors.length - 1}{" "}
           {palette.colors.length === 2 ? "colour" : "colours"}
         </span>
-        <IconButton
-          icon={Plus}
-          label="Add a copy of the primary colour to the palette"
-          size={14}
-          className="compact"
-          disabled={primary === 0}
-          onClick={() => {
+        <AddColorButton
+          startColor={primary === 0 ? "#ffffff" : opaque(primaryColor)}
+          onAdd={(color) => {
             client.submit("Add colour", [
-              { type: "add_palette_colors", colors: [opaque(primaryColor)] },
+              { type: "add_palette_colors", colors: [color] },
             ]);
             onPick(palette.colors.length, false);
           }}

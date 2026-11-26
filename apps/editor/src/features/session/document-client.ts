@@ -43,6 +43,11 @@ export interface DocumentState {
   opened: { name: string; warnings: string[] } | null;
 }
 
+export type NewSpriteOptions = Omit<
+  Extract<ClientMessage, { type: "new_sprite" }>,
+  "type"
+>;
+
 export interface DocumentClient {
   getState(): DocumentState;
   subscribe(listener: () => void): () => void;
@@ -60,6 +65,8 @@ export interface DocumentClient {
   setPresence(presence: Presence): void;
   /** Asks the server to replace the document with an .aseprite, .ase or .pxo file. */
   openFile(name: string, bytes: Uint8Array): void;
+  /** Asks the server to replace the document with an empty sprite. */
+  newSprite(options: NewSpriteOptions): void;
   dismissOpened(): void;
 }
 
@@ -224,6 +231,13 @@ export function createDocumentClient(dependencies: {
       if (!send({ type: "open_file", name, data: bytesToBase64(bytes) })) {
         update({
           lastError: "Not connected to Motif, so the file was not opened.",
+        });
+      }
+    },
+    newSprite(options) {
+      if (!send({ type: "new_sprite", ...options })) {
+        update({
+          lastError: "Not connected to Motif, so no new sprite was made.",
         });
       }
     },

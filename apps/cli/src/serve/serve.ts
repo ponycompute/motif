@@ -2,7 +2,12 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
-import { createSprite, deserializeSprite, type Sprite } from "@motif/core";
+import {
+  createSprite,
+  DEFAULT_PALETTE,
+  deserializeSprite,
+  type Sprite,
+} from "@motif/core";
 import { createSession } from "@motif/session";
 import { WebSocketServer } from "ws";
 import { createProjectFileAccess } from "../project/project-file-access";
@@ -13,24 +18,6 @@ import { createMcpEndpoint } from "./mcp-endpoint";
 import { serveStatic } from "./static-files";
 
 export const DEFAULT_PORT = 4747;
-
-const DEFAULT_PALETTE = [
-  "#000000",
-  "#ffffff",
-  "#8b8b8b",
-  "#4a4a4a",
-  "#e03c32",
-  "#f28c28",
-  "#f6d743",
-  "#6abe30",
-  "#2f7d32",
-  "#3fa7d6",
-  "#2c4fa3",
-  "#7b3fa0",
-  "#e37bb5",
-  "#8a5a2b",
-  "#f0c9a0",
-];
 
 export interface ServeOptions {
   projectDirectory: string;

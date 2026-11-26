@@ -77,6 +77,7 @@ export function createPixelWriter(
         kind: "pixels",
         celKey: key,
         rect,
+        canvas: { width, height },
         before: copyRegion(original, width, rect),
         after: copyRegion(pixels, width, rect),
       };

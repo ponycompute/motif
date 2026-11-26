@@ -1,6 +1,11 @@
 import { MotifError } from "../errors";
 import { validateExportTarget } from "../export/export-target";
 import {
+  anchorOffset,
+  requireCanvasSize,
+  resizePixels,
+} from "../sprite/resize";
+import {
   type Cel,
   type CelKey,
   celKey,
@@ -236,6 +241,24 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       sprite.tags = sprite.tags.filter((tag) => tag.name !== op.name);
       return;
     }
+    case "resize_canvas": {
+      const to = { width: op.width, height: op.height };
+      requireCanvasSize(op.type, to);
+      const from = { width: sprite.width, height: sprite.height };
+      if (to.width === from.width && to.height === from.height) {
+        return;
+      }
+      const offset = anchorOffset(op.anchor ?? "center", from, to);
+      for (const [key, cel] of sprite.cels) {
+        // A new cel object, so the patch records the old pixels and the new ones.
+        sprite.cels.set(key, {
+          pixels: resizePixels(cel.pixels, from, to, offset),
+        });
+      }
+      sprite.width = to.width;
+      sprite.height = to.height;
+      return;
+    }
     case "set_export_target": {
       const target = validateExportTarget(sprite, op.target);
       const existing = sprite.exportTargets.findIndex(
@@ -280,15 +303,16 @@ export function applyStructureOp(
   mutate(sprite, op);
   const after = captureStructure(sprite);
 
+  // A cel replaced by a new object (as a resize does) counts as removed and added.
   const celsAdded: CelSnapshot[] = [];
   for (const [key, cel] of sprite.cels) {
-    if (!celsBefore.has(key)) {
+    if (celsBefore.get(key) !== cel) {
       celsAdded.push({ key, pixels: cel.pixels.slice() });
     }
   }
   const celsRemoved: CelSnapshot[] = [];
   for (const [key, cel] of celsBefore) {
-    if (!sprite.cels.has(key)) {
+    if (sprite.cels.get(key) !== cel) {
       celsRemoved.push({ key, pixels: cel.pixels });
     }
   }

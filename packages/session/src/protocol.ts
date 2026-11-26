@@ -2,7 +2,9 @@ import {
   type Actor,
   base64ToBytes,
   bytesToBase64,
+  CANVAS_ANCHORS,
   type CelKey,
+  MAX_SPRITE_SIZE,
   type Patch,
   type Rect,
   restoreStructure,
@@ -25,6 +27,7 @@ const target = z.object({ layer: z.string(), frame: z.string() });
 const color = z.number().int().min(0).max(255);
 const hexColor = z.string().max(9);
 const name = z.string().min(1).max(80);
+const canvasSide = z.number().int().min(1).max(MAX_SPRITE_SIZE);
 
 /** Files the editor may open: 32 MiB, as base64. */
 export const MAX_OPEN_FILE_BYTES = 32 * 1024 * 1024;
@@ -92,6 +95,12 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     frame: z.string(),
     durationMs: coordinate,
   }),
+  z.object({
+    type: z.literal("resize_canvas"),
+    width: canvasSide,
+    height: canvasSide,
+    anchor: z.enum(CANVAS_ANCHORS).optional(),
+  }),
 ]);
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
@@ -111,6 +120,15 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     name: z.string().min(1).max(255),
     /** The file's bytes, base64. */
     data: z.string().max(MAX_OPEN_FILE_BASE64),
+  }),
+  /** Replaces the document with an empty sprite, after the user agreed to lose the current one. */
+  z.object({
+    type: z.literal("new_sprite"),
+    name: name.optional(),
+    width: canvasSide,
+    height: canvasSide,
+    /** Keep the current palette rather than starting from the default one. */
+    keepPalette: z.boolean(),
   }),
   /** What the user is looking at, so an agent can be told "fix this". */
   z.object({

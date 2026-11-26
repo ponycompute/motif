@@ -157,3 +157,32 @@ test("bad input comes back as a tool error that says how to fix it, and changes 
   const nothing = await call("undo");
   expect(nothing.text).toBe("You have no edits left to undo.");
 });
+
+test("resize_canvas keeps the drawing where the anchor says and is undoable", async () => {
+  const { session, call } = await connect();
+  const painted = await call("paint_grid", {
+    label: "dot",
+    x: 0,
+    y: 7,
+    rows: ["1"],
+  });
+  expect(painted.isError).toBe(false);
+  const resized = await call("resize_canvas", {
+    width: 12,
+    height: 10,
+    anchor: "bottom",
+  });
+  expect(resized.isError).toBe(false);
+  expect(resized.text).toContain("from 8x8 to 12x10, anchored bottom");
+  const sprite = session.getSprite();
+  expect(sprite.width).toBe(12);
+  // The bottom-left pixel moved right by 2 and down by 2.
+  expect(sprite.cels.get("L1:F1")?.pixels[9 * 12 + 2]).toBe(1);
+
+  const unchanged = await call("resize_canvas", { width: 12, height: 10 });
+  expect(unchanged.text).toContain("already 12x10");
+
+  await call("undo");
+  expect(session.getSprite().width).toBe(8);
+  expect(session.getSprite().cels.get("L1:F1")?.pixels[7 * 8]).toBe(1);
+});
