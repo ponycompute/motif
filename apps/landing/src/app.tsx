@@ -4,9 +4,9 @@ import { FinalCta } from "./sections/final-cta";
 import { Footer } from "./sections/footer";
 import { Hero } from "./sections/hero";
 import { HowItWorks } from "./sections/how-it-works";
+import { LiveEditor } from "./sections/live-editor";
 import { LocalFirst } from "./sections/local-first";
 import { Nav } from "./sections/nav";
-import { ProductShot } from "./sections/product-shot";
 
 export function App() {
   return (
@@ -14,7 +14,7 @@ export function App() {
       <Nav />
       <main>
         <Hero />
-        <ProductShot />
+        <LiveEditor />
         <HowItWorks />
         <Features />
         <LocalFirst />

@@ -42,6 +42,8 @@ interface CanvasViewProps {
   onHover(hover: HoverInfo | null): void;
   viewport: Viewport;
   settings: Settings;
+  /** Embedded in another page: the wheel scrolls that page until the canvas is clicked. */
+  embedded?: boolean;
 }
 
 type Pixel = PendingStroke["pixels"][number];
@@ -144,6 +146,7 @@ export function CanvasView({
   onHover,
   viewport,
   settings,
+  embedded = false,
 }: CanvasViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -218,8 +221,10 @@ export function CanvasView({
   // The wheel zooms around the cursor. React's wheel listener is passive, so it cannot stop
   // the page from scrolling; this one can.
   // The listener is attached once, so it reads the latest view functions and setting here.
-  const wheelRef = useRef({ viewport, mode: editor.wheel });
-  wheelRef.current = { viewport, mode: editor.wheel };
+  const wheelRef = useRef({ viewport, mode: editor.wheel, embedded });
+  wheelRef.current = { viewport, mode: editor.wheel, embedded };
+  /** Set by the first click on the canvas, after which the wheel is the canvas's. */
+  const engagedRef = useRef(false);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
@@ -227,8 +232,11 @@ export function CanvasView({
     }
     let travelled = 0;
     const onWheel = (event: WheelEvent): void => {
+      const { viewport: view, mode, embedded: inPage } = wheelRef.current;
+      if (inPage && !engagedRef.current && !event.ctrlKey && !event.metaKey) {
+        return;
+      }
       event.preventDefault();
-      const { viewport: view, mode } = wheelRef.current;
       // A pinch arrives as a wheel with Ctrl held, so it always zooms.
       if (mode === "pan" && !event.ctrlKey && !event.metaKey) {
         view.panBy(-event.deltaX, -event.deltaY);
@@ -324,6 +332,7 @@ export function CanvasView({
   };
 
   const onPointerDown = (event: React.PointerEvent): void => {
+    engagedRef.current = true;
     if (event.button === 1 || tool === "hand" || panning) {
       startDrag(event, { kind: "pan", x: event.clientX, y: event.clientY });
       return;

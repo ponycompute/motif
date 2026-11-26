@@ -47,7 +47,14 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-export function App({ client }: { client: DocumentClient }) {
+export function App({
+  client,
+  embedded = false,
+}: {
+  client: DocumentClient;
+  /** Running inside another page, such as the website's live demo. */
+  embedded?: boolean;
+}) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [tool, setTool] = useState<Tool>("pencil");
   const [primaryChoice, setPrimary] = useState(1);
@@ -392,6 +399,7 @@ export function App({ client }: { client: DocumentClient }) {
           onHover={setHover}
           viewport={viewport}
           settings={settings}
+          embedded={embedded}
         />
       ) : (
         <div className="canvas-area empty" ref={viewport.containerRef}>

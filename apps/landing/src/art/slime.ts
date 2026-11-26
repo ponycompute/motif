@@ -55,9 +55,30 @@ export type SlimeStage = (typeof SLIME_STAGES)[number]["id"];
 const order = (stage: SlimeStage): number =>
   SLIME_STAGES.findIndex((each) => each.id === stage);
 
+/** Which parts of the slime are drawn; each stage of the story adds one. */
+export interface SlimeParts {
+  fill: boolean;
+  details: boolean;
+  bigEyes: boolean;
+  shadow: boolean;
+}
+
 /** The slime at one stage of the drawing, lifted `bob` pixels for the idle animation. */
 export function slimeRows(stage: SlimeStage, bob = 0): string[] {
   const step = order(stage);
+  return slimePartsRows(
+    {
+      fill: step >= order("body"),
+      details: step >= order("details"),
+      bigEyes: step >= order("eyes"),
+      shadow: step >= order("shadow"),
+    },
+    bob,
+  );
+}
+
+/** The slime with any combination of its parts, lifted `bob` pixels. */
+export function slimePartsRows(parts: SlimeParts, bob = 0): string[] {
   const grid = Array.from({ length: SLIME_SIZE }, () =>
     Array.from({ length: SLIME_SIZE }, () => "."),
   );
@@ -65,15 +86,15 @@ export function slimeRows(stage: SlimeStage, bob = 0): string[] {
     const y = BODY_TOP + row - bob;
     [...pixels].forEach((pixel, offset) => {
       let value = pixel;
-      if (step === 0 && value !== "1") {
+      if (!parts.fill && value !== "1") {
         value = ".";
-      } else if (step === 1 && "346".includes(value)) {
+      } else if (!parts.details && "346".includes(value)) {
         value = "2";
       }
       grid[y][start + offset] = value;
     });
   });
-  if (step >= order("eyes")) {
+  if (parts.bigEyes) {
     for (const row of BIG_EYES.rows) {
       for (const x of BIG_EYES.columns) {
         grid[BODY_TOP + row - bob][x] = "6";
@@ -83,7 +104,7 @@ export function slimeRows(stage: SlimeStage, bob = 0): string[] {
     grid[top][BIG_EYES.columns[0]] = "4";
     grid[top][BIG_EYES.columns[2]] = "4";
   }
-  if (step >= order("shadow")) {
+  if (parts.shadow) {
     const [start, width] = SHADOW;
     for (let x = start + bob; x < start + width - bob; x++) {
       grid[SHADOW_ROW][x] = "7";

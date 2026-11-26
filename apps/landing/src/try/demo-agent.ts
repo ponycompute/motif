@@ -1,0 +1,286 @@
+import {
+  type Actor,
+  createSprite,
+  DEFAULT_PALETTE,
+  decodeRows,
+  normalizeHexColor,
+  type Op,
+  type PixelWrite,
+  type Sprite,
+} from "@motif/core";
+import { agentDisplayName, type Session } from "@motif/session";
+import {
+  IDLE_BOB,
+  IDLE_FRAME_MS,
+  SLIME_PALETTE,
+  type SlimeParts,
+  slimePartsRows,
+} from "../art/slime";
+import type { DemoCommand, DemoStatus } from "./messages";
+
+/**
+ * A stand-in for a coding agent: it edits the document through the same session an MCP
+ * agent would, so the editor shows its strokes, names and history exactly as for a real one.
+ * The drawing is scripted; there is no model behind it.
+ */
+const AGENT: Actor = {
+  kind: "agent",
+  id: "agent:demo",
+  // Named the way the daemon names Claude Code's MCP client.
+  name: agentDisplayName("claude-code"),
+};
+const STEP_MS = 650;
+
+export function blankDemoSprite(): Sprite {
+  return createSprite({
+    id: crypto.randomUUID(),
+    name: "Slime",
+    width: 32,
+    height: 32,
+    palette: DEFAULT_PALETTE,
+  });
+}
+
+export interface DemoAgent {
+  run(command: DemoCommand): void;
+}
+
+export function createDemoAgent(
+  session: Session,
+  report: (status: DemoStatus) => void,
+): DemoAgent {
+  let busy = false;
+  let resetting = false;
+  let parts: SlimeParts | null = null;
+  let animated = false;
+  let text = "";
+
+  // The document can be replaced from the editor too (New…, Open…): start fresh then.
+  session.subscribe((event) => {
+    if (event.type === "reset" && !resetting) {
+      parts = null;
+      animated = false;
+    }
+  });
+
+  const say = (line: string): void => {
+    text = line;
+    report({ busy, text });
+  };
+  const pause = (): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, STEP_MS));
+  const submit = (
+    label: string,
+    ops: Op[],
+    clip?: ReturnType<Session["getPresence"]>,
+  ) =>
+    session.submit(AGENT, {
+      label,
+      ops,
+      clip: clip?.selection ?? undefined,
+    });
+
+  /** Palette index for each slime colour, adding the ones the palette lacks. */
+  const slimeColors = (): number[] => {
+    const colors = () => session.getSprite().palette.colors;
+    const missing = SLIME_PALETTE.filter(
+      (color) => !colors().includes(normalizeHexColor(color)),
+    );
+    if (missing.length > 0) {
+      submit("Add slime colours", [
+        { type: "add_palette_colors", colors: missing },
+      ]);
+    }
+    return SLIME_PALETTE.map((color) =>
+      colors().indexOf(normalizeHexColor(color)),
+    );
+  };
+
+  const firstFrame = (): string => session.getSprite().frames[0].id;
+  const layer = (): string => {
+    const sprite = session.getSprite();
+    const pointed = session.getPresence()?.layer;
+    return sprite.layers.some((each) => each.id === pointed)
+      ? (pointed as string)
+      : sprite.layers[sprite.layers.length - 1].id;
+  };
+
+  /** The slime's pixels as writes, leaving the transparent ones alone. */
+  const writes = (rows: string[], palette: number[]): PixelWrite[] =>
+    rows.flatMap((row, y) =>
+      [...row].flatMap((cell, x) =>
+        cell === "." ? [] : [{ x, y, color: palette[Number(cell) - 1] }],
+      ),
+    );
+
+  /** The whole canvas, transparent cells included, for frames the agent made itself. */
+  const grid = (rows: string[], palette: number[]) => {
+    const decoded = decodeRows(rows, "compact");
+    decoded.pixels = decoded.pixels.map((value) =>
+      value === 0 ? 0 : palette[value - 1],
+    );
+    return decoded;
+  };
+
+  const drawSlime = async (): Promise<void> => {
+    if (parts) {
+      say("There is a slime already. Try bigger eyes, or an idle animation.");
+      return;
+    }
+    say("Adding the slime's colours…");
+    const palette = slimeColors();
+    await pause();
+    const steps: [string, SlimeParts][] = [
+      [
+        "Block in the silhouette",
+        { fill: false, details: false, bigEyes: false, shadow: false },
+      ],
+      [
+        "Body and shading",
+        { fill: true, details: false, bigEyes: false, shadow: false },
+      ],
+      [
+        "Eyes and shine",
+        { fill: true, details: true, bigEyes: false, shadow: false },
+      ],
+      [
+        "Ground shadow",
+        { fill: true, details: true, bigEyes: false, shadow: true },
+      ],
+    ];
+    for (const [label, next] of steps) {
+      say(`${label}…`);
+      submit(label, [
+        {
+          type: "set_pixels",
+          target: { layer: layer(), frame: firstFrame() },
+          pixels: writes(slimePartsRows(next), palette),
+        },
+      ]);
+      parts = next;
+      await pause();
+    }
+    say(
+      "Done. Select its eyes with M and ask for bigger ones, or draw on it yourself.",
+    );
+  };
+
+  const biggerEyes = async (): Promise<void> => {
+    if (!parts) {
+      say("Ask for a slime first.");
+      return;
+    }
+    const presence = session.getPresence();
+    const selected = presence?.selection;
+    say(
+      selected
+        ? "Making the eyes bigger, inside your selection…"
+        : "Making the eyes bigger…",
+    );
+    await pause();
+    const palette = slimeColors();
+    const next = { ...parts, bigEyes: true };
+    const frames = session.getSprite().frames;
+    const ops: Op[] = frames.map((frame, index) => ({
+      type: "set_pixels",
+      target: { layer: layer(), frame: frame.id },
+      pixels: writes(
+        slimePartsRows(next, animated ? (IDLE_BOB[index] ?? 0) : 0),
+        palette,
+      ),
+    }));
+    const done = submit("Bigger eyes", ops, presence);
+    parts = next;
+    say(
+      done
+        ? "Bigger eyes. Undo it from the activity list if you liked them small."
+        : "Nothing to change there. Select the eyes, or clear the selection with Esc.",
+    );
+  };
+
+  const animate = async (): Promise<void> => {
+    if (!parts) {
+      say("Ask for a slime first.");
+      return;
+    }
+    if (animated) {
+      say("It has an idle already. Press play in the timeline.");
+      return;
+    }
+    say("Adding three frames…");
+    const first = firstFrame();
+    submit("Idle frames", [
+      { type: "update_frame", frame: first, durationMs: IDLE_FRAME_MS },
+      ...IDLE_BOB.slice(1).map(
+        (): Op => ({
+          type: "add_frame",
+          copyOf: first,
+          durationMs: IDLE_FRAME_MS,
+        }),
+      ),
+    ]);
+    await pause();
+    const palette = slimeColors();
+    const frames = session.getSprite().frames;
+    for (
+      let index = 1;
+      index < IDLE_BOB.length && index < frames.length;
+      index++
+    ) {
+      say(`Frame ${index + 1}: lifting it ${IDLE_BOB[index]} px…`);
+      submit(`Idle frame ${index + 1}`, [
+        {
+          type: "paint_grid",
+          target: { layer: layer(), frame: frames[index].id },
+          at: { x: 0, y: 0 },
+          grid: grid(slimePartsRows(parts, IDLE_BOB[index]), palette),
+        },
+      ]);
+      await pause();
+    }
+    submit("Tag idle", [
+      {
+        type: "set_tag",
+        name: "idle",
+        fromFrame: frames[0].id,
+        toFrame: frames[Math.min(IDLE_BOB.length, frames.length) - 1].id,
+      },
+    ]);
+    animated = true;
+    say("Done. Press play in the timeline, or watch the preview.");
+  };
+
+  const startOver = (): void => {
+    resetting = true;
+    session.reset(blankDemoSprite());
+    resetting = false;
+    parts = null;
+    animated = false;
+    say("A blank canvas. Ask for a slime, or draw your own.");
+  };
+
+  return {
+    run(command) {
+      if (busy) {
+        return;
+      }
+      busy = true;
+      const work =
+        command === "slime"
+          ? drawSlime()
+          : command === "eyes"
+            ? biggerEyes()
+            : command === "idle"
+              ? animate()
+              : Promise.resolve(startOver());
+      void work
+        .catch((error: unknown) =>
+          say(error instanceof Error ? error.message : String(error)),
+        )
+        .finally(() => {
+          busy = false;
+          report({ busy, text });
+        });
+    },
+  };
+}

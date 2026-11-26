@@ -20,5 +20,10 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "vite": "^8.3.8"
+  },
+  "exports": {
+    "./app": "./src/app.tsx",
+    "./document-client": "./src/features/session/document-client.ts",
+    "./styles.css": "./src/styles.css"
   }
 }

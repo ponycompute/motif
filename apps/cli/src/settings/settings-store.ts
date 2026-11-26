@@ -5,14 +5,10 @@ import {
   mergeSettings,
   readSettings,
   type Settings,
-  type SettingsPatch,
+  type SettingsStore,
 } from "@motif/session";
 
-export interface SettingsStore {
-  /** Read fresh each time: another project's daemon may have changed the file. */
-  load(): Promise<Settings>;
-  update(patch: SettingsPatch): Promise<Settings>;
-}
+export type { SettingsStore };
 
 /**
  * The user's settings file, beside the desktop app's own data so both editors share it:
@@ -50,6 +46,7 @@ export function defaultSettingsFile(
   );
 }
 
+/** Reads the file fresh on every load: another project's daemon may have changed it. */
 export function createSettingsStore(file: string): SettingsStore {
   const load = async (): Promise<Settings> => {
     try {

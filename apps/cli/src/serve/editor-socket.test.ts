@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { bytesToBase64, createSprite } from "@motif/core";
+import { importFile } from "@motif/mcp";
 import {
   createSession,
   DEFAULT_SETTINGS,
@@ -9,7 +10,6 @@ import {
   type ServerMessage,
   type Settings,
 } from "@motif/session";
-import type { WebSocket } from "ws";
 import { createEditorSockets, type EditorContext } from "./editor-socket";
 
 function testContext(overrides: Partial<EditorContext> = {}): EditorContext {
@@ -37,6 +37,7 @@ function testContext(overrides: Partial<EditorContext> = {}): EditorContext {
     }),
     runExports: async () => ["png → hero.png: /games/knight/hero.png"],
     revealProject: () => {},
+    importFile,
     ...overrides,
   };
 }
@@ -53,7 +54,7 @@ function fakeSocket() {
     close: () => {},
   };
   return {
-    socket: socket as unknown as WebSocket,
+    socket,
     received,
     message: (value: object) =>
       handlers.get("message")?.(Buffer.from(JSON.stringify(value))),

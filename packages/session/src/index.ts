@@ -1,5 +1,13 @@
 export { type AgentBrand, agentBrand, agentDisplayName } from "./agents";
 export {
+  createEditorSockets,
+  type EditorContext,
+  type EditorSocket,
+  type EditorSockets,
+  type InstallOutcome,
+  type SettingsStore,
+} from "./editor-sockets";
+export {
   AGENT_LABELS,
   AGENT_NAMES,
   type AgentName,

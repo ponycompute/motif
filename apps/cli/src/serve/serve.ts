@@ -10,6 +10,7 @@ import {
   deserializeSprite,
   type Sprite,
 } from "@motif/core";
+import { importFile } from "@motif/mcp";
 import { createSession } from "@motif/session";
 import { WebSocketServer } from "ws";
 import { findMotifCommand } from "../install/find-motif-command";
@@ -164,6 +165,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
       return writeExports(sprite, sprite.exportTargets, fileAccess);
     },
     revealProject: () => revealInFileManager(projectDirectory),
+    importFile,
   });
   const webSockets = new WebSocketServer({ noServer: true });
   let port = 0;
