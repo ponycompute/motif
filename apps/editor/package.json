@@ -10,6 +10,7 @@
   "dependencies": {
     "@motif/core": "workspace:*",
     "@motif/session": "workspace:*",
+    "lucide-react": "^1.81.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

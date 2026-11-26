@@ -1,3 +1,4 @@
+import { FolderOpen } from "lucide-react";
 import { type DragEvent, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
 
@@ -37,9 +38,11 @@ export function OpenFileButton({
     <>
       <button
         type="button"
+        className="text-button"
         onClick={() => input.current?.click()}
         title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file. You can also drop one on the window."
       >
+        <FolderOpen size={15} strokeWidth={1.75} aria-hidden />
         Open…
       </button>
       <input

@@ -2,36 +2,67 @@ import {
   type CelKey,
   celKey,
   flattenFrame,
+  type Point,
   type Rect,
-  rasterLine,
   type Sprite,
 } from "@motif/core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   DocumentClient,
   DocumentState,
   PendingStroke,
 } from "../session/document-client";
+import { insideCanvas, linePoints, rectOutlinePoints } from "../tools/shapes";
+import { strokeLabel, type Tool } from "../tools/tools";
+import type { Viewport } from "./use-viewport";
+
+export interface HoverInfo extends Point {
+  /** The palette index showing at this pixel, across visible layers. */
+  color: number;
+}
 
 interface CanvasViewProps {
   client: DocumentClient;
   state: DocumentState;
   sprite: Sprite;
-  /** The cel strokes go to. */
+  /** The cel edits go to. */
   target: { layer: string; frame: string };
-  /** Set during playback: the frame to show instead, and the canvas takes no input. */
+  /** Set during playback: the frame to show instead, and the canvas takes no edits. */
   playingFrame: string | null;
-  /** What a drag on the canvas does. */
-  mode: "draw" | "select";
+  tool: Tool;
+  /** Space is held: any drag moves the view. */
+  panning: boolean;
+  primary: number;
+  secondary: number;
   selection: Rect | null;
   onSelectionChange(selection: Rect | null): void;
-  /** Palette index the stroke paints with; 0 erases. */
-  color: number;
-  strokeLabel: string;
-  onHover(position: { x: number; y: number } | null): void;
+  onPick(color: number, secondary: boolean): void;
+  onHover(hover: HoverInfo | null): void;
+  viewport: Viewport;
+  showGrid: boolean;
+  onion: boolean;
 }
 
 type Pixel = PendingStroke["pixels"][number];
+
+/** A stroke being drawn: freehand pixels so far, or the current shape of a line or rectangle. */
+interface Stroke {
+  tool: Tool;
+  color: number;
+  start: Point;
+  last: Point;
+  pixels: Pixel[];
+  seen: Set<number>;
+}
+
+type Drag =
+  | { kind: "stroke" }
+  | { kind: "select"; start: Point }
+  | { kind: "pan"; x: number; y: number }
+  | { kind: "pick"; secondary: boolean };
+
+/** The grid is drawn only once cells are big enough for lines not to swamp the art. */
+const MIN_GRID_SCALE = 6;
 
 /** The sprite with not-yet-committed strokes drawn in, for display only. */
 function withOverlay(
@@ -52,19 +83,49 @@ function withOverlay(
   return { ...sprite, cels: new Map(sprite.cels).set(key, { pixels }) };
 }
 
-function rectBetween(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-): Rect {
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
+/** The palette index on top at one pixel, as `compositeIndices` would give it, without compositing the whole frame. */
+function visibleColorAt(
+  sprite: Sprite,
+  frameId: string,
+  index: number,
+): number {
+  for (let layer = sprite.layers.length - 1; layer >= 0; layer--) {
+    const { id, visible, opacity } = sprite.layers[layer];
+    const color = sprite.cels.get(celKey({ layer: id, frame: frameId }))
+      ?.pixels[index];
+    if (visible && opacity > 0 && color) {
+      return color;
+    }
+  }
+  return 0;
+}
+
+function rectBetween(a: Point, b: Point): Rect {
   return {
-    x,
-    y,
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
     width: Math.abs(a.x - b.x) + 1,
     height: Math.abs(a.y - b.y) + 1,
   };
 }
+
+function drawFrame(
+  canvas: HTMLCanvasElement | null,
+  sprite: Sprite,
+  frameId: string,
+): void {
+  const context = canvas?.getContext("2d");
+  if (!context) {
+    return;
+  }
+  const image = context.createImageData(sprite.width, sprite.height);
+  image.data.set(flattenFrame(sprite, frameId));
+  context.putImageData(image, 0, 0);
+}
+
+/** Wheel distance that makes one zoom step; trackpad pinches report much smaller deltas. */
+const WHEEL_STEP = 60;
+const PINCH_STEP = 12;
 
 export function CanvasView({
   client,
@@ -72,191 +133,327 @@ export function CanvasView({
   sprite,
   target,
   playingFrame,
-  mode,
+  tool,
+  panning,
+  primary,
+  secondary,
   selection,
   onSelectionChange,
-  color,
-  strokeLabel,
+  onPick,
   onHover,
+  viewport,
+  showGrid,
+  onion,
 }: CanvasViewProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const strokeRef = useRef<{
-    pixels: Pixel[];
-    seen: Set<number>;
-    last: { x: number; y: number };
-  } | null>(null);
-  const selectStartRef = useRef<{ x: number; y: number } | null>(null);
-  const [scale, setScale] = useState(8);
+  const onionRef = useRef<HTMLCanvasElement>(null);
+  const strokeRef = useRef<Stroke | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  /** Where the last freehand stroke ended, for Shift-click lines. */
+  const lastPointRef = useRef<Point | null>(null);
   const [strokeVersion, setStrokeVersion] = useState(0);
+  const [cursor, setCursor] = useState<Point | null>(null);
+  const [dragging, setDragging] = useState<Drag["kind"] | null>(null);
 
+  const { view, containerRef } = viewport;
+  const { scale } = view;
   const shownFrame = playingFrame ?? target.frame;
   const targetKey = celKey(target);
   const { width, height } = sprite;
-
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
-      return;
-    }
-    const fit = (): void => {
-      const available = Math.min(
-        container.clientWidth / width,
-        container.clientHeight / height,
-      );
-      setScale(Math.max(1, Math.floor(available * 0.9)));
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [width, height]);
+  const frameIndex = sprite.frames.findIndex(
+    (frame) => frame.id === shownFrame,
+  );
+  const onionFrame =
+    onion && playingFrame === null && frameIndex > 0
+      ? sprite.frames[frameIndex - 1]?.id
+      : undefined;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision and strokeVersion stand for in-place pixel changes that React cannot see.
   useEffect(() => {
-    const context = canvasRef.current?.getContext("2d");
-    if (!context) {
-      return;
-    }
     const strokes = [
       ...state.pending.map((stroke) => stroke.pixels),
       strokeRef.current?.pixels ?? [],
     ];
-    const shown = withOverlay(sprite, targetKey, strokes);
-    const image = context.createImageData(width, height);
-    image.data.set(flattenFrame(shown, shownFrame));
-    context.putImageData(image, 0, 0);
+    drawFrame(
+      canvasRef.current,
+      withOverlay(sprite, targetKey, strokes),
+      shownFrame,
+    );
   }, [
     sprite,
     state.revision,
     state.pending,
     strokeVersion,
-    width,
-    height,
     targetKey,
     shownFrame,
   ]);
 
-  const pixelAt = (event: React.PointerEvent): { x: number; y: number } => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    // The pointer is captured during a drag, so it can be outside the canvas.
-    const clamp = (value: number, max: number): number =>
-      Math.max(0, Math.min(max - 1, value));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place pixel changes.
+  useEffect(() => {
+    if (onionFrame) {
+      drawFrame(onionRef.current, sprite, onionFrame);
+    }
+  }, [sprite, state.revision, onionFrame]);
+
+  // The wheel zooms around the cursor. React's wheel listener is passive, so it cannot stop
+  // the page from scrolling; this one can.
+  const zoomRef = useRef(viewport.zoom);
+  zoomRef.current = viewport.zoom;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    let travelled = 0;
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault();
+      travelled += event.deltaY;
+      const step = event.ctrlKey ? PINCH_STEP : WHEEL_STEP;
+      if (Math.abs(travelled) < step) {
+        return;
+      }
+      const bounds = container.getBoundingClientRect();
+      zoomRef.current(travelled < 0 ? 1 : -1, {
+        x: event.clientX - bounds.left - bounds.width / 2,
+        y: event.clientY - bounds.top - bounds.height / 2,
+      });
+      travelled = 0;
+    };
+    container.addEventListener("wheel", onWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onWheel);
+  }, [containerRef]);
+
+  /** The sprite pixel under the pointer; it can lie outside the sprite. */
+  const pixelAt = (event: React.PointerEvent): Point => {
+    const bounds = frameRef.current?.getBoundingClientRect();
+    if (!bounds) {
+      return { x: -1, y: -1 };
+    }
     return {
-      x: clamp(
-        Math.floor(((event.clientX - bounds.left) / bounds.width) * width),
-        width,
-      ),
-      y: clamp(
-        Math.floor(((event.clientY - bounds.top) / bounds.height) * height),
-        height,
-      ),
+      x: Math.floor((event.clientX - bounds.left) / scale),
+      y: Math.floor((event.clientY - bounds.top) / scale),
     };
   };
+  const clampToCanvas = (point: Point): Point => ({
+    x: Math.max(0, Math.min(width - 1, point.x)),
+    y: Math.max(0, Math.min(height - 1, point.y)),
+  });
 
-  const extendStroke = (to: { x: number; y: number }): void => {
+  const colorAt = (point: Point): number =>
+    visibleColorAt(sprite, shownFrame, point.y * width + point.x);
+
+  const addPixels = (stroke: Stroke, points: Point[]): void => {
+    for (const point of points) {
+      const index = point.y * width + point.x;
+      if (insideCanvas(point, width, height) && !stroke.seen.has(index)) {
+        stroke.seen.add(index);
+        stroke.pixels.push({ x: point.x, y: point.y, color: stroke.color });
+      }
+    }
+  };
+
+  const continueStroke = (to: Point): void => {
     const stroke = strokeRef.current;
     if (!stroke) {
       return;
     }
-    rasterLine(stroke.last, to, (x, y) => {
-      const index = y * width + x;
-      if (
-        x >= 0 &&
-        y >= 0 &&
-        x < width &&
-        y < height &&
-        !stroke.seen.has(index)
-      ) {
-        stroke.seen.add(index);
-        stroke.pixels.push({ x, y, color });
-      }
-    });
+    if (stroke.tool === "line" || stroke.tool === "rect") {
+      stroke.pixels = [];
+      stroke.seen.clear();
+      const end = clampToCanvas(to);
+      addPixels(
+        stroke,
+        stroke.tool === "line"
+          ? linePoints(stroke.start, end)
+          : rectOutlinePoints(stroke.start, end),
+      );
+    } else {
+      addPixels(stroke, linePoints(stroke.last, to));
+    }
     stroke.last = to;
     setStrokeVersion((version) => version + 1);
   };
 
-  const finishStroke = (): void => {
-    selectStartRef.current = null;
+  const endDrag = (): void => {
     const stroke = strokeRef.current;
     strokeRef.current = null;
+    dragRef.current = null;
+    setDragging(null);
     if (stroke) {
-      client.submitStroke(strokeLabel, target, stroke.pixels);
+      if (stroke.tool === "pencil" || stroke.tool === "eraser") {
+        lastPointRef.current = stroke.last;
+      }
+      if (stroke.pixels.length > 0) {
+        client.submitStroke(strokeLabel(stroke.tool), target, stroke.pixels);
+      }
       setStrokeVersion((version) => version + 1);
     }
   };
 
+  const startDrag = (event: React.PointerEvent, drag: Drag): void => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = drag;
+    setDragging(drag.kind);
+  };
+
+  const onPointerDown = (event: React.PointerEvent): void => {
+    if (event.button === 1 || tool === "hand" || panning) {
+      startDrag(event, { kind: "pan", x: event.clientX, y: event.clientY });
+      return;
+    }
+    const at = pixelAt(event);
+    const editable =
+      state.status === "open" &&
+      playingFrame === null &&
+      (event.button === 0 || event.button === 2);
+    if (!editable || !insideCanvas(at, width, height)) {
+      if (tool === "select" && event.button === 0) {
+        onSelectionChange(null);
+      }
+      return;
+    }
+    const useSecondary = event.button === 2;
+    const color = useSecondary ? secondary : primary;
+    const drawing = tool === "pencil" || tool === "eraser";
+    if (tool === "eyedropper" || (event.altKey && drawing)) {
+      onPick(colorAt(at), useSecondary);
+      startDrag(event, { kind: "pick", secondary: useSecondary });
+      return;
+    }
+    switch (tool) {
+      case "fill":
+        client.submit("Fill", [{ type: "fill", target, at, color }]);
+        return;
+      case "select":
+        if (useSecondary) {
+          return;
+        }
+        // A click without a drag clears the selection; dragging replaces it.
+        onSelectionChange(null);
+        startDrag(event, { kind: "select", start: at });
+        return;
+      default: {
+        const lineFrom =
+          drawing && event.shiftKey ? lastPointRef.current : null;
+        strokeRef.current = {
+          tool,
+          color: tool === "eraser" ? 0 : color,
+          start: at,
+          last: lineFrom ?? at,
+          pixels: [],
+          seen: new Set(),
+        };
+        startDrag(event, { kind: "stroke" });
+        continueStroke(at);
+      }
+    }
+  };
+
+  const onPointerMove = (event: React.PointerEvent): void => {
+    const drag = dragRef.current;
+    if (drag?.kind === "pan") {
+      viewport.panBy(event.clientX - drag.x, event.clientY - drag.y);
+      dragRef.current = { kind: "pan", x: event.clientX, y: event.clientY };
+      return;
+    }
+    const at = pixelAt(event);
+    const inside = insideCanvas(at, width, height);
+    setCursor(inside ? at : null);
+    onHover(inside ? { ...at, color: colorAt(at) } : null);
+    if (drag?.kind === "select") {
+      const end = clampToCanvas(at);
+      if (end.x !== drag.start.x || end.y !== drag.start.y || selection) {
+        onSelectionChange(rectBetween(drag.start, end));
+      }
+    } else if (drag?.kind === "pick" && inside) {
+      onPick(colorAt(at), drag.secondary);
+    } else if (drag?.kind === "stroke") {
+      continueStroke(at);
+    }
+  };
+
+  const grabbing = dragging === "pan";
+  const grabbable = tool === "hand" || panning;
+  const cursorClass = grabbing
+    ? "grabbing"
+    : grabbable
+      ? "grab"
+      : tool === "eyedropper"
+        ? "pick"
+        : "draw";
+  const showCursorBox =
+    cursor !== null &&
+    !grabbable &&
+    tool !== "select" &&
+    tool !== "eyedropper" &&
+    playingFrame === null;
+  const gridVisible = showGrid && scale >= MIN_GRID_SCALE;
   const flash = state.remoteChange;
+  const box = (rect: Rect) => ({
+    left: rect.x * scale,
+    top: rect.y * scale,
+    width: rect.width * scale,
+    height: rect.height * scale,
+  });
+
   return (
-    <div className="canvas-area" ref={containerRef}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: the drawing surface is pointer-driven; the keyboard reaches every tool through shortcuts.
+    <div
+      className={`canvas-area cursor-${cursorClass}`}
+      ref={containerRef}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onPointerLeave={() => {
+        setCursor(null);
+        onHover(null);
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <div
+        ref={frameRef}
         className="canvas-frame"
-        style={{ width: width * scale, height: height * scale }}
+        style={{
+          width: width * scale,
+          height: height * scale,
+          transform: `translate(calc(-50% + ${view.panX}px), calc(-50% + ${view.panY}px))`,
+          backgroundSize: `${scale * 2}px ${scale * 2}px`,
+        }}
       >
+        {onionFrame && (
+          <canvas
+            ref={onionRef}
+            className="canvas onion"
+            width={width}
+            height={height}
+          />
+        )}
         <canvas
           ref={canvasRef}
           className="canvas"
           width={width}
           height={height}
-          style={{ backgroundSize: `${scale}px ${scale}px` }}
-          onPointerDown={(event) => {
-            if (
-              event.button !== 0 ||
-              state.status !== "open" ||
-              playingFrame !== null
-            ) {
-              return;
-            }
-            event.currentTarget.setPointerCapture(event.pointerId);
-            const start = pixelAt(event);
-            if (mode === "select") {
-              selectStartRef.current = start;
-              // A click without a drag clears the selection; dragging replaces it.
-              onSelectionChange(null);
-              return;
-            }
-            strokeRef.current = { pixels: [], seen: new Set(), last: start };
-            extendStroke(start);
-          }}
-          onPointerMove={(event) => {
-            const position = pixelAt(event);
-            onHover(position);
-            const selectStart = selectStartRef.current;
-            if (selectStart) {
-              const moved =
-                position.x !== selectStart.x || position.y !== selectStart.y;
-              if (moved || selection) {
-                onSelectionChange(rectBetween(selectStart, position));
-              }
-              return;
-            }
-            extendStroke(position);
-          }}
-          onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
-          onPointerLeave={() => onHover(null)}
         />
-        {selection && (
+        {gridVisible && (
           <div
-            className="selection"
-            style={{
-              left: selection.x * scale,
-              top: selection.y * scale,
-              width: selection.width * scale,
-              height: selection.height * scale,
-            }}
+            className="pixel-grid"
+            style={{ backgroundSize: `${scale}px ${scale}px` }}
           />
         )}
+        {showCursorBox && (
+          <div
+            className="cursor-box"
+            style={box({ x: cursor.x, y: cursor.y, width: 1, height: 1 })}
+          />
+        )}
+        {selection && <div className="selection" style={box(selection)} />}
         {flash && (
           <div
             key={flash.seq}
             className="remote-change"
-            style={{
-              left: flash.rect.x * scale,
-              top: flash.rect.y * scale,
-              width: flash.rect.width * scale,
-              height: flash.rect.height * scale,
-            }}
+            style={box(flash.rect)}
           >
             <span>{flash.actorName}</span>
           </div>

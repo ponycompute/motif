@@ -1,12 +1,15 @@
 import { COMPACT_ALPHABET, type Palette } from "@motif/core";
+import { Plus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { DocumentClient } from "../session/document-client";
+import { IconButton } from "../ui/icon-button";
 
 interface PalettePanelProps {
   client: DocumentClient;
   palette: Palette;
-  selected: number;
-  onSelect(index: number): void;
+  primary: number;
+  secondary: number;
+  onPick(index: number, secondary: boolean): void;
 }
 
 interface ColorInputProps {
@@ -40,10 +43,48 @@ function ColorInput({ label, color, onCommit }: ColorInputProps) {
   return (
     <input
       ref={inputRef}
-      id="palette-color"
+      className="color-picker"
       type="color"
       aria-label={label}
+      title={label}
       defaultValue={color}
+    />
+  );
+}
+
+/** Commits a typed hex colour on Enter or blur; anything that is not a colour is put back. */
+function HexInput({
+  color,
+  onCommit,
+}: {
+  color: string;
+  onCommit(color: string): void;
+}) {
+  return (
+    <input
+      key={color}
+      className="hex-input"
+      defaultValue={color}
+      spellCheck={false}
+      maxLength={9}
+      aria-label="Hex colour"
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={(event) => {
+        const typed = event.currentTarget.value.trim();
+        const next = typed.startsWith("#") ? typed : `#${typed}`;
+        if (
+          /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(next) &&
+          next.toLowerCase() !== color
+        ) {
+          onCommit(next.toLowerCase());
+        } else {
+          event.currentTarget.value = color;
+        }
+      }}
     />
   );
 }
@@ -54,60 +95,85 @@ const opaque = (color: string): string => color.slice(0, 7);
 export function PalettePanel({
   client,
   palette,
-  selected,
-  onSelect,
+  primary,
+  secondary,
+  onPick,
 }: PalettePanelProps) {
-  const selectedColor = palette.colors[selected] ?? "#000000";
+  const primaryColor = palette.colors[primary] ?? "#00000000";
+  const recolor = (next: string): void =>
+    client.submit(`Recolour ${primary}`, [
+      { type: "set_palette_color", index: primary, color: next },
+    ]);
   return (
-    <section className="panel">
-      <div className="panel-header">
+    <section className="panel palette">
+      <header className="panel-header">
         <h2>Palette</h2>
-        <button
-          type="button"
-          title="Add a colour to the end of the palette"
+        <span className="panel-meta">
+          {palette.colors.length - 1}{" "}
+          {palette.colors.length === 2 ? "colour" : "colours"}
+        </span>
+        <IconButton
+          icon={Plus}
+          label="Add a copy of the primary colour to the palette"
+          size={14}
+          className="compact"
+          disabled={primary === 0}
           onClick={() => {
             client.submit("Add colour", [
-              { type: "add_palette_colors", colors: [opaque(selectedColor)] },
+              { type: "add_palette_colors", colors: [opaque(primaryColor)] },
             ]);
-            onSelect(palette.colors.length);
+            onPick(palette.colors.length, false);
           }}
-        >
-          Add
-        </button>
-      </div>
-      <div className="swatches">
-        {palette.colors.slice(1).map((color, offset) => {
-          const index = offset + 1;
+        />
+      </header>
+      <div className="swatches" role="listbox" aria-label="Palette colours">
+        {palette.colors.map((color, index) => {
+          const classes = [
+            "swatch",
+            index === 0 && "transparent",
+            index === primary && "primary",
+            index === secondary && "secondary",
+          ];
           return (
             <button
+              // biome-ignore lint/suspicious/noArrayIndexKey: palette indices are stable identities.
               key={index}
               type="button"
-              className={index === selected ? "swatch selected" : "swatch"}
-              style={{ background: color }}
-              title={`${index} · ${COMPACT_ALPHABET[index] ?? ""} · ${color}`}
-              aria-label={`Colour ${index}, ${color}`}
-              aria-pressed={index === selected}
-              onClick={() => onSelect(index)}
+              role="option"
+              aria-selected={index === primary}
+              className={classes.filter(Boolean).join(" ")}
+              style={index === 0 ? undefined : { background: color }}
+              title={
+                index === 0
+                  ? "0 · transparent"
+                  : `${index} · ${COMPACT_ALPHABET[index] ?? ""} · ${color}`
+              }
+              aria-label={
+                index === 0 ? "Transparent" : `Colour ${index}, ${color}`
+              }
+              onClick={() => onPick(index, false)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onPick(index, true);
+              }}
             />
           );
         })}
       </div>
-      <label className="color-edit" htmlFor="palette-color">
-        <span>
-          Index {selected} · {selectedColor}
-        </span>
-        <ColorInput
-          // Remounted when the colour changes elsewhere, so the picker shows the current one.
-          key={`${selected}:${selectedColor}`}
-          label={`Change colour ${selected}`}
-          color={opaque(selectedColor)}
-          onCommit={(next) =>
-            client.submit(`Recolour ${selected}`, [
-              { type: "set_palette_color", index: selected, color: next },
-            ])
-          }
-        />
-      </label>
+      <p className="hint">Left click: primary. Right click: secondary.</p>
+      {primary !== 0 && (
+        <div className="color-edit">
+          <span className="color-index">#{primary}</span>
+          <HexInput color={primaryColor} onCommit={recolor} />
+          <ColorInput
+            // Remounted when the colour changes elsewhere, so the picker shows the current one.
+            key={`${primary}:${primaryColor}`}
+            label={`Edit colour ${primary}`}
+            color={opaque(primaryColor)}
+            onCommit={recolor}
+          />
+        </div>
+      )}
     </section>
   );
 }

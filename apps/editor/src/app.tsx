@@ -1,19 +1,22 @@
 import type { Rect } from "@motif/core";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Grid3x3, Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityPanel } from "./features/activity/activity-panel";
-import { CanvasView } from "./features/canvas/canvas-view";
-import { LayersPanel } from "./features/layers/layers-panel";
+import { CanvasView, type HoverInfo } from "./features/canvas/canvas-view";
+import { useViewport } from "./features/canvas/use-viewport";
 import {
   OpenedNotice,
   OpenFileButton,
   useFileDrop,
 } from "./features/open-file/open-file";
 import { PalettePanel } from "./features/palette/palette-panel";
+import { PreviewPanel } from "./features/preview/preview-panel";
 import type { DocumentClient } from "./features/session/document-client";
 import { Timeline } from "./features/timeline/timeline";
 import { usePlayback } from "./features/timeline/use-playback";
-
-type Tool = "pencil" | "eraser" | "select";
+import { ToolRail } from "./features/tools/tool-rail";
+import { type Tool, toolForKey } from "./features/tools/tools";
+import { IconButton } from "./features/ui/icon-button";
 
 const STATUS_TEXT = {
   connecting: "Connecting…",
@@ -21,18 +24,32 @@ const STATUS_TEXT = {
   closed: 'Disconnected. Retrying… Is "motif serve" still running?',
 } as const;
 
+/** Keys typed into a field belong to the field, not to the editor's shortcuts. */
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  );
+}
+
 export function App({ client }: { client: DocumentClient }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [tool, setTool] = useState<Tool>("pencil");
-  const [color, setColor] = useState(1);
-  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [primaryChoice, setPrimary] = useState(1);
+  const [secondaryChoice, setSecondary] = useState(0);
+  const [hover, setHover] = useState<HoverInfo | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   const [selectedFrame, setSelectedFrame] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [selection, setSelection] = useState<Rect | null>(null);
+  const [showGrid, setShowGrid] = useState(true);
+  const [onion, setOnion] = useState(false);
+  const [spaceHeld, setSpaceHeld] = useState(false);
   const { sprite } = state;
   const hasWork = state.history.length > 0;
   const drop = useFileDrop(client, hasWork);
+  const viewport = useViewport(sprite?.width ?? 0, sprite?.height ?? 0);
 
   // A selection can outlive what it points at: an agent may delete the layer or frame.
   const activeLayer =
@@ -43,10 +60,16 @@ export function App({ client }: { client: DocumentClient }) {
     sprite?.frames.find((frame) => frame.id === selectedFrame)?.id ??
     sprite?.frames[0]?.id ??
     "";
-  const activeColor =
-    sprite && color < sprite.palette.colors.length ? color : 1;
-  const canPlay = (sprite?.frames.length ?? 0) > 1;
+  const paletteSize = sprite?.palette.colors.length ?? 0;
+  const primary = primaryChoice < paletteSize ? primaryChoice : 1;
+  const secondary = secondaryChoice < paletteSize ? secondaryChoice : 0;
+  const frameCount = sprite?.frames.length ?? 0;
+  const canPlay = frameCount > 1;
   const playingFrame = usePlayback(sprite, playing && canPlay, activeFrame);
+  const frameIndex =
+    sprite?.frames.findIndex(
+      (frame) => frame.id === (playingFrame ?? activeFrame),
+    ) ?? 0;
 
   const selectionKey = selection
     ? `${selection.x},${selection.y},${selection.width},${selection.height}`
@@ -57,85 +80,214 @@ export function App({ client }: { client: DocumentClient }) {
       client.setPresence({
         layer: activeLayer,
         frame: activeFrame,
-        color: activeColor,
+        color: primary,
         selection,
       });
     }
-  }, [client, activeLayer, activeFrame, activeColor, selectionKey]);
+  }, [client, activeLayer, activeFrame, primary, selectionKey]);
 
+  // Shortcuts read the latest state through a ref, so the listener is attached once.
+  const shortcutState = useRef({
+    sprite,
+    activeFrame,
+    primary,
+    secondary,
+    viewport,
+  });
+  shortcutState.current = { sprite, activeFrame, primary, secondary, viewport };
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && key === "z") {
-        event.preventDefault();
-        if (event.shiftKey) {
-          client.redo();
-        } else {
-          client.undo();
-        }
-      } else if (
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !(event.target instanceof HTMLInputElement)
-      ) {
-        if (key === "b") setTool("pencil");
-        if (key === "e") setTool("eraser");
-        if (key === "m") setTool("select");
-        if (key === "escape") setSelection(null);
+    const stepFrame = (offset: number): void => {
+      const { sprite: current, activeFrame: frameId } = shortcutState.current;
+      if (!current) {
+        return;
+      }
+      const index = current.frames.findIndex((frame) => frame.id === frameId);
+      const next =
+        current.frames[
+          (index + offset + current.frames.length) % current.frames.length
+        ];
+      if (next) {
+        setPlaying(false);
+        setSelectedFrame(next.id);
       }
     };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isTyping(event.target)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const command = event.metaKey || event.ctrlKey;
+      const { viewport: view } = shortcutState.current;
+      if (command) {
+        if (key === "z") {
+          event.preventDefault();
+          event.shiftKey ? client.redo() : client.undo();
+        } else if (key === "y") {
+          event.preventDefault();
+          client.redo();
+        } else if (key === "'") {
+          event.preventDefault();
+          setShowGrid((value) => !value);
+        }
+        return;
+      }
+      if (event.altKey) {
+        return;
+      }
+      if (key === " ") {
+        event.preventDefault();
+        setSpaceHeld(true);
+        return;
+      }
+      const toolKey = toolForKey(key);
+      if (toolKey) {
+        setTool(toolKey);
+      } else if (key === "x") {
+        const { primary: first, secondary: second } = shortcutState.current;
+        setPrimary(second);
+        setSecondary(first);
+      } else if (key === "escape") {
+        setSelection(null);
+      } else if (key === "+" || key === "=") {
+        view.zoom(1);
+      } else if (key === "-") {
+        view.zoom(-1);
+      } else if (key === "0") {
+        view.fit();
+      } else if (key === ",") {
+        stepFrame(-1);
+      } else if (key === ".") {
+        stepFrame(1);
+      } else if (key === "enter") {
+        setPlaying((value) => !value);
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (event.key === " ") {
+        setSpaceHeld(false);
+      }
+    };
+    const onBlur = (): void => setSpaceHeld(false);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, [client]);
+
+  const pick = (index: number, toSecondary: boolean): void => {
+    if (toSecondary) {
+      setSecondary(index);
+    } else {
+      setPrimary(index);
+      if (tool === "eraser" || tool === "eyedropper") {
+        setTool("pencil");
+      }
+    }
+  };
+
+  const layerName = sprite?.layers.find(
+    (layer) => layer.id === activeLayer,
+  )?.name;
+  const hoverColor =
+    hover && sprite ? sprite.palette.colors[hover.color] : undefined;
 
   return (
     <div className={drop.dragging ? "app dropping" : "app"} {...drop.handlers}>
-      <header className="toolbar">
-        <strong className="brand">Motif</strong>
-        <div className="tools" role="toolbar" aria-label="Tools">
-          <button
-            type="button"
-            aria-pressed={tool === "pencil"}
-            onClick={() => setTool("pencil")}
-            title="Pencil (B)"
-          >
-            Pencil
-          </button>
-          <button
-            type="button"
-            aria-pressed={tool === "eraser"}
-            onClick={() => setTool("eraser")}
-            title="Eraser (E)"
-          >
-            Eraser
-          </button>
-          <button
-            type="button"
-            aria-pressed={tool === "select"}
-            onClick={() => setTool("select")}
-            title="Select a region to point your agent at (M). Esc clears it."
-          >
-            Select
-          </button>
-          <span className="divider" />
-          <button
-            type="button"
-            onClick={client.undo}
-            title="Undo your last edit (⌘Z)"
-          >
-            Undo
-          </button>
-          <button type="button" onClick={client.redo} title="Redo (⇧⌘Z)">
-            Redo
-          </button>
-          <span className="divider" />
-          <OpenFileButton client={client} hasWork={hasWork} />
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo" aria-hidden />
+          <strong>Motif</strong>
         </div>
-        <span className="sprite-name">
-          {sprite ? `${sprite.name} · ${sprite.width}×${sprite.height}` : ""}
+        <div className="group">
+          <OpenFileButton client={client} hasWork={hasWork} />
+          <span className="divider" />
+          <IconButton
+            icon={Undo2}
+            label="Undo your last edit"
+            shortcut="⌘Z"
+            onClick={client.undo}
+          />
+          <IconButton
+            icon={Redo2}
+            label="Redo"
+            shortcut="⇧⌘Z"
+            onClick={client.redo}
+          />
+        </div>
+        <div className="document-title">
+          {sprite && (
+            <>
+              <span className="sprite-name">{sprite.name}</span>
+              <span className="sprite-size">
+                {sprite.width}×{sprite.height}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="group">
+          <IconButton
+            icon={Grid3x3}
+            label="Pixel grid"
+            shortcut="⌘'"
+            pressed={showGrid}
+            onClick={() => setShowGrid((value) => !value)}
+          />
+          <span className="divider" />
+          <IconButton
+            icon={ZoomOut}
+            label="Zoom out"
+            shortcut="−"
+            onClick={() => viewport.zoom(-1)}
+          />
+          <button
+            type="button"
+            className="zoom-level"
+            title="Fit to window (0)"
+            onClick={viewport.fit}
+          >
+            {viewport.view.scale * 100}%
+          </button>
+          <IconButton
+            icon={ZoomIn}
+            label="Zoom in"
+            shortcut="+"
+            onClick={() => viewport.zoom(1)}
+          />
+          <IconButton
+            icon={Maximize}
+            label="Fit to window"
+            shortcut="0"
+            onClick={viewport.fit}
+          />
+        </div>
+        <span
+          className={`connection ${state.status}`}
+          title={STATUS_TEXT[state.status]}
+        >
+          <span className="dot" aria-hidden />
+          {state.status === "open"
+            ? "Live"
+            : state.status === "connecting"
+              ? "Connecting"
+              : "Offline"}
         </span>
       </header>
+
+      <ToolRail
+        tool={tool}
+        onToolChange={setTool}
+        palette={sprite?.palette ?? null}
+        primary={primary}
+        secondary={secondary}
+        onSwap={() => {
+          setPrimary(secondary);
+          setSecondary(primary);
+        }}
+      />
 
       {sprite ? (
         <CanvasView
@@ -144,34 +296,34 @@ export function App({ client }: { client: DocumentClient }) {
           sprite={sprite}
           target={{ layer: activeLayer, frame: activeFrame }}
           playingFrame={playingFrame}
-          mode={tool === "select" ? "select" : "draw"}
+          tool={tool}
+          panning={spaceHeld}
+          primary={primary}
+          secondary={secondary}
           selection={selection}
           onSelectionChange={setSelection}
-          color={tool === "eraser" ? 0 : activeColor}
-          strokeLabel={tool === "eraser" ? "Eraser" : "Pencil"}
+          onPick={pick}
           onHover={setHover}
+          viewport={viewport}
+          showGrid={showGrid}
+          onion={onion}
         />
       ) : (
-        <div className="canvas-area empty">{STATUS_TEXT[state.status]}</div>
+        <div className="canvas-area empty" ref={viewport.containerRef}>
+          {STATUS_TEXT[state.status]}
+        </div>
       )}
 
       <aside className="sidebar">
         {sprite && (
           <>
+            <PreviewPanel sprite={sprite} revision={state.revision} />
             <PalettePanel
               client={client}
               palette={sprite.palette}
-              selected={activeColor}
-              onSelect={(index) => {
-                setColor(index);
-                setTool("pencil");
-              }}
-            />
-            <LayersPanel
-              client={client}
-              sprite={sprite}
-              activeLayer={activeLayer}
-              onSelect={setSelectedLayer}
+              primary={primary}
+              secondary={secondary}
+              onPick={pick}
             />
           </>
         )}
@@ -182,26 +334,72 @@ export function App({ client }: { client: DocumentClient }) {
         <Timeline
           client={client}
           sprite={sprite}
+          revision={state.revision}
+          activeLayer={activeLayer}
           activeFrame={activeFrame}
           shownFrame={playingFrame ?? activeFrame}
           playing={playing && canPlay}
-          onSelect={(frameId) => {
-            setPlaying(false);
-            setSelectedFrame(frameId);
+          onion={onion}
+          onSelect={({ layer, frame }) => {
+            if (layer) {
+              setSelectedLayer(layer);
+            }
+            if (frame) {
+              setPlaying(false);
+              setSelectedFrame(frame);
+            }
           }}
           onTogglePlay={() => setPlaying((value) => !value)}
+          onToggleOnion={() => setOnion((value) => !value)}
         />
       )}
 
       <OpenedNotice client={client} />
 
       <footer className="statusbar">
-        <span className={`connection ${state.status}`}>
-          {STATUS_TEXT[state.status]}
-        </span>
+        {state.status !== "open" && (
+          <span className={`connection-text ${state.status}`}>
+            {STATUS_TEXT[state.status]}
+          </span>
+        )}
         {state.lastError && <span className="error">{state.lastError}</span>}
+        {sprite && (
+          <>
+            <span>{layerName}</span>
+            <span>
+              Frame {frameIndex + 1}/{frameCount}
+            </span>
+            {selection && (
+              <span>
+                Selection {selection.width}×{selection.height} at {selection.x},
+                {selection.y}
+              </span>
+            )}
+          </>
+        )}
         <span className="coordinates">
-          {hover ? `x ${hover.x}, y ${hover.y}` : ""}
+          {hover && (
+            <>
+              <span>
+                {hover.x}, {hover.y}
+              </span>
+              <span className="hover-color">
+                <span
+                  className={
+                    hover.color === 0
+                      ? "mini-swatch transparent"
+                      : "mini-swatch"
+                  }
+                  style={
+                    hover.color === 0 ? undefined : { background: hoverColor }
+                  }
+                />
+                {hover.color === 0
+                  ? "transparent"
+                  : `${hover.color} · ${hoverColor}`}
+              </span>
+            </>
+          )}
         </span>
       </footer>
     </div>

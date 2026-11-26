@@ -1,4 +1,5 @@
 import type { TransactionSummary } from "@motif/session";
+import { Bot, RotateCcw, User } from "lucide-react";
 
 interface ActivityPanelProps {
   history: TransactionSummary[];
@@ -25,37 +26,67 @@ function describe(entry: TransactionSummary): string {
 /** Everything that happened to the document, newest first, with who did it. */
 export function ActivityPanel({ history, onRevert }: ActivityPanelProps) {
   const edits = history.filter((entry) => entry.kind === "edit").reverse();
+  const agentEdits = edits.filter(
+    (entry) => entry.actor.kind === "agent",
+  ).length;
   return (
     <section className="panel activity">
-      <h2>Activity</h2>
+      <header className="panel-header">
+        <h2>Activity</h2>
+        {edits.length > 0 && (
+          <span className="panel-meta">
+            {edits.length} {edits.length === 1 ? "edit" : "edits"} ·{" "}
+            {agentEdits} by {agentEdits === 1 ? "an agent" : "agents"}
+          </span>
+        )}
+      </header>
       {edits.length === 0 ? (
-        <p className="hint">
-          Nothing yet. Draw on the canvas, or ask your coding agent to draw
-          something.
-        </p>
+        <div className="empty-state">
+          <Bot size={22} strokeWidth={1.5} aria-hidden />
+          <p>
+            Nothing yet. Draw on the canvas, or ask your coding agent to draw
+            something. Its edits show up here as it makes them, and you can
+            revert any one of them.
+          </p>
+        </div>
       ) : (
-        <ol>
-          {edits.map((entry) => (
-            <li
-              key={entry.id}
-              className={entry.reverted ? "entry reverted" : "entry"}
-            >
-              <span className={`badge ${entry.actor.kind}`}>
-                {entry.actor.name}
-              </span>
-              <span className="label">{entry.label}</span>
-              <span className="detail">
-                {entry.id} · {describe(entry)}
-              </span>
-              {entry.reverted ? (
-                <span className="status">Reverted</span>
-              ) : (
-                <button type="button" onClick={() => onRevert(entry.id)}>
-                  Revert
-                </button>
-              )}
-            </li>
-          ))}
+        <ol className="entries">
+          {edits.map((entry) => {
+            const Avatar = entry.actor.kind === "agent" ? Bot : User;
+            return (
+              <li
+                key={entry.id}
+                className={`entry ${entry.actor.kind}${entry.reverted ? " reverted" : ""}`}
+              >
+                <span className="avatar" aria-hidden>
+                  <Avatar size={13} strokeWidth={2} />
+                </span>
+                <div className="entry-body">
+                  <div className="entry-title">
+                    <span className="actor">{entry.actor.name}</span>
+                    <span className="label">{entry.label}</span>
+                  </div>
+                  <div className="detail">
+                    {entry.id} · {describe(entry)}
+                  </div>
+                </div>
+                {entry.reverted ? (
+                  <span className="status">Reverted</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="revert"
+                    aria-label={`Revert ${entry.label}`}
+                    title="Revert this edit"
+                    onClick={() => onRevert(entry.id)}
+                  >
+                    <RotateCcw size={13} aria-hidden />
+                    Revert
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
