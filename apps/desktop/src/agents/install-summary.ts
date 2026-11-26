@@ -1,4 +1,9 @@
-import type { AgentName, InstallResult } from "@motif/cli/install";
+import {
+  type AgentName,
+  commandLine,
+  type InstallResult,
+  type Launcher,
+} from "@motif/cli/install";
 
 export const AGENT_LABELS: Record<AgentName, string> = {
   claude: "Claude Code",
@@ -7,8 +12,9 @@ export const AGENT_LABELS: Record<AgentName, string> = {
   gemini: "Gemini CLI",
 };
 
-export function mcpCommand(packageName: string): string {
-  return `npx -y ${packageName} mcp`;
+/** What to paste into an agent's MCP settings by hand. */
+export function mcpCommand(launcher: Launcher): string {
+  return commandLine(launcher, "mcp");
 }
 
 /** The message box text after connecting an agent: what changed, then what to do next. */

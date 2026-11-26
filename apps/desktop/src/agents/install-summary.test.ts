@@ -40,5 +40,8 @@ test("says so when nothing needed changing", () => {
 });
 
 test("builds the MCP command agents run", () => {
-  expect(mcpCommand("motif-cli")).toBe("npx -y motif-cli mcp");
+  expect(mcpCommand({ command: "motif", args: [] })).toBe("motif mcp");
+  expect(mcpCommand({ command: "npx", args: ["-y", "motif-cli"] })).toBe(
+    "npx motif-cli mcp",
+  );
 });

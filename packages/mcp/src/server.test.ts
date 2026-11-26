@@ -173,7 +173,9 @@ test("resize_canvas keeps the drawing where the anchor says and is undoable", as
     anchor: "bottom",
   });
   expect(resized.isError).toBe(false);
-  expect(resized.text).toContain("from 8x8 to 12x10, anchored bottom");
+  expect(resized.text).toBe(
+    "T2: resized the canvas to 12x10. It was 8x8; the drawing is anchored bottom.",
+  );
   const sprite = session.getSprite();
   expect(sprite.width).toBe(12);
   // The bottom-left pixel moved right by 2 and down by 2.

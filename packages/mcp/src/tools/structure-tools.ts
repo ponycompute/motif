@@ -240,7 +240,7 @@ export function registerStructureTools(
         });
         return text(
           transaction
-            ? `${describeCommit(transaction)} The canvas went from ${from} to ${width}x${height}, anchored ${anchor ?? "center"}.`
+            ? `${describeCommit(transaction)} It was ${from}; the drawing is anchored ${anchor ?? "center"}.`
             : `The canvas is already ${width}x${height}; nothing changed.`,
         );
       }),

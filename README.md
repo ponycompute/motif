@@ -1,6 +1,8 @@
 # Motif
 
 > Development: `bun install`, `bun run build`, `bun test`. The npm package is built into `apps/cli/dist` by `bun run build`; see `docs/plan.md` for the architecture and roadmap.
+>
+> Until the package is published, install from the repository with `bun run install:local`: it puts the `motif` command on your PATH (`npm install -g` of the packed CLI) and Motif.app in /Applications, and running it again updates both. Then use `motif install <agent>` in place of `npx motif-cli install <agent>` below; configs it writes start `motif mcp`.
 
 A pixel-art and sprite-animation editor built for you and your coding agent together.
 

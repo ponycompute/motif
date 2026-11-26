@@ -25,7 +25,7 @@ interface EditorProbe {
 // token and origin checks, and the document arrived.
 const PROBE = `({
   documentTitle: document.title,
-  connected: document.querySelector(".statusbar .connection")?.classList.contains("open") ?? false,
+  connected: document.querySelector(".app")?.getAttribute("data-connection") === "open",
   sprite: document.querySelector(".sprite-name")?.textContent ?? "",
 })`;
 

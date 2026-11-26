@@ -207,7 +207,12 @@ export function App({ client }: { client: DocumentClient }) {
     hover && sprite ? sprite.palette.colors[hover.color] : undefined;
 
   return (
-    <div className={drop.dragging ? "app dropping" : "app"} {...drop.handlers}>
+    <div
+      className={drop.dragging ? "app dropping" : "app"}
+      // A stable hook for automation, such as the desktop app's smoke test.
+      data-connection={state.status}
+      {...drop.handlers}
+    >
       <header className="topbar">
         <div className="brand">
           <span className="logo" aria-hidden />

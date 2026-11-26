@@ -182,7 +182,17 @@ export function describeCommit(transaction: Transaction | null): string {
   if (summary.changes.includes("palette")) {
     parts.push("changed the palette");
   }
-  if (summary.changes.includes("structure")) {
+  const resize = transaction.patches.find(
+    (patch) =>
+      patch.kind === "structure" &&
+      (patch.before.width !== patch.after.width ||
+        patch.before.height !== patch.after.height),
+  );
+  if (resize?.kind === "structure") {
+    parts.push(
+      `resized the canvas to ${resize.after.width}x${resize.after.height}`,
+    );
+  } else if (summary.changes.includes("structure")) {
     parts.push("changed layers, frames or tags");
   }
   return `${transaction.id}: ${parts.join("; ")}.`;

@@ -1,6 +1,15 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { commandLine, type Launcher, mcpServerEntry } from "./launcher";
 import { skillMarkdown } from "./skill";
+
+export {
+  commandLine,
+  INSTALLED_LAUNCHER,
+  type Launcher,
+  launcherFor,
+  npxLauncher,
+} from "./launcher";
 
 export const AGENTS = ["claude", "cursor", "codex", "gemini"] as const;
 
@@ -13,7 +22,8 @@ export interface InstallOptions {
   projectDirectory: string;
   /** Where Codex keeps its config. Defaults to ~/.codex, or $CODEX_HOME. */
   codexHome: string;
-  packageName: string;
+  /** How the agent starts Motif: the installed command, or npx. */
+  launcher: Launcher;
 }
 
 export interface InstallResult {
@@ -25,17 +35,7 @@ export interface InstallResult {
   next: string;
 }
 
-interface McpServerEntry {
-  command: string;
-  args: string[];
-}
-
-function serverEntry(
-  packageName: string,
-  extraArgs: string[] = [],
-): McpServerEntry {
-  return { command: "npx", args: ["-y", packageName, "mcp", ...extraArgs] };
-}
+type McpServerEntry = Launcher;
 
 async function readText(file: string): Promise<string | null> {
   try {
@@ -102,18 +102,18 @@ export async function installAgent(
   agent: AgentName,
   options: InstallOptions,
 ): Promise<InstallResult> {
-  const { projectDirectory, packageName } = options;
+  const { projectDirectory, launcher } = options;
   const result: InstallResult = { changed: [], unchanged: [], next: "" };
   switch (agent) {
     case "claude":
       await mergeMcpJson(
         path.join(projectDirectory, ".mcp.json"),
-        serverEntry(packageName),
+        mcpServerEntry(launcher),
         result,
       );
       await writeIfDifferent(
         path.join(projectDirectory, ".claude", "skills", "motif", "SKILL.md"),
-        skillMarkdown(packageName),
+        skillMarkdown(commandLine(launcher, "export")),
         result,
       );
       result.next =
@@ -123,7 +123,7 @@ export async function installAgent(
       await mergeMcpJson(
         path.join(projectDirectory, ".cursor", "mcp.json"),
         // Cursor may start MCP servers outside the workspace, so the project is passed explicitly.
-        serverEntry(packageName, ["--project", CURSOR_WORKSPACE_FOLDER]),
+        mcpServerEntry(launcher, ["--project", CURSOR_WORKSPACE_FOLDER]),
         result,
       );
       result.next =
@@ -132,7 +132,7 @@ export async function installAgent(
     case "gemini":
       await mergeMcpJson(
         path.join(projectDirectory, ".gemini", "settings.json"),
-        serverEntry(packageName),
+        mcpServerEntry(launcher),
         result,
       );
       result.next =
@@ -144,7 +144,7 @@ export async function installAgent(
       if (/^\s*\[mcp_servers\.motif\]/m.test(existing)) {
         result.unchanged.push(file);
       } else {
-        const entry = serverEntry(packageName);
+        const entry = mcpServerEntry(launcher);
         const block = [
           "[mcp_servers.motif]",
           `command = ${JSON.stringify(entry.command)}`,

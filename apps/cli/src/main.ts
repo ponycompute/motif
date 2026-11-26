@@ -1,6 +1,11 @@
 import { homedir } from "node:os";
 import path from "node:path";
-import { AGENTS, type AgentName, installAgent } from "./install/install-agent";
+import {
+  AGENTS,
+  type AgentName,
+  installAgent,
+  launcherFor,
+} from "./install/install-agent";
 import { PACKAGE_NAME, VERSION } from "./install/package-name";
 import { ensureDaemon, findDaemon } from "./mcp-proxy/find-daemon";
 import { runStdioProxy } from "./mcp-proxy/stdio-proxy";
@@ -91,7 +96,11 @@ async function main(argv: string[]): Promise<number> {
       const result = await installAgent(agent, {
         projectDirectory,
         codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
-        packageName: PACKAGE_NAME,
+        launcher: launcherFor({
+          scriptPath: process.argv[1] ?? "",
+          env: process.env,
+          packageName: PACKAGE_NAME,
+        }),
       });
       for (const file of result.changed) {
         log(`Wrote ${file}`);

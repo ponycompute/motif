@@ -1,7 +1,10 @@
 import { homedir } from "node:os";
 import path from "node:path";
-import { type AgentName, installAgent } from "@motif/cli/install";
-import { PACKAGE_NAME } from "@motif/cli/package-name";
+import {
+  type AgentName,
+  INSTALLED_LAUNCHER,
+  installAgent,
+} from "@motif/cli/install";
 import { type BrowserWindow, dialog, type MessageBoxOptions } from "electron";
 import { displayPath } from "../projects/recent-projects";
 import { describeInstall } from "./install-summary";
@@ -17,7 +20,9 @@ export async function connectAgent(
     // An app opened from the Dock does not see shell variables, so CODEX_HOME applies only
     // when Motif was started from a terminal.
     codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
-    packageName: PACKAGE_NAME,
+    // The agent, not this app, runs the command, from its own shell with the user's PATH.
+    // Until Motif is published, the motif command comes from a local install.
+    launcher: INSTALLED_LAUNCHER,
   });
   const { message, detail } = describeInstall(agent, result, (file) =>
     displayPath(file, homedir()),

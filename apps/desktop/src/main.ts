@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentName } from "@motif/cli/install";
-import { PACKAGE_NAME } from "@motif/cli/package-name";
+import { INSTALLED_LAUNCHER } from "@motif/cli/install";
 import { app, type BrowserWindow, clipboard, dialog } from "electron";
 import { connectAgent } from "./agents/connect-agent";
 import { AGENT_LABELS, mcpCommand } from "./agents/install-summary";
@@ -146,7 +146,8 @@ async function startApp(): Promise<void> {
         clearRecent: () => void recent.clear().then(refreshMenu),
         connectAgent: (agent, window) =>
           void connectFocusedProject(agent, window),
-        copyMcpCommand: () => clipboard.writeText(mcpCommand(PACKAGE_NAME)),
+        copyMcpCommand: () =>
+          clipboard.writeText(mcpCommand(INSTALLED_LAUNCHER)),
       },
     );
   };

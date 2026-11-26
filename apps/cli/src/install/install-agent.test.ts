@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { CURSOR_WORKSPACE_FOLDER, installAgent } from "./install-agent";
+import {
+  CURSOR_WORKSPACE_FOLDER,
+  INSTALLED_LAUNCHER,
+  installAgent,
+  npxLauncher,
+} from "./install-agent";
 
 async function withDirectories(
   body: (project: string, codexHome: string) => Promise<void>,
@@ -18,7 +23,7 @@ async function withDirectories(
 const options = (projectDirectory: string, codexHome: string) => ({
   projectDirectory,
   codexHome,
-  packageName: "motif-cli",
+  launcher: npxLauncher("motif-cli"),
 });
 
 test("claude: project .mcp.json and the skill, keeping other servers", () =>
@@ -105,4 +110,25 @@ test("a broken JSON config is left untouched with a way forward", () =>
     ).rejects.toThrow("is not valid JSON, so Motif left it alone");
     expect(await readFile(config, "utf8")).toBe("{ not json");
     await writeFile(config, "");
+  }));
+
+test("an installed motif is written as the motif command", () =>
+  withDirectories(async (project, codexHome) => {
+    await installAgent("claude", {
+      projectDirectory: project,
+      codexHome,
+      launcher: INSTALLED_LAUNCHER,
+    });
+    const config = JSON.parse(
+      await readFile(path.join(project, ".mcp.json"), "utf8"),
+    );
+    expect(config.mcpServers.motif).toEqual({
+      command: "motif",
+      args: ["mcp"],
+    });
+    const skill = await readFile(
+      path.join(project, ".claude/skills/motif/SKILL.md"),
+      "utf8",
+    );
+    expect(skill).toContain("`motif export`");
   }));

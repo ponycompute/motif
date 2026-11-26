@@ -17,6 +17,7 @@
     "apps/cli/src",
     "apps/desktop/src",
     "apps/desktop/scripts",
+    "scripts",
     "apps/editor/src/**/*.test.ts"
   ]
 }
