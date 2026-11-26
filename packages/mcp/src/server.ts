@@ -19,6 +19,8 @@ export interface MotifMcpOptions {
   actor: () => Actor;
   /** Where the human can watch the canvas, if an editor is being served. */
   editorUrl?: string;
+  /** Reported to agents as the server version. */
+  version?: string;
   /** Enables export and open_file. Omit where there is no project on disk. */
   files?: ProjectFileAccess;
 }
@@ -46,7 +48,7 @@ Every change is one step in the user's activity list, attributed to you, and the
 
 export function createMotifMcpServer(options: MotifMcpOptions): McpServer {
   const server = new McpServer(
-    { name: "motif", version: "0.0.0" },
+    { name: "motif", version: options.version ?? "0.0.0-dev" },
     { instructions: INSTRUCTIONS },
   );
   registerReadTools(server, options);

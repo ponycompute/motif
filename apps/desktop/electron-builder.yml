@@ -1,0 +1,24 @@
+# Unsigned macOS build: `bun run desktop:build` from the repository root.
+appId: dev.motif.desktop
+productName: Motif
+copyright: Copyright © 2026 Motif
+directories:
+  output: release
+  buildResources: build-resources
+# The main process is one bundle, so the app needs nothing from node_modules.
+files:
+  - package.json
+  - dist/**
+extraResources:
+  - from: ../editor/dist
+    to: editor
+npmRebuild: false
+mac:
+  target:
+    - dir
+    - dmg
+  category: public.app-category.graphics-design
+  identity: null
+  notarize: false
+dmg:
+  writeUpdateInfo: false

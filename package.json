@@ -9,7 +9,9 @@
   "scripts": {
     "build": "bun run build:editor && bun run build:cli",
     "build:editor": "bun run --cwd apps/editor build",
-    "build:cli": "bun build apps/cli/src/main.ts --target=node --outfile apps/cli/dist/main.js",
+    "build:cli": "bun apps/cli/scripts/build.ts",
+    "desktop:dev": "bun run build:editor && bun run --cwd apps/desktop dev",
+    "desktop:build": "bun run build:editor && bun run --cwd apps/desktop pack",
     "test": "bun test",
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/editor",
     "check": "biome check .",

@@ -12,5 +12,11 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["packages/*/src", "apps/cli/src", "apps/editor/src/**/*.test.ts"]
+  "include": [
+    "packages/*/src",
+    "apps/cli/src",
+    "apps/desktop/src",
+    "apps/desktop/scripts",
+    "apps/editor/src/**/*.test.ts"
+  ]
 }

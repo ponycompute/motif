@@ -1,0 +1,80 @@
+/**
+ * Builds the publishable npm package in apps/cli/dist: one Node bundle with no dependencies,
+ * the built editor beside it, and a package.json and README for npm.
+ * Run after the editor is built (the root `bun run build` does both).
+ */
+import { chmod, cp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+const cliDirectory = path.resolve(import.meta.dir, "..");
+const distDirectory = path.join(cliDirectory, "dist");
+const editorBuild = path.resolve(cliDirectory, "../editor/dist");
+
+const manifest = JSON.parse(
+  await readFile(path.join(cliDirectory, "package.json"), "utf8"),
+) as { version: string; motif: { packageName: string } };
+const packageName = manifest.motif.packageName;
+
+await rm(distDirectory, { recursive: true, force: true });
+const result = await Bun.build({
+  entrypoints: [path.join(cliDirectory, "src/main.ts")],
+  target: "node",
+  outdir: distDirectory,
+  naming: "main.js",
+  banner: "#!/usr/bin/env node",
+  define: {
+    MOTIF_PACKAGE_NAME: JSON.stringify(packageName),
+    MOTIF_VERSION: JSON.stringify(manifest.version),
+  },
+});
+if (!result.success) {
+  for (const message of result.logs) {
+    console.error(message);
+  }
+  process.exit(1);
+}
+await chmod(path.join(distDirectory, "main.js"), 0o755);
+
+try {
+  await cp(editorBuild, path.join(distDirectory, "editor"), {
+    recursive: true,
+  });
+} catch {
+  console.error(
+    `No editor build at ${editorBuild}. Run "bun run build:editor" first.`,
+  );
+  process.exit(1);
+}
+
+await writeFile(
+  path.join(distDirectory, "package.json"),
+  `${JSON.stringify(
+    {
+      name: packageName,
+      version: manifest.version,
+      description:
+        "Pixel-art and sprite-animation editor for you and your coding agent, over MCP.",
+      type: "module",
+      bin: { motif: "main.js" },
+      files: ["main.js", "editor"],
+      engines: { node: ">=20" },
+      keywords: [
+        "pixel-art",
+        "sprite",
+        "animation",
+        "mcp",
+        "gamedev",
+        "aseprite",
+      ],
+      license: "UNLICENSED",
+    },
+    null,
+    2,
+  )}\n`,
+);
+const readme = await readFile(path.join(cliDirectory, "README.md"), "utf8");
+await writeFile(
+  path.join(distDirectory, "README.md"),
+  readme.replaceAll("motif-cli", packageName),
+);
+console.log(`Built ${packageName}@${manifest.version} in ${distDirectory}`);

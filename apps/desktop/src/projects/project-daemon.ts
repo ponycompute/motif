@@ -1,0 +1,48 @@
+import { findDaemon } from "@motif/cli/daemon";
+import { createProjectFiles } from "@motif/cli/project-files";
+import { serve } from "@motif/cli/serve";
+
+export interface ProjectConnection {
+  editorUrl: string;
+  /** True when this app started the daemon, so it stops it when the project closes. */
+  owned: boolean;
+  /** Stops an owned daemon; leaves one that someone else started running. Safe to call twice. */
+  close(): Promise<void>;
+}
+
+export interface ConnectOptions {
+  projectDirectory: string;
+  editorDirectory: string;
+  /** Preferred port for a daemon this app starts; Motif's usual port when left out. */
+  port?: number;
+  log: (message: string) => void;
+}
+
+/**
+ * Uses the project's running daemon if there is one (an agent's `motif mcp` may have
+ * started it), so the window and the agent edit the same document; otherwise starts one.
+ */
+export async function connectProject(
+  options: ConnectOptions,
+): Promise<ProjectConnection> {
+  const running = await findDaemon(
+    createProjectFiles(options.projectDirectory),
+  );
+  if (running) {
+    return {
+      editorUrl: `http://127.0.0.1:${running.port}/?token=${running.token}`,
+      owned: false,
+      close: async () => {},
+    };
+  }
+  const server = await serve(options);
+  let closing: Promise<void> | null = null;
+  return {
+    editorUrl: server.editorUrl,
+    owned: true,
+    close: () => {
+      closing ??= server.close();
+      return closing;
+    },
+  };
+}

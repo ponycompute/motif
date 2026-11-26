@@ -1,0 +1,49 @@
+# Motif
+
+A pixel-art and sprite-animation editor built for you and your coding agent together.
+
+Your agent (Claude Code, Codex, Cursor, Gemini CLI) draws, animates and exports sprites through MCP. You watch the same canvas live in your browser, paint over it, and undo any of its steps. Everything stays on your machine, in your game's repository.
+
+## Start in one line
+
+Run this in your game project:
+
+| Agent       | Command                        |
+| ----------- | ------------------------------ |
+| Claude Code | `npx motif-cli install claude` |
+| Codex       | `npx motif-cli install codex`  |
+| Cursor      | `npx motif-cli install cursor` |
+| Gemini CLI  | `npx motif-cli install gemini` |
+
+Then start your agent in that folder and ask for something, such as:
+
+> Draw a 32x32 knight with a 6-colour palette, animate a 4-frame idle, and export it as a sprite sheet into assets/characters.
+
+The agent tells you the editor URL so you can watch. To open it yourself, run `npx motif-cli serve`.
+
+If you prefer your agent's own command: `claude mcp add motif -- npx -y motif-cli mcp` or `codex mcp add motif -- npx -y motif-cli mcp`.
+
+## What the agent can do
+
+- **See its work.** It gets enlarged screenshots with pixel coordinates, contact sheets of every frame with the changes between frames outlined, and an `analyze` report that catches stray pixels, identical frames and characters sliding when they should stand still.
+- **Draw precisely.** Pixels are read and written as a text grid of palette indices. Shapes, fills, moves, flips and recolours are single steps.
+- **Work where you point.** Select a region in the editor and say "fix this part". The agent only changes pixels inside your selection.
+- **Stay undoable.** Every change is a labelled step in the activity list, attributed to you or to the agent. Revert any of them without losing what you painted afterwards.
+- **Ship assets.** It exports PNGs, sprite sheets with Aseprite-style JSON, and GIFs into your project. Remembered exports re-run with `npx motif-cli export`, in a build script or CI too.
+- **Open what you have.** It imports `.aseprite`, `.ase` and Pixelorama `.pxo` files.
+
+## Commands
+
+```
+motif install <claude|cursor|codex|gemini>   Connect an agent to Motif
+motif serve [--port <n>]                     Run the editor for this project
+motif mcp                                    MCP server over stdio (what agents run)
+motif export [<path>...]                     Write remembered exports, no editor needed
+motif stop                                   Stop this project's background editor
+```
+
+Every command takes `--project <dir>` (or `MOTIF_PROJECT`). The default is the current directory. Motif keeps the document in `<project>/.motif/`; commit `document.json` if you want the source art in git. A `.gitignore` there already keeps out the local access token.
+
+## Requirements
+
+Node.js 20 or newer. The editor runs in any modern browser at `http://127.0.0.1`. It only listens on your machine and needs a per-session token.

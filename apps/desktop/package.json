@@ -1,0 +1,19 @@
+{
+  "name": "@motif/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Motif desktop app: the editor in its own window, one per game project.",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "build:main": "bun scripts/build-main.ts",
+    "dev": "bun run build:main && electron .",
+    "pack": "bun run build:main && electron-builder --mac --dir",
+    "dmg": "bun run build:main && electron-builder --mac dmg"
+  },
+  "devDependencies": {
+    "@motif/cli": "workspace:*",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

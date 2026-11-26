@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createSprite, deserializeSprite, type Sprite } from "@motif/core";
@@ -46,6 +47,22 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/**
+ * The built editor: beside the bundle in the published package, or in the editor app's own
+ * build output when running from the repository.
+ */
+function findEditorDirectory(): string {
+  const candidates = [
+    "./editor",
+    "../../editor/dist",
+    "../../../editor/dist",
+  ].map((relative) => fileURLToPath(new URL(relative, import.meta.url)));
+  return (
+    candidates.find((directory) => existsSync(`${directory}/index.html`)) ??
+    candidates[0]
+  );
+}
+
 function defaultSprite(): Sprite {
   return createSprite({
     id: crypto.randomUUID(),
@@ -79,9 +96,7 @@ function listen(server: Server, port: number): Promise<number> {
 export async function serve(options: ServeOptions): Promise<RunningServer> {
   const log = options.log ?? (() => {});
   const files = createProjectFiles(options.projectDirectory);
-  const editorDirectory =
-    options.editorDirectory ??
-    fileURLToPath(new URL("../../editor/dist", import.meta.url));
+  const editorDirectory = options.editorDirectory ?? findEditorDirectory();
 
   const saved = await files.loadDocument();
   const session = createSession({

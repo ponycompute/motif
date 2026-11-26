@@ -1,6 +1,6 @@
 {
   "name": "@motif/cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -17,5 +17,15 @@
   "devDependencies": {
     "@types/node": "^26.6.10",
     "@types/ws": "^8.18.2"
+  },
+  "motif": {
+    "packageName": "motif-cli"
+  },
+  "exports": {
+    "./serve": "./src/serve/serve.ts",
+    "./install": "./src/install/install-agent.ts",
+    "./package-name": "./src/install/package-name.ts",
+    "./daemon": "./src/mcp-proxy/find-daemon.ts",
+    "./project-files": "./src/project/project-files.ts"
   }
 }

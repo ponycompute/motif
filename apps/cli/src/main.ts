@@ -1,3 +1,7 @@
+import { homedir } from "node:os";
+import path from "node:path";
+import { AGENTS, type AgentName, installAgent } from "./install/install-agent";
+import { PACKAGE_NAME, VERSION } from "./install/package-name";
 import { ensureDaemon, findDaemon } from "./mcp-proxy/find-daemon";
 import { runStdioProxy } from "./mcp-proxy/stdio-proxy";
 import { createProjectFileAccess } from "./project/project-file-access";
@@ -5,34 +9,52 @@ import { createProjectFiles } from "./project/project-files";
 import { runExports } from "./project/run-exports";
 import { DEFAULT_PORT, serve } from "./serve/serve";
 
-const USAGE = `Usage: motif <command>
+const USAGE = `Motif ${VERSION}: a pixel-art and sprite-animation editor for you and your coding agent.
 
+Usage: motif <command> [--project <dir>]
+
+  install <agent>      Connect a coding agent to Motif: ${AGENTS.join(", ")}.
   serve [--port <n>]   Run this project's Motif daemon and print the editor URL.
   mcp                  MCP server over stdio for coding agents. Starts the daemon if needed.
-  stop                 Stop this project's daemon.
   export [<path>...]   Write the document's remembered exports (or only those paths).
                        Needs no daemon, so it works in build scripts and CI.
+  stop                 Stop this project's daemon.
 
-The project is the current directory; its document lives in ./.motif/`;
+The project is the current directory unless --project or MOTIF_PROJECT says otherwise.
+Its document lives in <project>/.motif/.`;
 
 // stdout belongs to the MCP protocol when running `motif mcp`, so all logging goes to stderr.
 const log = (message: string): void => {
   process.stderr.write(`${message}\n`);
 };
 
+/** Removes `--name value` from argv and returns the value. */
+function takeOption(argv: string[], name: string): string | undefined {
+  const index = argv.indexOf(name);
+  if (index < 0) {
+    return undefined;
+  }
+  const [, value] = argv.splice(index, 2);
+  if (value === undefined || value.startsWith("--")) {
+    throw new Error(`${name} needs a value.`);
+  }
+  return value;
+}
+
 async function main(argv: string[]): Promise<number> {
-  const [command, ...rest] = argv;
-  const projectDirectory = process.cwd();
+  const args = [...argv];
+  const projectOption =
+    takeOption(args, "--project") ?? process.env.MOTIF_PROJECT;
+  const projectDirectory = path.resolve(projectOption ?? process.cwd());
+  const [command, ...rest] = args;
   const files = createProjectFiles(projectDirectory);
 
   switch (command) {
     case "serve": {
-      const portFlag = rest.indexOf("--port");
-      const port = portFlag >= 0 ? Number(rest[portFlag + 1]) : DEFAULT_PORT;
+      const portOption = takeOption(rest, "--port");
+      const port = portOption === undefined ? DEFAULT_PORT : Number(portOption);
       if (!Number.isInteger(port) || port < 0 || port > 65535) {
-        log(
-          `--port needs a number from 0 to 65535; got "${rest[portFlag + 1]}".`,
-        );
+        log(`--port needs a number from 0 to 65535; got "${portOption}".`);
         return 2;
       }
       const running = await findDaemon(files);
@@ -57,10 +79,31 @@ async function main(argv: string[]): Promise<number> {
       await runStdioProxy(daemon, log);
       return 0;
     }
+    case "install": {
+      const agent = rest[0] as AgentName | undefined;
+      if (!agent || !AGENTS.includes(agent)) {
+        log(
+          `Say which agent to connect: motif install <${AGENTS.join(" | ")}>`,
+        );
+        return 2;
+      }
+      const result = await installAgent(agent, {
+        projectDirectory,
+        codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
+        packageName: PACKAGE_NAME,
+      });
+      for (const file of result.changed) {
+        log(`Wrote ${file}`);
+      }
+      for (const file of result.unchanged) {
+        log(`Already set up: ${file}`);
+      }
+      log(result.next);
+      return 0;
+    }
     case "export": {
       // A running daemon may hold edits newer than the last autosave.
-      const running = await findDaemon(files);
-      if (running) {
+      if (await findDaemon(files)) {
         await new Promise((resolve) => setTimeout(resolve, 400));
       }
       const lines = await runExports(
@@ -83,6 +126,10 @@ async function main(argv: string[]): Promise<number> {
       log(`Stopped the Motif daemon (pid ${running.pid}).`);
       return 0;
     }
+    case "--version":
+    case "-v":
+      log(VERSION);
+      return 0;
     default:
       log(USAGE);
       return command === undefined || command === "help" || command === "--help"
