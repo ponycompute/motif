@@ -1,0 +1,291 @@
+import {
+  type Actor,
+  base64ToBytes,
+  bytesToBase64,
+  type CelKey,
+  type Patch,
+  type Rect,
+  restoreStructure,
+  type Sprite,
+  type SpriteJson,
+  type Structure,
+  type Transaction,
+} from "@motif/core";
+import { z } from "zod";
+
+const coordinate = z.number().int();
+const point = z.object({ x: coordinate, y: coordinate });
+const rect = z.object({
+  x: coordinate,
+  y: coordinate,
+  width: coordinate.min(1),
+  height: coordinate.min(1),
+});
+const target = z.object({ layer: z.string(), frame: z.string() });
+const color = z.number().int().min(0).max(255);
+const hexColor = z.string().max(9);
+const name = z.string().min(1).max(80);
+
+/** The ops an editor client may send. Agents go through MCP instead. */
+export const clientOpSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("set_pixels"),
+    target,
+    pixels: z.array(z.object({ x: coordinate, y: coordinate, color })).min(1),
+  }),
+  z.object({ type: z.literal("line"), target, from: point, to: point, color }),
+  z.object({
+    type: z.literal("rect"),
+    target,
+    rect,
+    color,
+    filled: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("ellipse"),
+    target,
+    rect,
+    color,
+    filled: z.boolean(),
+  }),
+  z.object({ type: z.literal("fill"), target, at: point, color }),
+  z.object({
+    type: z.literal("set_palette_color"),
+    index: coordinate,
+    color: hexColor,
+  }),
+  z.object({
+    type: z.literal("add_palette_colors"),
+    colors: z.array(hexColor).min(1).max(255),
+  }),
+  z.object({
+    type: z.literal("add_layer"),
+    name: name.optional(),
+    index: coordinate.optional(),
+  }),
+  z.object({ type: z.literal("remove_layer"), layer: z.string() }),
+  z.object({
+    type: z.literal("update_layer"),
+    layer: z.string(),
+    name: name.optional(),
+    visible: z.boolean().optional(),
+    opacity: z.number().min(0).max(1).optional(),
+  }),
+  z.object({
+    type: z.literal("move_layer"),
+    layer: z.string(),
+    index: coordinate,
+  }),
+  z.object({
+    type: z.literal("add_frame"),
+    index: coordinate.optional(),
+    copyOf: z.string().optional(),
+    durationMs: coordinate.optional(),
+  }),
+  z.object({ type: z.literal("remove_frame"), frame: z.string() }),
+  z.object({
+    type: z.literal("update_frame"),
+    frame: z.string(),
+    durationMs: coordinate,
+  }),
+]);
+
+export const clientMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("submit"),
+    /** Echoed back on the result so the client can drop its stroke preview. */
+    clientRef: z.string().max(64),
+    label: z.string().min(1).max(200),
+    ops: z.array(clientOpSchema).min(1),
+  }),
+  z.object({ type: z.literal("undo") }),
+  z.object({ type: z.literal("redo") }),
+  z.object({ type: z.literal("revert"), transactionId: z.string() }),
+  /** What the user is looking at, so an agent can be told "fix this". */
+  z.object({
+    type: z.literal("presence"),
+    layer: z.string(),
+    frame: z.string(),
+    color,
+    selection: rect.nullable(),
+  }),
+]);
+
+export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+/** What the activity list shows for one transaction. */
+export interface TransactionSummary {
+  id: string;
+  seq: number;
+  actor: Actor;
+  label: string;
+  kind: Transaction["kind"];
+  revertOf?: string;
+  /** Which parts of the document it touched. */
+  changes: Patch["kind"][];
+  changedPixels: number;
+  /** Bounding box of the pixels it changed; null when it changed none. */
+  bounds: Rect | null;
+  /** True while an undo of this edit is in effect. */
+  reverted: boolean;
+}
+
+export type WirePatch =
+  | {
+      kind: "pixels";
+      celKey: string;
+      rect: Rect;
+      /** The region's pixels after the transaction, base64. */
+      after: string;
+    }
+  | { kind: "palette"; after: string[] }
+  | {
+      kind: "structure";
+      after: Structure;
+      celsAdded: { key: string; pixels: string }[];
+      celsRemoved: string[];
+    };
+
+export type ServerMessage =
+  | {
+      type: "snapshot";
+      sprite: SpriteJson;
+      history: TransactionSummary[];
+      seq: number;
+    }
+  | {
+      type: "committed";
+      transaction: TransactionSummary;
+      patches: WirePatch[];
+      clientRef?: string;
+    }
+  /** The submission was valid but changed nothing. */
+  | { type: "ignored"; clientRef: string }
+  | { type: "rejected"; clientRef?: string; code: string; message: string };
+
+function unionRects(a: Rect, b: Rect): Rect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  };
+}
+
+export function summarizeTransaction(
+  transaction: Transaction,
+  reverted: boolean,
+): TransactionSummary {
+  let changedPixels = 0;
+  let bounds: Rect | null = null;
+  const changes = new Set<Patch["kind"]>();
+  for (const patch of transaction.patches) {
+    changes.add(patch.kind);
+    if (patch.kind !== "pixels") {
+      continue;
+    }
+    for (let offset = 0; offset < patch.before.length; offset++) {
+      if (patch.before[offset] !== patch.after[offset]) {
+        changedPixels++;
+      }
+    }
+    bounds = bounds ? unionRects(bounds, patch.rect) : patch.rect;
+  }
+  return {
+    id: transaction.id,
+    seq: transaction.seq,
+    actor: transaction.actor,
+    label: transaction.label,
+    kind: transaction.kind,
+    revertOf: transaction.revertOf,
+    changes: [...changes],
+    changedPixels,
+    bounds,
+    reverted,
+  };
+}
+
+function toWirePatch(patch: Patch): WirePatch {
+  switch (patch.kind) {
+    case "pixels":
+      return {
+        kind: "pixels",
+        celKey: patch.celKey,
+        rect: patch.rect,
+        after: bytesToBase64(patch.after),
+      };
+    case "palette":
+      return { kind: "palette", after: patch.after };
+    case "structure":
+      return {
+        kind: "structure",
+        after: patch.after,
+        celsAdded: patch.celsAdded.map((cel) => ({
+          key: cel.key,
+          pixels: bytesToBase64(cel.pixels),
+        })),
+        celsRemoved: patch.celsRemoved.map((cel) => cel.key),
+      };
+  }
+}
+
+export function toWirePatches(patches: readonly Patch[]): WirePatch[] {
+  return patches.map(toWirePatch);
+}
+
+/** Brings a client's copy of the sprite up to date with one committed transaction. */
+export function applyWirePatches(
+  sprite: Sprite,
+  patches: readonly WirePatch[],
+): void {
+  for (const patch of patches) {
+    switch (patch.kind) {
+      case "pixels": {
+        const cel = sprite.cels.get(patch.celKey as CelKey);
+        if (!cel) {
+          break;
+        }
+        const after = base64ToBytes(patch.after);
+        const { rect } = patch;
+        for (let row = 0; row < rect.height; row++) {
+          const start = row * rect.width;
+          cel.pixels.set(
+            after.subarray(start, start + rect.width),
+            (rect.y + row) * sprite.width + rect.x,
+          );
+        }
+        break;
+      }
+      case "palette":
+        sprite.palette.colors = [...patch.after];
+        break;
+      case "structure":
+        for (const key of patch.celsRemoved) {
+          sprite.cels.delete(key as CelKey);
+        }
+        for (const cel of patch.celsAdded) {
+          sprite.cels.set(cel.key as CelKey, {
+            pixels: base64ToBytes(cel.pixels),
+          });
+        }
+        restoreStructure(sprite, patch.after);
+        break;
+    }
+  }
+}
+
+/** Adds a committed transaction to a client's history, updating the edit it undoes or redoes. */
+export function appendSummary(
+  history: readonly TransactionSummary[],
+  summary: TransactionSummary,
+): TransactionSummary[] {
+  const next = history.map((entry) =>
+    entry.id === summary.revertOf && summary.kind !== "edit"
+      ? { ...entry, reverted: summary.kind === "undo" }
+      : entry,
+  );
+  next.push(summary);
+  return next;
+}

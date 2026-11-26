@@ -1,0 +1,67 @@
+export { flattenFrame } from "./compose/flatten";
+export { MotifError, type MotifErrorCode } from "./errors";
+export { intersectRects, type Point, type Rect } from "./geometry/rect";
+export { forcePatch } from "./history/force-patch";
+export { type RevertResult, revertPatches } from "./history/revert";
+export { type Actor, applyOps, type Transaction } from "./history/transaction";
+export { type ApplyOptions, applyOp } from "./ops/apply-op";
+export { MAX_FRAMES, MAX_LAYERS } from "./ops/apply-structure-op";
+export type {
+  CelSnapshot,
+  Op,
+  PaletteOp,
+  PalettePatch,
+  Patch,
+  PixelGrid,
+  PixelOp,
+  PixelPatch,
+  PixelWrite,
+  StructureOp,
+  StructurePatch,
+} from "./ops/op";
+export { normalizeHexColor, parseHexColor, type Rgba } from "./palette/color";
+export { rasterLine } from "./raster/line";
+export { base64ToBytes, bytesToBase64 } from "./serialize/base64";
+export {
+  deserializeSprite,
+  type SpriteJson,
+  serializeSprite,
+} from "./serialize/sprite-json";
+export {
+  type Cel,
+  type CelKey,
+  type CelTarget,
+  type CreateSpriteOptions,
+  celKey,
+  createPalette,
+  createSprite,
+  DEFAULT_FRAME_DURATION_MS,
+  type Frame,
+  getCel,
+  type Layer,
+  MAX_PALETTE_SIZE,
+  MAX_SPRITE_SIZE,
+  type Palette,
+  type Sprite,
+  type Tag,
+  TRANSPARENT,
+  TRANSPARENT_COLOR,
+} from "./sprite/sprite";
+export {
+  captureStructure,
+  restoreStructure,
+  type Structure,
+  structuresEqual,
+} from "./structure/structure";
+export {
+  COMPACT_ALPHABET,
+  type TextGridMode,
+  textGridModeFor,
+} from "./text-grid/alphabet";
+export { decodeRows } from "./text-grid/decode";
+export {
+  encodeRows,
+  formatLegend,
+  formatTextGrid,
+  readRegion,
+} from "./text-grid/encode";

@@ -1,0 +1,144 @@
+import { MotifError } from "../errors";
+import { normalizeHexColor } from "../palette/color";
+
+/** Palette index 0 is always transparent. */
+export const TRANSPARENT = 0;
+export const TRANSPARENT_COLOR = "#00000000";
+export const MAX_PALETTE_SIZE = 256;
+export const MAX_SPRITE_SIZE = 1024;
+
+export interface Palette {
+  /** `colors[i]` is the colour of palette index `i`; `colors[0]` is the transparent slot. */
+  colors: string[];
+}
+
+export interface Layer {
+  id: string;
+  name: string;
+  visible: boolean;
+  /** 0 to 1. */
+  opacity: number;
+}
+
+export interface Frame {
+  id: string;
+  durationMs: number;
+}
+
+export interface Cel {
+  /** One palette index per pixel, row-major, `width * height` long. */
+  pixels: Uint8Array;
+}
+
+export interface Tag {
+  name: string;
+  fromFrame: string;
+  toFrame: string;
+}
+
+export type CelKey = `${string}:${string}`;
+
+export interface CelTarget {
+  layer: string;
+  frame: string;
+}
+
+export interface Sprite {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  colorMode: "indexed";
+  palette: Palette;
+  /** Bottom layer first. */
+  layers: Layer[];
+  frames: Frame[];
+  cels: Map<CelKey, Cel>;
+  tags: Tag[];
+  /** Counters behind the short, stable ids ("L1", "F1") that agents address. */
+  nextLayerNumber: number;
+  nextFrameNumber: number;
+}
+
+export interface CreateSpriteOptions {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  /** Colours for palette indices 1..n. Index 0 (transparent) is added for you. */
+  palette: string[];
+}
+
+export const DEFAULT_FRAME_DURATION_MS = 100;
+
+export function celKey(target: CelTarget): CelKey {
+  return `${target.layer}:${target.frame}`;
+}
+
+export function createPalette(colors: string[]): Palette {
+  if (colors.length + 1 > MAX_PALETTE_SIZE) {
+    throw new MotifError(
+      "invalid_argument",
+      `A palette holds at most ${MAX_PALETTE_SIZE - 1} colours plus transparent; got ${colors.length}.`,
+    );
+  }
+  return { colors: [TRANSPARENT_COLOR, ...colors.map(normalizeHexColor)] };
+}
+
+/** Creates a sprite with one empty layer ("L1") and one frame ("F1"). */
+export function createSprite(options: CreateSpriteOptions): Sprite {
+  for (const [name, value] of [
+    ["width", options.width],
+    ["height", options.height],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 1 || value > MAX_SPRITE_SIZE) {
+      throw new MotifError(
+        "invalid_argument",
+        `Sprite ${name} must be an integer from 1 to ${MAX_SPRITE_SIZE}; got ${value}.`,
+      );
+    }
+  }
+  const layer: Layer = { id: "L1", name: "Layer 1", visible: true, opacity: 1 };
+  const frame: Frame = { id: "F1", durationMs: DEFAULT_FRAME_DURATION_MS };
+  const sprite: Sprite = {
+    id: options.id,
+    name: options.name,
+    width: options.width,
+    height: options.height,
+    colorMode: "indexed",
+    palette: createPalette(options.palette),
+    layers: [layer],
+    frames: [frame],
+    cels: new Map(),
+    tags: [],
+    nextLayerNumber: 2,
+    nextFrameNumber: 2,
+  };
+  sprite.cels.set(celKey({ layer: layer.id, frame: frame.id }), {
+    pixels: new Uint8Array(options.width * options.height),
+  });
+  return sprite;
+}
+
+export function getCel(sprite: Sprite, target: CelTarget): Cel {
+  if (!sprite.layers.some((layer) => layer.id === target.layer)) {
+    throw new MotifError(
+      "layer_not_found",
+      `No layer "${target.layer}". Layers: ${sprite.layers.map((layer) => layer.id).join(", ")}.`,
+    );
+  }
+  if (!sprite.frames.some((frame) => frame.id === target.frame)) {
+    throw new MotifError(
+      "frame_not_found",
+      `No frame "${target.frame}". Frames: ${sprite.frames.map((frame) => frame.id).join(", ")}.`,
+    );
+  }
+  const cel = sprite.cels.get(celKey(target));
+  if (!cel) {
+    throw new MotifError(
+      "cel_not_found",
+      `Layer "${target.layer}" has no cel on frame "${target.frame}".`,
+    );
+  }
+  return cel;
+}

@@ -1,0 +1,113 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CelTarget, Op, Rect } from "@motif/core";
+import { z } from "zod";
+import type { MotifMcpOptions } from "../server";
+import { screenshotContent } from "./screenshot";
+import {
+  clipToSelectionSchema,
+  colorSchema,
+  describeCommit,
+  frameSchema,
+  layerSchema,
+  regionShape,
+  resolveClip,
+  resolveColor,
+  resolveRegion,
+  resolveTarget,
+  respond,
+  text,
+} from "./shared";
+
+const stepSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("move"),
+    dx: z.number().int().describe("Pixels to the right; negative moves left."),
+    dy: z.number().int().describe("Pixels down; negative moves up."),
+    ...regionShape,
+  }),
+  z.object({
+    type: z.literal("flip"),
+    axis: z
+      .enum(["horizontal", "vertical"])
+      .describe('"horizontal" mirrors left to right.'),
+    ...regionShape,
+  }),
+  z.object({
+    type: z.literal("replace_color"),
+    from: colorSchema,
+    to: colorSchema,
+    ...regionShape,
+  }),
+]);
+
+export function registerTransformTools(
+  server: McpServer,
+  options: MotifMcpOptions,
+): void {
+  const { session, actor } = options;
+
+  server.registerTool(
+    "transform",
+    {
+      title: "Move, flip or recolour",
+      description:
+        "Changes pixels that are already there, in order, as one undoable step. move shifts a region by (dx, dy): the region is left transparent and its pixels land on top of what was at the destination. flip mirrors a region in place. replace_color swaps one palette index for another. Each step's region (x, y, width, height) defaults to the whole canvas. Use this instead of repainting when part of a drawing is in the wrong place.",
+      inputSchema: {
+        label: z
+          .string()
+          .min(1)
+          .max(80)
+          .describe('What this step is, such as "nudge helmet right".'),
+        steps: z.array(stepSchema).min(1),
+        layer: layerSchema,
+        frame: frameSchema,
+        clipToSelection: clipToSelectionSchema,
+        preview: z
+          .boolean()
+          .optional()
+          .describe("Also return a screenshot of the frame after the change."),
+      },
+    },
+    ({ label, steps, layer, frame, preview, clipToSelection }) =>
+      respond(() => {
+        const sprite = session.getSprite();
+        const target: CelTarget = resolveTarget(sprite, layer, frame);
+        const ops = steps.map((step): Op => {
+          const rect: Rect | undefined = resolveRegion(sprite, step);
+          if (step.type === "move") {
+            return { type: "shift", target, rect, dx: step.dx, dy: step.dy };
+          }
+          if (step.type === "flip") {
+            return { type: "flip", target, rect, axis: step.axis };
+          }
+          return {
+            type: "replace_color",
+            target,
+            rect,
+            from: resolveColor(step.from),
+            to: resolveColor(step.to),
+          };
+        });
+        const summary = describeCommit(
+          session.submit(actor(), {
+            label,
+            ops,
+            clip: resolveClip(session, clipToSelection),
+          }),
+        );
+        if (!preview) {
+          return text(summary);
+        }
+        const { image, caption } = screenshotContent(session.getSprite(), {
+          frame: target.frame,
+        });
+        return {
+          content: [
+            { type: "text", text: summary },
+            image,
+            { type: "text", text: caption },
+          ],
+        };
+      }),
+  );
+}

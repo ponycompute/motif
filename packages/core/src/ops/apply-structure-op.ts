@@ -1,0 +1,277 @@
+import { MotifError } from "../errors";
+import {
+  type Cel,
+  type CelKey,
+  celKey,
+  DEFAULT_FRAME_DURATION_MS,
+  type Sprite,
+} from "../sprite/sprite";
+import { captureStructure, structuresEqual } from "../structure/structure";
+import type { CelSnapshot, StructureOp, StructurePatch } from "./op";
+
+export const MAX_LAYERS = 64;
+export const MAX_FRAMES = 256;
+
+function requireLayerIndex(
+  sprite: Sprite,
+  opType: string,
+  layerId: string,
+): number {
+  const index = sprite.layers.findIndex((layer) => layer.id === layerId);
+  if (index < 0) {
+    throw new MotifError(
+      "layer_not_found",
+      `${opType}: no layer "${layerId}". Layers: ${sprite.layers.map((layer) => layer.id).join(", ")}.`,
+    );
+  }
+  return index;
+}
+
+function requireFrameIndex(
+  sprite: Sprite,
+  opType: string,
+  frameId: string,
+): number {
+  const index = sprite.frames.findIndex((frame) => frame.id === frameId);
+  if (index < 0) {
+    throw new MotifError(
+      "frame_not_found",
+      `${opType}: no frame "${frameId}". Frames: ${sprite.frames.map((frame) => frame.id).join(", ")}.`,
+    );
+  }
+  return index;
+}
+
+function requirePosition(
+  opType: string,
+  index: number | undefined,
+  max: number,
+): number {
+  if (index === undefined) {
+    return max;
+  }
+  if (!Number.isInteger(index) || index < 0 || index > max) {
+    throw new MotifError(
+      "invalid_argument",
+      `${opType}: index must be an integer from 0 to ${max}; got ${index}.`,
+    );
+  }
+  return index;
+}
+
+function requireDuration(opType: string, durationMs: number): void {
+  if (!Number.isInteger(durationMs) || durationMs < 1 || durationMs > 60_000) {
+    throw new MotifError(
+      "invalid_argument",
+      `${opType}: durationMs must be an integer from 1 to 60000; got ${durationMs}.`,
+    );
+  }
+}
+
+/** Each case validates everything before it changes anything. */
+function mutate(sprite: Sprite, op: StructureOp): void {
+  const blank = (): Cel => ({
+    pixels: new Uint8Array(sprite.width * sprite.height),
+  });
+  switch (op.type) {
+    case "add_layer": {
+      if (sprite.layers.length >= MAX_LAYERS) {
+        throw new MotifError(
+          "invalid_argument",
+          `add_layer: a sprite holds at most ${MAX_LAYERS} layers.`,
+        );
+      }
+      const index = requirePosition(op.type, op.index, sprite.layers.length);
+      const id = `L${sprite.nextLayerNumber}`;
+      sprite.layers.splice(index, 0, {
+        id,
+        name: op.name ?? `Layer ${sprite.nextLayerNumber}`,
+        visible: true,
+        opacity: 1,
+      });
+      sprite.nextLayerNumber += 1;
+      for (const frame of sprite.frames) {
+        sprite.cels.set(celKey({ layer: id, frame: frame.id }), blank());
+      }
+      return;
+    }
+    case "remove_layer": {
+      const index = requireLayerIndex(sprite, op.type, op.layer);
+      if (sprite.layers.length === 1) {
+        throw new MotifError(
+          "invalid_argument",
+          "remove_layer: a sprite must keep at least one layer.",
+        );
+      }
+      sprite.layers.splice(index, 1);
+      for (const frame of sprite.frames) {
+        sprite.cels.delete(celKey({ layer: op.layer, frame: frame.id }));
+      }
+      return;
+    }
+    case "update_layer": {
+      const layer = sprite.layers[requireLayerIndex(sprite, op.type, op.layer)];
+      if (op.opacity !== undefined && !(op.opacity >= 0 && op.opacity <= 1)) {
+        throw new MotifError(
+          "invalid_argument",
+          `update_layer: opacity must be from 0 to 1; got ${op.opacity}.`,
+        );
+      }
+      layer.name = op.name ?? layer.name;
+      layer.visible = op.visible ?? layer.visible;
+      layer.opacity = op.opacity ?? layer.opacity;
+      return;
+    }
+    case "move_layer": {
+      const from = requireLayerIndex(sprite, op.type, op.layer);
+      const to = requirePosition(op.type, op.index, sprite.layers.length - 1);
+      const [layer] = sprite.layers.splice(from, 1);
+      sprite.layers.splice(to, 0, layer);
+      return;
+    }
+    case "add_frame": {
+      if (sprite.frames.length >= MAX_FRAMES) {
+        throw new MotifError(
+          "invalid_argument",
+          `add_frame: a sprite holds at most ${MAX_FRAMES} frames.`,
+        );
+      }
+      const index = requirePosition(op.type, op.index, sprite.frames.length);
+      const source =
+        op.copyOf === undefined
+          ? undefined
+          : sprite.frames[requireFrameIndex(sprite, op.type, op.copyOf)];
+      const durationMs =
+        op.durationMs ?? source?.durationMs ?? DEFAULT_FRAME_DURATION_MS;
+      requireDuration(op.type, durationMs);
+      const id = `F${sprite.nextFrameNumber}`;
+      sprite.frames.splice(index, 0, { id, durationMs });
+      sprite.nextFrameNumber += 1;
+      for (const layer of sprite.layers) {
+        const copied =
+          source &&
+          sprite.cels.get(celKey({ layer: layer.id, frame: source.id }));
+        sprite.cels.set(
+          celKey({ layer: layer.id, frame: id }),
+          copied ? { pixels: copied.pixels.slice() } : blank(),
+        );
+      }
+      return;
+    }
+    case "remove_frame": {
+      const index = requireFrameIndex(sprite, op.type, op.frame);
+      if (sprite.frames.length === 1) {
+        throw new MotifError(
+          "invalid_argument",
+          "remove_frame: a sprite must keep at least one frame.",
+        );
+      }
+      // Tags that start or end on the frame shrink by one; a tag of only that frame goes away.
+      const previous = sprite.frames[index - 1]?.id;
+      const next = sprite.frames[index + 1]?.id;
+      sprite.tags = sprite.tags.flatMap((tag) => {
+        if (tag.fromFrame === op.frame && tag.toFrame === op.frame) {
+          return [];
+        }
+        return [
+          {
+            ...tag,
+            fromFrame:
+              tag.fromFrame === op.frame && next ? next : tag.fromFrame,
+            toFrame:
+              tag.toFrame === op.frame && previous ? previous : tag.toFrame,
+          },
+        ];
+      });
+      sprite.frames.splice(index, 1);
+      for (const layer of sprite.layers) {
+        sprite.cels.delete(celKey({ layer: layer.id, frame: op.frame }));
+      }
+      return;
+    }
+    case "update_frame": {
+      const frame = sprite.frames[requireFrameIndex(sprite, op.type, op.frame)];
+      requireDuration(op.type, op.durationMs);
+      frame.durationMs = op.durationMs;
+      return;
+    }
+    case "set_tag": {
+      const from = requireFrameIndex(sprite, op.type, op.fromFrame);
+      const to = requireFrameIndex(sprite, op.type, op.toFrame);
+      if (op.name.trim() === "") {
+        throw new MotifError(
+          "invalid_argument",
+          "set_tag: the tag needs a name.",
+        );
+      }
+      if (from > to) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tag: fromFrame "${op.fromFrame}" comes after toFrame "${op.toFrame}".`,
+        );
+      }
+      const tag = {
+        name: op.name,
+        fromFrame: op.fromFrame,
+        toFrame: op.toFrame,
+      };
+      const existing = sprite.tags.findIndex(
+        (candidate) => candidate.name === op.name,
+      );
+      if (existing >= 0) {
+        sprite.tags[existing] = tag;
+      } else {
+        sprite.tags.push(tag);
+      }
+      return;
+    }
+    case "remove_tag": {
+      if (!sprite.tags.some((tag) => tag.name === op.name)) {
+        throw new MotifError(
+          "invalid_argument",
+          `remove_tag: no tag "${op.name}". Tags: ${sprite.tags.map((tag) => tag.name).join(", ") || "none"}.`,
+        );
+      }
+      sprite.tags = sprite.tags.filter((tag) => tag.name !== op.name);
+      return;
+    }
+    default: {
+      const unknown: never = op;
+      throw new MotifError(
+        "invalid_argument",
+        `Unknown op type: ${JSON.stringify((unknown as { type?: unknown }).type)}.`,
+      );
+    }
+  }
+}
+
+export function applyStructureOp(
+  sprite: Sprite,
+  op: StructureOp,
+): StructurePatch | null {
+  const before = captureStructure(sprite);
+  const celsBefore = new Map<CelKey, Cel>(sprite.cels);
+  mutate(sprite, op);
+  const after = captureStructure(sprite);
+
+  const celsAdded: CelSnapshot[] = [];
+  for (const [key, cel] of sprite.cels) {
+    if (!celsBefore.has(key)) {
+      celsAdded.push({ key, pixels: cel.pixels.slice() });
+    }
+  }
+  const celsRemoved: CelSnapshot[] = [];
+  for (const [key, cel] of celsBefore) {
+    if (!sprite.cels.has(key)) {
+      celsRemoved.push({ key, pixels: cel.pixels });
+    }
+  }
+  if (
+    structuresEqual(before, after) &&
+    celsAdded.length === 0 &&
+    celsRemoved.length === 0
+  ) {
+    return null;
+  }
+  return { kind: "structure", before, after, celsAdded, celsRemoved };
+}

@@ -1,0 +1,76 @@
+import { MotifError } from "../errors";
+import type { CelKey, Frame, Layer, Sprite, Tag } from "../sprite/sprite";
+import { base64ToBytes, bytesToBase64 } from "./base64";
+
+/** A sprite as plain JSON, for the wire and for autosave. Cel pixels are base64. */
+export interface SpriteJson {
+  version: 1;
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  colorMode: "indexed";
+  palette: string[];
+  layers: Layer[];
+  frames: Frame[];
+  cels: Record<string, string>;
+  tags: Tag[];
+  nextLayerNumber: number;
+  nextFrameNumber: number;
+}
+
+export function serializeSprite(sprite: Sprite): SpriteJson {
+  const cels: Record<string, string> = {};
+  for (const [key, cel] of sprite.cels) {
+    cels[key] = bytesToBase64(cel.pixels);
+  }
+  return {
+    version: 1,
+    id: sprite.id,
+    name: sprite.name,
+    width: sprite.width,
+    height: sprite.height,
+    colorMode: sprite.colorMode,
+    palette: [...sprite.palette.colors],
+    layers: sprite.layers.map((layer) => ({ ...layer })),
+    frames: sprite.frames.map((frame) => ({ ...frame })),
+    cels,
+    tags: sprite.tags.map((tag) => ({ ...tag })),
+    nextLayerNumber: sprite.nextLayerNumber,
+    nextFrameNumber: sprite.nextFrameNumber,
+  };
+}
+
+export function deserializeSprite(json: SpriteJson): Sprite {
+  if (json.version !== 1) {
+    throw new MotifError(
+      "invalid_argument",
+      `Unsupported sprite version ${String(json.version)}.`,
+    );
+  }
+  const cels = new Map<CelKey, { pixels: Uint8Array }>();
+  for (const [key, encoded] of Object.entries(json.cels)) {
+    const pixels = base64ToBytes(encoded);
+    if (pixels.length !== json.width * json.height) {
+      throw new MotifError(
+        "invalid_argument",
+        `Cel ${key} has ${pixels.length} pixels; a ${json.width}x${json.height} sprite needs ${json.width * json.height}.`,
+      );
+    }
+    cels.set(key as CelKey, { pixels });
+  }
+  return {
+    id: json.id,
+    name: json.name,
+    width: json.width,
+    height: json.height,
+    colorMode: "indexed",
+    palette: { colors: [...json.palette] },
+    layers: json.layers.map((layer) => ({ ...layer })),
+    frames: json.frames.map((frame) => ({ ...frame })),
+    cels,
+    tags: json.tags.map((tag) => ({ ...tag })),
+    nextLayerNumber: json.nextLayerNumber,
+    nextFrameNumber: json.nextFrameNumber,
+  };
+}

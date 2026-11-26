@@ -1,0 +1,236 @@
+import {
+  type Actor,
+  applyOps,
+  MotifError,
+  type Op,
+  type Patch,
+  type Rect,
+  revertPatches,
+  type Sprite,
+  type Transaction,
+} from "@motif/core";
+
+export type SessionEvent =
+  | { type: "committed"; transaction: Transaction }
+  /** The document was replaced; history starts over. */
+  | { type: "reset"; sprite: Sprite };
+
+export interface Submission {
+  /** Shown to the human in the activity list. */
+  label: string;
+  ops: Op[];
+  /** Pixel ops change nothing outside this region. */
+  clip?: Rect;
+}
+
+/** What the human at the editor is looking at and pointing to. Not part of the document. */
+export interface Presence {
+  layer: string;
+  frame: string;
+  /** The palette index they are painting with. */
+  color: number;
+  selection: Rect | null;
+}
+
+export interface RevertOutcome {
+  transaction: Transaction;
+  restoredPixels: number;
+  /** Pixels left alone because someone drew over them since. */
+  skippedPixels: number;
+}
+
+/**
+ * The authoritative document: one sprite, and the single ordered log of everything humans
+ * and agents did to it. Every change goes through here, so every client sees one order.
+ */
+export interface Session {
+  getSprite(): Sprite;
+  /** Sequence number of the latest transaction; 0 before the first one. */
+  getSeq(): number;
+  getHistory(): readonly Transaction[];
+  isReverted(transactionId: string): boolean;
+  /** Applies the ops as one transaction. Returns null when they changed nothing. */
+  submit(actor: Actor, submission: Submission): Transaction | null;
+  /** Reverts one edit, whoever made it. `actor` is who asked for the revert. */
+  revert(actor: Actor, transactionId: string): RevertOutcome;
+  /** Reverts the actor's own latest edit that is still in effect. Null when there is none. */
+  undo(actor: Actor): RevertOutcome | null;
+  /** Re-applies the actor's latest undo, unless they have made a new edit since. */
+  redo(actor: Actor): RevertOutcome | null;
+  reset(sprite: Sprite): void;
+  /** Null when no editor is open. */
+  getPresence(): Presence | null;
+  setPresence(presence: Presence | null): void;
+  subscribe(listener: (event: SessionEvent) => void): () => void;
+}
+
+export function createSession(options: { sprite: Sprite }): Session {
+  let sprite = options.sprite;
+  let seq = 0;
+  let history: Transaction[] = [];
+  const reverted = new Set<string>();
+  let presence: Presence | null = null;
+  const listeners = new Set<(event: SessionEvent) => void>();
+
+  const emit = (event: SessionEvent): void => {
+    for (const listener of listeners) {
+      listener(event);
+    }
+  };
+
+  const record = (
+    fields: Pick<
+      Transaction,
+      "actor" | "label" | "kind" | "ops" | "patches" | "revertOf"
+    >,
+  ): Transaction => {
+    seq += 1;
+    const transaction: Transaction = { id: `T${seq}`, seq, ...fields };
+    history.push(transaction);
+    emit({ type: "committed", transaction });
+    return transaction;
+  };
+
+  const applyRevert = (
+    actor: Actor,
+    kind: "undo" | "redo",
+    label: string,
+    patches: readonly Patch[],
+    target: string,
+  ): RevertOutcome => {
+    const result = revertPatches(sprite, patches);
+    if (kind === "undo") {
+      reverted.add(target);
+    } else {
+      reverted.delete(target);
+    }
+    // Recorded even when every pixel was skipped, so clients learn the edit's new status.
+    const transaction = record({
+      actor,
+      label,
+      kind,
+      ops: [],
+      patches: result.patches,
+      revertOf: target,
+    });
+    return {
+      transaction,
+      restoredPixels: result.restoredPixels,
+      skippedPixels: result.skippedPixels,
+    };
+  };
+
+  const revertEdit = (actor: Actor, edit: Transaction): RevertOutcome =>
+    applyRevert(actor, "undo", `Revert "${edit.label}"`, edit.patches, edit.id);
+
+  return {
+    getSprite: () => sprite,
+    getSeq: () => seq,
+    getHistory: () => history,
+    isReverted: (transactionId) => reverted.has(transactionId),
+
+    submit(actor, submission) {
+      const patches = applyOps(sprite, submission.ops, {
+        clip: submission.clip,
+      });
+      if (patches.length === 0) {
+        return null;
+      }
+      return record({
+        actor,
+        label: submission.label,
+        kind: "edit",
+        ops: submission.ops,
+        patches,
+      });
+    },
+
+    revert(actor, transactionId) {
+      const edit = history.find(
+        (transaction) => transaction.id === transactionId,
+      );
+      if (!edit) {
+        throw new MotifError(
+          "transaction_not_found",
+          `No transaction "${transactionId}" in this document's history.`,
+        );
+      }
+      if (edit.kind !== "edit") {
+        throw new MotifError(
+          "invalid_argument",
+          `${transactionId} is itself an ${edit.kind}. Revert the edit it refers to (${edit.revertOf}) instead.`,
+        );
+      }
+      if (reverted.has(edit.id)) {
+        throw new MotifError(
+          "already_reverted",
+          `${transactionId} is already reverted.`,
+        );
+      }
+      return revertEdit(actor, edit);
+    },
+
+    undo(actor) {
+      for (let index = history.length - 1; index >= 0; index--) {
+        const candidate = history[index];
+        if (
+          candidate.actor.id === actor.id &&
+          candidate.kind === "edit" &&
+          !reverted.has(candidate.id)
+        ) {
+          return revertEdit(actor, candidate);
+        }
+      }
+      return null;
+    },
+
+    redo(actor) {
+      for (let index = history.length - 1; index >= 0; index--) {
+        const candidate = history[index];
+        if (candidate.actor.id !== actor.id) {
+          continue;
+        }
+        if (candidate.kind === "edit") {
+          // A new edit ends the redo chain, as in any editor.
+          return null;
+        }
+        if (
+          candidate.kind === "undo" &&
+          candidate.revertOf &&
+          reverted.has(candidate.revertOf)
+        ) {
+          const edit = history.find(
+            (transaction) => transaction.id === candidate.revertOf,
+          );
+          return applyRevert(
+            actor,
+            "redo",
+            `Redo "${edit?.label ?? candidate.revertOf}"`,
+            candidate.patches,
+            candidate.revertOf,
+          );
+        }
+      }
+      return null;
+    },
+
+    reset(next) {
+      sprite = next;
+      history = [];
+      reverted.clear();
+      emit({ type: "reset", sprite });
+    },
+
+    getPresence: () => presence,
+    setPresence(next) {
+      presence = next;
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}

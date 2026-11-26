@@ -1,0 +1,40 @@
+import type { Rect } from "../geometry/rect";
+import type { Sprite } from "../sprite/sprite";
+import { applyPaletteOp } from "./apply-palette-op";
+import { applyPixelOp } from "./apply-pixel-op";
+import { applyStructureOp } from "./apply-structure-op";
+import type { Op, Patch } from "./op";
+
+export interface ApplyOptions {
+  /** Pixel ops change nothing outside this region. Palette and structure ops ignore it. */
+  clip?: Rect;
+}
+
+/**
+ * Applies one op to the sprite in place. Returns the patch that undoes it, or null when
+ * the op changed nothing. Arguments are validated before anything is changed, so a
+ * throwing op leaves the sprite untouched.
+ */
+export function applyOp(
+  sprite: Sprite,
+  op: Op,
+  options: ApplyOptions = {},
+): Patch | null {
+  switch (op.type) {
+    case "set_palette_color":
+    case "add_palette_colors":
+      return applyPaletteOp(sprite, op);
+    case "add_layer":
+    case "remove_layer":
+    case "update_layer":
+    case "move_layer":
+    case "add_frame":
+    case "remove_frame":
+    case "update_frame":
+    case "set_tag":
+    case "remove_tag":
+      return applyStructureOp(sprite, op);
+    default:
+      return applyPixelOp(sprite, op, options.clip);
+  }
+}

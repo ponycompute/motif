@@ -1,0 +1,20 @@
+{
+  "name": "@motif/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "motif": "./src/main.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@motif/core": "workspace:*",
+    "@motif/mcp": "workspace:*",
+    "@motif/session": "workspace:*",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.10",
+    "@types/ws": "^8.18.2"
+  }
+}

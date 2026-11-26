@@ -1,0 +1,247 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { Op } from "@motif/core";
+import { z } from "zod";
+import type { MotifMcpOptions } from "../server";
+import { describeCommit, respond, text } from "./shared";
+
+const layerId = z.string().describe('Layer id such as "L1".');
+const frameId = z.string().describe('Frame id such as "F1".');
+const name = z.string().min(1).max(80);
+
+const paletteAction = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("set"),
+    index: z
+      .number()
+      .int()
+      .min(1)
+      .describe(
+        "Palette index to recolour. Every pixel using it changes colour.",
+      ),
+    color: z.string().describe('"#rrggbb"'),
+  }),
+  z.object({
+    type: z.literal("add"),
+    colors: z
+      .array(z.string())
+      .min(1)
+      .describe('"#rrggbb" colours to append; they get the next free indices.'),
+  }),
+]);
+
+const layerAction = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("add"),
+    name: name.optional(),
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("Position in the stack, 0 = bottom. Defaults to the top."),
+  }),
+  z.object({ type: z.literal("remove"), layer: layerId }),
+  z.object({
+    type: z.literal("update"),
+    layer: layerId,
+    name: name.optional(),
+    visible: z.boolean().optional(),
+    opacity: z.number().min(0).max(1).optional(),
+  }),
+  z.object({
+    type: z.literal("move"),
+    layer: layerId,
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .describe("New position in the stack, 0 = bottom."),
+  }),
+]);
+
+const frameAction = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("add"),
+    copyOf: frameId
+      .optional()
+      .describe(
+        "Start as a copy of this frame instead of blank. The usual way to animate: copy, then change what moves.",
+      ),
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("Position in the timeline, 0 = first. Defaults to the end."),
+    durationMs: z.number().int().min(1).optional(),
+  }),
+  z.object({ type: z.literal("remove"), frame: frameId }),
+  z.object({
+    type: z.literal("set_duration"),
+    frame: frameId,
+    durationMs: z.number().int().min(1),
+  }),
+  z.object({
+    type: z.literal("set_tag"),
+    name,
+    fromFrame: frameId,
+    toFrame: frameId,
+  }),
+  z.object({ type: z.literal("remove_tag"), name }),
+]);
+
+function toLayerOp(action: z.infer<typeof layerAction>): Op {
+  switch (action.type) {
+    case "add":
+      return { type: "add_layer", name: action.name, index: action.index };
+    case "remove":
+      return { type: "remove_layer", layer: action.layer };
+    case "update":
+      return {
+        type: "update_layer",
+        layer: action.layer,
+        name: action.name,
+        visible: action.visible,
+        opacity: action.opacity,
+      };
+    case "move":
+      return { type: "move_layer", layer: action.layer, index: action.index };
+  }
+}
+
+function toFrameOp(action: z.infer<typeof frameAction>): Op {
+  switch (action.type) {
+    case "add":
+      return {
+        type: "add_frame",
+        copyOf: action.copyOf,
+        index: action.index,
+        durationMs: action.durationMs,
+      };
+    case "remove":
+      return { type: "remove_frame", frame: action.frame };
+    case "set_duration":
+      return {
+        type: "update_frame",
+        frame: action.frame,
+        durationMs: action.durationMs,
+      };
+    case "set_tag":
+      return {
+        type: "set_tag",
+        name: action.name,
+        fromFrame: action.fromFrame,
+        toFrame: action.toFrame,
+      };
+    case "remove_tag":
+      return { type: "remove_tag", name: action.name };
+  }
+}
+
+function listLayers(
+  layers: { id: string; name: string; visible: boolean; opacity: number }[],
+): string {
+  return layers
+    .map(
+      (layer) =>
+        `${layer.id} "${layer.name}"${layer.visible ? "" : " (hidden)"}${layer.opacity < 1 ? ` (${Math.round(layer.opacity * 100)}%)` : ""}`,
+    )
+    .join(", ");
+}
+
+export function registerStructureTools(
+  server: McpServer,
+  options: MotifMcpOptions,
+): void {
+  const { session, actor } = options;
+
+  server.registerTool(
+    "edit_palette",
+    {
+      title: "Edit palette",
+      description:
+        "Recolours a palette index or appends new colours, as one undoable step. Indices never move, so existing pixels keep pointing at the same slot. Colours cannot be removed.",
+      inputSchema: {
+        label: z.string().min(1).max(80).optional(),
+        actions: z.array(paletteAction).min(1),
+      },
+    },
+    ({ label, actions }) =>
+      respond(() => {
+        const ops = actions.map(
+          (action): Op =>
+            action.type === "set"
+              ? {
+                  type: "set_palette_color",
+                  index: action.index,
+                  color: action.color,
+                }
+              : { type: "add_palette_colors", colors: action.colors },
+        );
+        const transaction = session.submit(actor(), {
+          label: label ?? "Edit palette",
+          ops,
+        });
+        const colors = session.getSprite().palette.colors;
+        return text(
+          `${describeCommit(transaction)} The palette now has indices 1..${colors.length - 1}.`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "edit_layers",
+    {
+      title: "Edit layers",
+      description:
+        "Adds, removes, renames, hides, fades or restacks layers, as one undoable step. A new layer starts empty on every frame and gets the next id (reported back). Layers are listed bottom first; later ones draw on top.",
+      inputSchema: {
+        label: z.string().min(1).max(80).optional(),
+        actions: z.array(layerAction).min(1),
+      },
+    },
+    ({ label, actions }) =>
+      respond(() => {
+        const ops = actions.map(toLayerOp);
+        const transaction = session.submit(actor(), {
+          label: label ?? "Edit layers",
+          ops,
+        });
+        return text(
+          `${describeCommit(transaction)} Layers, bottom first: ${listLayers(session.getSprite().layers)}.`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "edit_frames",
+    {
+      title: "Edit frames and tags",
+      description:
+        'Adds, removes or retimes animation frames, and names runs of frames with tags (such as "idle" or "walk"), as one undoable step. A new frame gets the next id (reported back).',
+      inputSchema: {
+        label: z.string().min(1).max(80).optional(),
+        actions: z.array(frameAction).min(1),
+      },
+    },
+    ({ label, actions }) =>
+      respond(() => {
+        const ops = actions.map(toFrameOp);
+        const transaction = session.submit(actor(), {
+          label: label ?? "Edit frames",
+          ops,
+        });
+        const sprite = session.getSprite();
+        const frames = sprite.frames
+          .map((frame) => `${frame.id} (${frame.durationMs} ms)`)
+          .join(", ");
+        const tags =
+          sprite.tags
+            .map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}`)
+            .join(", ") || "none";
+        return text(
+          `${describeCommit(transaction)} Frames in order: ${frames}. Tags: ${tags}.`,
+        );
+      }),
+  );
+}

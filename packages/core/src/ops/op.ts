@@ -1,0 +1,116 @@
+import type { Point, Rect } from "../geometry/rect";
+import type { CelKey, CelTarget } from "../sprite/sprite";
+import type { Structure } from "../structure/structure";
+
+/** A rectangle of palette indices, row-major. */
+export interface PixelGrid {
+  width: number;
+  height: number;
+  pixels: Uint8Array;
+}
+
+export interface PixelWrite extends Point {
+  color: number;
+}
+
+/**
+ * Edits to the pixels of one cel. `color` is always a palette index; 0 erases to
+ * transparent. Anything drawn outside the canvas is clipped, not an error. Where a `rect`
+ * is optional it defaults to the whole canvas.
+ */
+export type PixelOp =
+  | { type: "set_pixels"; target: CelTarget; pixels: PixelWrite[] }
+  | { type: "line"; target: CelTarget; from: Point; to: Point; color: number }
+  | {
+      type: "rect";
+      target: CelTarget;
+      rect: Rect;
+      color: number;
+      filled: boolean;
+    }
+  | {
+      type: "ellipse";
+      target: CelTarget;
+      rect: Rect;
+      color: number;
+      filled: boolean;
+    }
+  | { type: "fill"; target: CelTarget; at: Point; color: number }
+  /** Stamps `grid` with its top-left at `at`. Every cell is written, transparent ones too. */
+  | { type: "paint_grid"; target: CelTarget; at: Point; grid: PixelGrid }
+  /**
+   * Moves the region's pixels by (dx, dy). The region is left transparent, and the moved
+   * pixels land on top of what was there; transparent pixels in the region do not erase.
+   */
+  | { type: "shift"; target: CelTarget; rect?: Rect; dx: number; dy: number }
+  | {
+      type: "flip";
+      target: CelTarget;
+      rect?: Rect;
+      axis: "horizontal" | "vertical";
+    }
+  | {
+      type: "replace_color";
+      target: CelTarget;
+      rect?: Rect;
+      from: number;
+      to: number;
+    };
+
+/** Palette indices are stable: colours can be changed or appended, never removed. */
+export type PaletteOp =
+  | { type: "set_palette_color"; index: number; color: string }
+  | { type: "add_palette_colors"; colors: string[] };
+
+export type StructureOp =
+  /** `index` is the position in the stack, 0 being the bottom. Defaults to the top. */
+  | { type: "add_layer"; name?: string; index?: number }
+  | { type: "remove_layer"; layer: string }
+  | {
+      type: "update_layer";
+      layer: string;
+      name?: string;
+      visible?: boolean;
+      opacity?: number;
+    }
+  | { type: "move_layer"; layer: string; index: number }
+  /** `index` defaults to the end. With `copyOf`, every layer's cel is copied from that frame. */
+  | { type: "add_frame"; index?: number; copyOf?: string; durationMs?: number }
+  | { type: "remove_frame"; frame: string }
+  | { type: "update_frame"; frame: string; durationMs: number }
+  /** Names a run of frames, such as "walk". Replaces a tag of the same name. */
+  | { type: "set_tag"; name: string; fromFrame: string; toFrame: string }
+  | { type: "remove_tag"; name: string };
+
+export type Op = PixelOp | PaletteOp | StructureOp;
+
+/** What an op changed in one cel: the bounding box and its pixels before and after. */
+export interface PixelPatch {
+  kind: "pixels";
+  celKey: CelKey;
+  rect: Rect;
+  before: Uint8Array;
+  after: Uint8Array;
+}
+
+export interface PalettePatch {
+  kind: "palette";
+  before: string[];
+  after: string[];
+}
+
+export interface CelSnapshot {
+  key: CelKey;
+  pixels: Uint8Array;
+}
+
+/** A change to layers, frames or tags, with the cels it created and destroyed. */
+export interface StructurePatch {
+  kind: "structure";
+  before: Structure;
+  after: Structure;
+  celsAdded: CelSnapshot[];
+  celsRemoved: CelSnapshot[];
+}
+
+export type Patch = PixelPatch | PalettePatch | StructurePatch;

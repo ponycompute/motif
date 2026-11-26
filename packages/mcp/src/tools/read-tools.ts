@@ -1,0 +1,200 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  COMPACT_ALPHABET,
+  createSprite,
+  formatTextGrid,
+  MAX_SPRITE_SIZE,
+  readRegion,
+  textGridModeFor,
+} from "@motif/core";
+import { z } from "zod";
+import type { MotifMcpOptions } from "../server";
+import { screenshotContent } from "./screenshot";
+import {
+  describeRect,
+  frameSchema,
+  layerSchema,
+  regionShape,
+  resolveRegion,
+  resolveTarget,
+  respond,
+  text,
+} from "./shared";
+
+export function registerReadTools(
+  server: McpServer,
+  options: MotifMcpOptions,
+): void {
+  const { session, editorUrl } = options;
+
+  server.registerTool(
+    "get_document",
+    {
+      title: "Get document",
+      description:
+        "Size, palette, layers and frames of the open sprite, and where the user can watch it. Call this first.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () =>
+      respond(() => {
+        const sprite = session.getSprite();
+        const mode = textGridModeFor(sprite.palette.colors.length);
+        const palette = sprite.palette.colors.map((color, index) => {
+          if (index === 0) {
+            return "  0  .  transparent";
+          }
+          const character =
+            mode === "compact"
+              ? COMPACT_ALPHABET[index]
+              : index.toString(16).padStart(2, "0");
+          return `  ${index}  ${character}  ${color}`;
+        });
+        return text(
+          [
+            `Sprite "${sprite.name}": ${sprite.width}x${sprite.height} px, indexed colour.`,
+            "Origin is the top-left pixel; x grows right, y grows down.",
+            `Layers (bottom first): ${sprite.layers.map((layer) => `${layer.id} "${layer.name}"${layer.visible ? "" : " (hidden)"}`).join(", ")}`,
+            `Frames: ${sprite.frames.map((frame) => `${frame.id} (${frame.durationMs} ms)`).join(", ")}`,
+            `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}`).join(", ") || "none"}`,
+            `Palette (index, grid ${mode === "compact" ? "character" : "cell"}, colour):`,
+            ...palette,
+            `History: ${session.getHistory().length} transactions, latest seq ${session.getSeq()}.`,
+            editorUrl
+              ? `The user can watch and edit this canvas at ${editorUrl}`
+              : "No editor is being served for this document.",
+          ].join("\n"),
+        );
+      }),
+  );
+
+  server.registerTool(
+    "get_selection",
+    {
+      title: "Get the user's selection",
+      description:
+        'What the user is working on in the editor right now: the layer and frame they have open, the colour they are painting with, and the region they have selected, with its pixels. Call this when they say "this", "here" or "the selected part".',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    () =>
+      respond(() => {
+        const presence = session.getPresence();
+        if (!presence) {
+          return text(
+            "No editor is open, so there is no selection. Ask the user to open the editor, or to tell you the region.",
+          );
+        }
+        const sprite = session.getSprite();
+        const lines = [
+          `Active layer: ${presence.layer}. Active frame: ${presence.frame}. Painting with palette index ${presence.color}.`,
+        ];
+        if (!presence.selection) {
+          lines.push("Nothing is selected.");
+          return text(lines.join("\n"));
+        }
+        const { rect, grid } = readRegion(
+          sprite,
+          { layer: presence.layer, frame: presence.frame },
+          presence.selection,
+        );
+        lines.push(
+          `Selection: ${describeRect(rect)} (x ${rect.x}, y ${rect.y}, width ${rect.width}, height ${rect.height}).`,
+          "Pass clipToSelection: true to a drawing tool to change nothing outside it.",
+          formatTextGrid(grid, rect, sprite.palette),
+        );
+        return text(lines.join("\n"));
+      }),
+  );
+
+  server.registerTool(
+    "new_sprite",
+    {
+      title: "New sprite",
+      description:
+        "Replaces the whole document with an empty sprite of the given size and palette. The current drawing and its history are discarded, so only use it to start something new.",
+      inputSchema: {
+        name: z.string().min(1).max(80).optional(),
+        width: z.number().int().min(1).max(MAX_SPRITE_SIZE),
+        height: z.number().int().min(1).max(MAX_SPRITE_SIZE),
+        palette: z
+          .array(z.string())
+          .min(1)
+          .max(255)
+          .describe(
+            'Colours as "#rrggbb", in order: the first becomes index 1. Index 0 is always transparent. Up to 61 colours keeps the one-character text grid.',
+          ),
+      },
+      annotations: { destructiveHint: true },
+    },
+    ({ name, width, height, palette }) =>
+      respond(() => {
+        session.reset(
+          createSprite({
+            id: crypto.randomUUID(),
+            name: name ?? "Untitled",
+            width,
+            height,
+            palette,
+          }),
+        );
+        return text(
+          `Created an empty ${width}x${height} sprite with ${palette.length} colours (indices 1..${palette.length}).`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "read_pixels",
+    {
+      title: "Read pixels",
+      description:
+        "Returns a region of one layer as a text grid with a palette legend and coordinate rulers. This reads a single layer, not the composite; use screenshot to see the composite.",
+      inputSchema: { ...regionShape, layer: layerSchema, frame: frameSchema },
+      annotations: { readOnlyHint: true },
+    },
+    ({ layer, frame, ...region }) =>
+      respond(() => {
+        const sprite = session.getSprite();
+        const target = resolveTarget(sprite, layer, frame);
+        const { rect, grid } = readRegion(
+          sprite,
+          target,
+          resolveRegion(sprite, region),
+        );
+        return text(
+          `Layer ${target.layer}, frame ${target.frame}, ${describeRect(rect)}\n${formatTextGrid(grid, rect, sprite.palette)}`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "screenshot",
+    {
+      title: "Screenshot",
+      description:
+        "Renders a frame (all visible layers) as an enlarged PNG with a pixel grid and coordinate labels, so you can see what you drew.",
+      inputSchema: {
+        ...regionShape,
+        frame: frameSchema,
+        grid: z
+          .boolean()
+          .optional()
+          .describe(
+            "Grid lines and coordinate labels. Defaults to true; pass false to judge the art itself.",
+          ),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ frame, grid, ...region }) =>
+      respond(() => {
+        const sprite = session.getSprite();
+        const { image, caption } = screenshotContent(sprite, {
+          frame: frame ?? sprite.frames[0].id,
+          rect: resolveRegion(sprite, region),
+          grid,
+        });
+        return { content: [image, { type: "text", text: caption }] };
+      }),
+  );
+}
