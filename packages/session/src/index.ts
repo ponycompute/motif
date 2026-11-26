@@ -1,4 +1,8 @@
 export {
+  AGENT_LABELS,
+  AGENT_NAMES,
+  type AgentName,
+  type AgentStatusReport,
   appendSummary,
   applyWirePatches,
   type ClientMessage,
@@ -19,3 +23,12 @@ export {
   type SessionEvent,
   type Submission,
 } from "./session";
+export {
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  readSettings,
+  type Settings,
+  type SettingsPatch,
+  settingsPatchSchema,
+  settingsSchema,
+} from "./settings";

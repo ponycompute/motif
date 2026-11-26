@@ -1,4 +1,5 @@
 import { MAX_SPRITE_SIZE } from "@motif/core";
+import type { Settings } from "@motif/session";
 import { useState } from "react";
 import type { NewSpriteOptions } from "../session/document-client";
 import { Dialog, isValidSide, SizeField } from "../ui/dialog";
@@ -8,19 +9,21 @@ const PRESETS = [16, 24, 32, 48, 64, 128, 256];
 interface NewSpriteDialogProps {
   /** Something has been drawn, so starting over loses it. */
   hasWork: boolean;
+  defaults: Settings["defaults"];
   onCreate(options: NewSpriteOptions): void;
   onClose(): void;
 }
 
 export function NewSpriteDialog({
   hasWork,
+  defaults,
   onCreate,
   onClose,
 }: NewSpriteDialogProps) {
   const [name, setName] = useState("Untitled");
-  const [width, setWidth] = useState(32);
-  const [height, setHeight] = useState(32);
-  const [keepPalette, setKeepPalette] = useState(true);
+  const [width, setWidth] = useState(defaults.width);
+  const [height, setHeight] = useState(defaults.height);
+  const [keepPalette, setKeepPalette] = useState(defaults.keepPalette);
   const valid =
     isValidSide(width, MAX_SPRITE_SIZE) && isValidSide(height, MAX_SPRITE_SIZE);
   return (

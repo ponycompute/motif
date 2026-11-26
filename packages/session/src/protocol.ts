@@ -14,6 +14,18 @@ import {
   type Transaction,
 } from "@motif/core";
 import { z } from "zod";
+import { type Settings, settingsPatchSchema } from "./settings";
+
+/** The coding agents Motif can connect, by the name `motif install` takes. */
+export const AGENT_NAMES = ["claude", "cursor", "codex", "gemini"] as const;
+export type AgentName = (typeof AGENT_NAMES)[number];
+
+export const AGENT_LABELS: Record<AgentName, string> = {
+  claude: "Claude Code",
+  cursor: "Cursor",
+  codex: "Codex",
+  gemini: "Gemini CLI",
+};
 
 const coordinate = z.number().int();
 const point = z.object({ x: coordinate, y: coordinate });
@@ -95,6 +107,8 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     frame: z.string(),
     durationMs: coordinate,
   }),
+  z.object({ type: z.literal("set_sprite_name"), name }),
+  z.object({ type: z.literal("remove_export_target"), path: z.string() }),
   z.object({
     type: z.literal("resize_canvas"),
     width: canvasSide,
@@ -129,7 +143,18 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     height: canvasSide,
     /** Keep the current palette rather than starting from the default one. */
     keepPalette: z.boolean(),
+    frameMs: z.number().int().min(1).max(60_000).optional(),
   }),
+  /** Changes the user's settings; every editor of this daemon gets the result. */
+  z.object({ type: z.literal("update_settings"), patch: settingsPatchSchema }),
+  /** Asks which agents this project is connected to. */
+  z.object({ type: z.literal("agent_status") }),
+  /** Writes an agent's MCP config for this project, as `motif install` does. */
+  z.object({ type: z.literal("connect_agent"), agent: z.enum(AGENT_NAMES) }),
+  /** Writes every remembered export into the project now. */
+  z.object({ type: z.literal("run_exports") }),
+  /** Shows the project folder in the system's file manager. */
+  z.object({ type: z.literal("reveal_project") }),
   /** What the user is looking at, so an agent can be told "fix this". */
   z.object({
     type: z.literal("presence"),
@@ -141,6 +166,25 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+/** Whether each agent is set up to start Motif in this project, and how. */
+export interface AgentStatusReport {
+  agents: {
+    agent: AgentName;
+    /** The config file Motif writes for this agent. */
+    file: string;
+    /** The command the config starts Motif with, or null when Motif is not in it. */
+    command: string | null;
+    /** The command connecting now would write. */
+    expected: string;
+  }[];
+  /** Motif's MCP server as one command, for agents set up by hand. */
+  mcpCommand: string;
+  /** Configs start the installed `motif` command rather than npx. */
+  usesMotifCommand: boolean;
+  /** The `motif` command found in the user's shell, or null when there is none. */
+  motifCommand: { path: string; version: string | null } | null;
+}
 
 /** What the activity list shows for one transaction. */
 export interface TransactionSummary {
@@ -188,6 +232,19 @@ export type ServerMessage =
       patches: WirePatch[];
       clientRef?: string;
     }
+  /** Sent once on connect: about the daemon the editor is talking to. */
+  | { type: "hello"; version: string; projectDirectory: string }
+  | { type: "settings"; settings: Settings }
+  | { type: "agent_status"; status: AgentStatusReport }
+  | {
+      type: "agent_connected";
+      agent: AgentName;
+      changed: string[];
+      unchanged: string[];
+      next: string;
+    }
+  /** The remembered exports were written; one line per export. */
+  | { type: "exported"; lines: string[] }
   /** A file this client asked to open replaced the document. The new snapshot arrives just before it. */
   | { type: "opened"; name: string; warnings: string[] }
   /** The submission was valid but changed nothing. */

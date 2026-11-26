@@ -241,6 +241,17 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       sprite.tags = sprite.tags.filter((tag) => tag.name !== op.name);
       return;
     }
+    case "set_sprite_name": {
+      const name = op.name.trim();
+      if (name === "" || name.length > 80) {
+        throw new MotifError(
+          "invalid_argument",
+          "set_sprite_name: the name must be 1 to 80 characters.",
+        );
+      }
+      sprite.name = name;
+      return;
+    }
     case "resize_canvas": {
       const to = { width: op.width, height: op.height };
       requireCanvasSize(op.type, to);

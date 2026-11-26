@@ -4,6 +4,7 @@ import {
   Grid3x3,
   Maximize,
   Redo2,
+  Settings as SettingsIcon,
   Undo2,
   ZoomIn,
   ZoomOut,
@@ -22,6 +23,8 @@ import {
 import { PalettePanel } from "./features/palette/palette-panel";
 import { PreviewPanel } from "./features/preview/preview-panel";
 import type { DocumentClient } from "./features/session/document-client";
+import { SettingsDialog } from "./features/settings/settings-dialog";
+import { MOD } from "./features/settings/shortcuts";
 import { Timeline } from "./features/timeline/timeline";
 import { usePlayback } from "./features/timeline/use-playback";
 import { ToolRail } from "./features/tools/tool-rail";
@@ -53,11 +56,11 @@ export function App({ client }: { client: DocumentClient }) {
   const [selectedFrame, setSelectedFrame] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [selection, setSelection] = useState<Rect | null>(null);
-  const [showGrid, setShowGrid] = useState(true);
-  const [onion, setOnion] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
-  const [dialog, setDialog] = useState<"new" | "size" | null>(null);
-  const { sprite } = state;
+  const [dialog, setDialog] = useState<"new" | "size" | "settings" | null>(
+    null,
+  );
+  const { sprite, settings } = state;
   const hasWork = state.history.length > 0;
   const drop = useFileDrop(client, hasWork);
   const viewport = useViewport(sprite?.width ?? 0, sprite?.height ?? 0);
@@ -106,6 +109,15 @@ export function App({ client }: { client: DocumentClient }) {
     viewport,
   });
   shortcutState.current = { sprite, activeFrame, primary, secondary, viewport };
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  // The desktop app's Settings… menu item asks for the dialog with this event.
+  useEffect(() => {
+    const open = (): void => setDialog("settings");
+    window.addEventListener("motif:open-settings", open);
+    return () => window.removeEventListener("motif:open-settings", open);
+  }, []);
   useEffect(() => {
     const stepFrame = (offset: number): void => {
       const { sprite: current, activeFrame: frameId } = shortcutState.current;
@@ -123,11 +135,16 @@ export function App({ client }: { client: DocumentClient }) {
       }
     };
     const onKeyDown = (event: KeyboardEvent): void => {
+      const key = event.key.toLowerCase();
+      const command = event.metaKey || event.ctrlKey;
+      if (command && key === ",") {
+        event.preventDefault();
+        setDialog("settings");
+        return;
+      }
       if (isTyping(event.target) || document.querySelector("dialog[open]")) {
         return;
       }
-      const key = event.key.toLowerCase();
-      const command = event.metaKey || event.ctrlKey;
       const { viewport: view } = shortcutState.current;
       if (command) {
         if (key === "z") {
@@ -138,7 +155,9 @@ export function App({ client }: { client: DocumentClient }) {
           client.redo();
         } else if (key === "'") {
           event.preventDefault();
-          setShowGrid((value) => !value);
+          client.updateSettings({
+            editor: { showGrid: !settingsRef.current.editor.showGrid },
+          });
         }
         return;
       }
@@ -211,6 +230,12 @@ export function App({ client }: { client: DocumentClient }) {
       className={drop.dragging ? "app dropping" : "app"}
       // A stable hook for automation, such as the desktop app's smoke test.
       data-connection={state.status}
+      style={
+        {
+          "--checker-light": settings.editor.checkerLight,
+          "--checker-dark": settings.editor.checkerDark,
+        } as React.CSSProperties
+      }
       {...drop.handlers}
     >
       <header className="topbar">
@@ -233,7 +258,7 @@ export function App({ client }: { client: DocumentClient }) {
           <IconButton
             icon={Undo2}
             label="Undo your last edit"
-            shortcut="⌘Z"
+            shortcut={`${MOD}Z`}
             onClick={client.undo}
           />
           <IconButton
@@ -262,9 +287,13 @@ export function App({ client }: { client: DocumentClient }) {
           <IconButton
             icon={Grid3x3}
             label="Pixel grid"
-            shortcut="⌘'"
-            pressed={showGrid}
-            onClick={() => setShowGrid((value) => !value)}
+            shortcut={`${MOD}'`}
+            pressed={settings.editor.showGrid}
+            onClick={() =>
+              client.updateSettings({
+                editor: { showGrid: !settings.editor.showGrid },
+              })
+            }
           />
           <span className="divider" />
           <IconButton
@@ -292,6 +321,13 @@ export function App({ client }: { client: DocumentClient }) {
             label="Fit to window"
             shortcut="0"
             onClick={viewport.fit}
+          />
+          <span className="divider" />
+          <IconButton
+            icon={SettingsIcon}
+            label="Settings"
+            shortcut={`${MOD},`}
+            onClick={() => setDialog("settings")}
           />
         </div>
         <span
@@ -335,8 +371,7 @@ export function App({ client }: { client: DocumentClient }) {
           onPick={pick}
           onHover={setHover}
           viewport={viewport}
-          showGrid={showGrid}
-          onion={onion}
+          settings={settings}
         />
       ) : (
         <div className="canvas-area empty" ref={viewport.containerRef}>
@@ -369,7 +404,8 @@ export function App({ client }: { client: DocumentClient }) {
           activeFrame={activeFrame}
           shownFrame={playingFrame ?? activeFrame}
           playing={playing && canPlay}
-          onion={onion}
+          onion={settings.onion.enabled}
+          newFrameMs={settings.defaults.frameMs}
           onSelect={({ layer, frame }) => {
             if (layer) {
               setSelectedLayer(layer);
@@ -380,7 +416,11 @@ export function App({ client }: { client: DocumentClient }) {
             }
           }}
           onTogglePlay={() => setPlaying((value) => !value)}
-          onToggleOnion={() => setOnion((value) => !value)}
+          onToggleOnion={() =>
+            client.updateSettings({
+              onion: { enabled: !settings.onion.enabled },
+            })
+          }
         />
       )}
 
@@ -389,9 +429,13 @@ export function App({ client }: { client: DocumentClient }) {
       {dialog === "new" && (
         <NewSpriteDialog
           hasWork={hasWork}
+          defaults={settings.defaults}
           onCreate={(options) => {
             setSelection(null);
-            client.newSprite(options);
+            client.newSprite({
+              ...options,
+              frameMs: settings.defaults.frameMs,
+            });
           }}
           onClose={() => setDialog(null)}
         />
@@ -407,6 +451,16 @@ export function App({ client }: { client: DocumentClient }) {
             ]);
           }}
           onClose={() => setDialog(null)}
+        />
+      )}
+
+      {dialog === "settings" && sprite && (
+        <SettingsDialog
+          client={client}
+          state={state}
+          sprite={sprite}
+          onClose={() => setDialog(null)}
+          onChangeSize={() => setDialog("size")}
         />
       )}
 

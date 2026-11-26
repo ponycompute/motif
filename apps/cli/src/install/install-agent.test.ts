@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   CURSOR_WORKSPACE_FOLDER,
+  configuredCommand,
   INSTALLED_LAUNCHER,
   installAgent,
   npxLauncher,
@@ -131,4 +132,70 @@ test("an installed motif is written as the motif command", () =>
       "utf8",
     );
     expect(skill).toContain("`motif export`");
+  }));
+
+test("configuredCommand reads back what each agent's config starts", () =>
+  withDirectories(async (project, codexHome) => {
+    const locations = { projectDirectory: project, codexHome };
+    expect(await configuredCommand("claude", locations)).toBeNull();
+    await installAgent("claude", options(project, codexHome));
+    await installAgent("cursor", {
+      ...locations,
+      launcher: INSTALLED_LAUNCHER,
+    });
+    await installAgent("codex", options(project, codexHome));
+    expect(await configuredCommand("claude", locations)).toBe(
+      "npx -y motif-cli mcp",
+    );
+    expect(await configuredCommand("cursor", locations)).toBe(
+      `motif mcp --project ${CURSOR_WORKSPACE_FOLDER}`,
+    );
+    expect(await configuredCommand("codex", locations)).toBe(
+      "npx -y motif-cli mcp",
+    );
+    expect(await configuredCommand("gemini", locations)).toBeNull();
+  }));
+
+test("codex: reconnecting rewrites only Motif's table", () =>
+  withDirectories(async (project, codexHome) => {
+    const config = path.join(codexHome, "config.toml");
+    await Bun.write(
+      config,
+      [
+        'model = "x"',
+        "",
+        "[mcp_servers.motif]",
+        'command = "npx"',
+        'args = ["-y", "motif-cli", "mcp"]',
+        "",
+        "[mcp_servers.motif.env]",
+        'A = "1"',
+        "",
+        "[tui]",
+        "x = 1",
+        "",
+      ].join("\n"),
+    );
+    const result = await installAgent("codex", {
+      projectDirectory: project,
+      codexHome,
+      launcher: INSTALLED_LAUNCHER,
+    });
+    expect(result.changed).toEqual([config]);
+    const parsed = Bun.TOML.parse(await readFile(config, "utf8")) as {
+      model: string;
+      mcp_servers: { motif: { command: string; args: string[]; env: object } };
+      tui: { x: number };
+    };
+    expect(parsed.model).toBe("x");
+    expect(parsed.mcp_servers.motif.command).toBe("motif");
+    expect(parsed.mcp_servers.motif.args).toEqual(["mcp"]);
+    expect(parsed.mcp_servers.motif.env).toEqual({ A: "1" });
+    expect(parsed.tui.x).toBe(1);
+    const again = await installAgent("codex", {
+      projectDirectory: project,
+      codexHome,
+      launcher: INSTALLED_LAUNCHER,
+    });
+    expect(again.changed).toEqual([]);
   }));

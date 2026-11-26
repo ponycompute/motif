@@ -1,4 +1,5 @@
 import { findDaemon } from "@motif/cli/daemon";
+import { INSTALLED_LAUNCHER } from "@motif/cli/install";
 import { createProjectFiles } from "@motif/cli/project-files";
 import { serve } from "@motif/cli/serve";
 
@@ -17,6 +18,8 @@ export interface ConnectOptions {
   editorDirectory: string;
   /** Preferred port for a daemon this app starts; Motif's usual port when left out. */
   port?: number;
+  /** The user's settings file, shared with daemons the CLI starts. */
+  settingsFile?: string;
   log: (message: string) => void;
 }
 
@@ -38,7 +41,8 @@ export async function connectProject(
       close: async () => {},
     };
   }
-  const server = await serve(options);
+  // Agent configs name the installed motif command: the agent, not this app, runs it.
+  const server = await serve({ ...options, launcher: INSTALLED_LAUNCHER });
   let closing: Promise<void> | null = null;
   return {
     editorUrl: server.editorUrl,

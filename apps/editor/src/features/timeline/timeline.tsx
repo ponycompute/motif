@@ -30,6 +30,8 @@ interface TimelineProps {
   shownFrame: string;
   playing: boolean;
   onion: boolean;
+  /** How long a blank new frame lasts. */
+  newFrameMs: number;
   onSelect(target: { layer?: string; frame?: string }): void;
   onTogglePlay(): void;
   onToggleOnion(): void;
@@ -138,6 +140,7 @@ export function Timeline({
   shownFrame,
   playing,
   onion,
+  newFrameMs,
   onSelect,
   onTogglePlay,
   onToggleOnion,
@@ -203,7 +206,11 @@ export function Timeline({
             label="New frame"
             onClick={() =>
               client.submit("Add frame", [
-                { type: "add_frame", index: activeIndex + 1 },
+                {
+                  type: "add_frame",
+                  index: activeIndex + 1,
+                  durationMs: newFrameMs,
+                },
               ])
             }
           />

@@ -92,6 +92,8 @@ export type StructureOp =
       height: number;
       anchor?: CanvasAnchor;
     }
+  /** Renames the document. */
+  | { type: "set_sprite_name"; name: string }
   /** Saves where to export. Replaces a target with the same path. */
   | { type: "set_export_target"; target: ExportTarget }
   | { type: "remove_export_target"; path: string };

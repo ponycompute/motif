@@ -1,5 +1,10 @@
 import { renderExport } from "@motif/codecs";
-import { deserializeSprite, MotifError } from "@motif/core";
+import {
+  deserializeSprite,
+  type ExportTarget,
+  MotifError,
+  type Sprite,
+} from "@motif/core";
 import type { ProjectFileAccess } from "@motif/mcp";
 import type { ProjectFiles } from "./project-files";
 
@@ -35,6 +40,15 @@ export async function runExports(
           }
           return target;
         });
+  return writeExports(sprite, targets, files);
+}
+
+/** Renders and writes the given exports of a sprite. Returns one line per export written. */
+export async function writeExports(
+  sprite: Sprite,
+  targets: readonly ExportTarget[],
+  files: ProjectFileAccess,
+): Promise<string[]> {
   if (targets.length === 0) {
     throw new MotifError(
       "invalid_argument",

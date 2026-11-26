@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { createSprite, getCel, serializeSprite } from "@motif/core";
 import {
   createSession,
+  DEFAULT_SETTINGS,
+  mergeSettings,
   type ServerMessage,
   summarizeTransaction,
   toWirePatches,
@@ -114,4 +116,50 @@ test("opening a file sends it to the server and keeps what could not be carried 
   });
   client.dismissOpened();
   expect(client.getState().opened).toBeNull();
+});
+
+test("settings apply at once and reach the daemon as one change", async () => {
+  const sent: string[] = [];
+  const socket: SocketLike = {
+    onopen: null,
+    onclose: null,
+    onmessage: null,
+    send: (data) => sent.push(data),
+  };
+  const client = createDocumentClient({ createSocket: () => socket });
+  socket.onopen?.();
+
+  client.updateSettings({ onion: { enabled: true } });
+  client.updateSettings({ onion: { opacity: 0.5 }, editor: { wheel: "pan" } });
+  expect(client.getState().settings.onion).toMatchObject({
+    enabled: true,
+    opacity: 0.5,
+  });
+  // Saved settings arriving meanwhile do not undo the change still to be sent.
+  socket.onmessage?.({
+    data: JSON.stringify({
+      type: "settings",
+      settings: mergeSettings(DEFAULT_SETTINGS, {
+        editor: { showGrid: false },
+      }),
+    } satisfies ServerMessage),
+  });
+  expect(client.getState().settings.editor).toMatchObject({
+    showGrid: false,
+    wheel: "pan",
+  });
+  expect(client.getState().settings.onion.enabled).toBe(true);
+  expect(sent).toEqual([]);
+
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(sent.map((data) => JSON.parse(data))).toEqual([
+    {
+      type: "update_settings",
+      patch: {
+        editor: { wheel: "pan" },
+        onion: { enabled: true, opacity: 0.5 },
+        defaults: {},
+      },
+    },
+  ]);
 });

@@ -39,6 +39,14 @@ function findEditorDirectory(): string {
   return editorDirectory;
 }
 
+/** Beside the app's other data, where the CLI's daemons look for it too on macOS. */
+const settingsFile = (): string =>
+  path.join(app.getPath("userData"), "settings.json");
+
+/** The editor page opens its settings when it sees this event. */
+const OPEN_SETTINGS_SCRIPT =
+  'window.dispatchEvent(new Event("motif:open-settings"))';
+
 let projects: ProjectWindows | undefined;
 let quitting = false;
 let readyToQuit = false;
@@ -110,6 +118,7 @@ function runSmoke(smoke: SmokeOptions): void {
     .then(async () => {
       projects = createProjectWindows({
         editorDirectory: findEditorDirectory(),
+        settingsFile: settingsFile(),
         showWindows: false,
         log,
       });
@@ -124,6 +133,7 @@ function runSmoke(smoke: SmokeOptions): void {
 async function startApp(): Promise<void> {
   const windows = createProjectWindows({
     editorDirectory: findEditorDirectory(),
+    settingsFile: settingsFile(),
     showWindows: true,
     log,
   });
@@ -148,6 +158,13 @@ async function startApp(): Promise<void> {
           void connectFocusedProject(agent, window),
         copyMcpCommand: () =>
           clipboard.writeText(mcpCommand(INSTALLED_LAUNCHER)),
+        openSettings: (window) => {
+          const target = windows.projectFor(window)?.window;
+          if (target) {
+            target.focus();
+            void target.webContents.executeJavaScript(OPEN_SETTINGS_SCRIPT);
+          }
+        },
       },
     );
   };

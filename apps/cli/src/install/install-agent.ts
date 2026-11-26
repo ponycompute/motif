@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { AGENT_NAMES, type AgentName } from "@motif/session";
 import { commandLine, type Launcher, mcpServerEntry } from "./launcher";
 import { skillMarkdown } from "./skill";
 
@@ -11,17 +12,20 @@ export {
   npxLauncher,
 } from "./launcher";
 
-export const AGENTS = ["claude", "cursor", "codex", "gemini"] as const;
+export const AGENTS = AGENT_NAMES;
+export type { AgentName };
 
 /** Cursor replaces this in mcp.json with the open workspace's path. */
 // biome-ignore lint/suspicious/noTemplateCurlyInString: a Cursor config variable, not a JS template.
 export const CURSOR_WORKSPACE_FOLDER = "${workspaceFolder}";
-export type AgentName = (typeof AGENTS)[number];
 
-export interface InstallOptions {
+export interface AgentLocations {
   projectDirectory: string;
   /** Where Codex keeps its config. Defaults to ~/.codex, or $CODEX_HOME. */
   codexHome: string;
+}
+
+export interface InstallOptions extends AgentLocations {
   /** How the agent starts Motif: the installed command, or npx. */
   launcher: Launcher;
 }
@@ -36,6 +40,105 @@ export interface InstallResult {
 }
 
 type McpServerEntry = Launcher;
+
+/** The file holding Motif's entry for an agent: in the project, except for Codex. */
+export function agentConfigFile(
+  agent: AgentName,
+  locations: AgentLocations,
+): string {
+  const { projectDirectory, codexHome } = locations;
+  switch (agent) {
+    case "claude":
+      return path.join(projectDirectory, ".mcp.json");
+    case "cursor":
+      return path.join(projectDirectory, ".cursor", "mcp.json");
+    case "gemini":
+      return path.join(projectDirectory, ".gemini", "settings.json");
+    case "codex":
+      return path.join(codexHome, "config.toml");
+  }
+}
+
+/** The entry an agent's config gets. Cursor may start servers outside the workspace, so it passes the project. */
+export function entryFor(agent: AgentName, launcher: Launcher): McpServerEntry {
+  return agent === "cursor"
+    ? mcpServerEntry(launcher, ["--project", CURSOR_WORKSPACE_FOLDER])
+    : mcpServerEntry(launcher);
+}
+
+export const entryCommand = (entry: McpServerEntry): string =>
+  [entry.command, ...entry.args].join(" ");
+
+const CODEX_TABLE = /^\[mcp_servers\.motif\][^\S\n]*$/m;
+
+/** Motif's table in a Codex config.toml: from its header to the next table or the end. */
+function findCodexTable(
+  toml: string,
+): { start: number; end: number; text: string } | null {
+  const header = CODEX_TABLE.exec(toml);
+  if (!header) {
+    return null;
+  }
+  const rest = toml.slice(header.index + header[0].length);
+  const nextTable = /^\s*\[/m.exec(rest);
+  const end =
+    header.index +
+    header[0].length +
+    (nextTable ? nextTable.index : rest.length);
+  return { start: header.index, end, text: toml.slice(header.index, end) };
+}
+
+function codexBlock(entry: McpServerEntry): string {
+  return [
+    "[mcp_servers.motif]",
+    `command = ${JSON.stringify(entry.command)}`,
+    `args = [${entry.args.map((arg) => JSON.stringify(arg)).join(", ")}]`,
+  ].join("\n");
+}
+
+/** Motif's command in a Codex table, read back from the form Motif writes it in. */
+function codexCommand(table: string): string {
+  const command = /^command\s*=\s*(".*")\s*$/m.exec(table)?.[1];
+  const args = /^args\s*=\s*(\[.*\])\s*$/m.exec(table)?.[1];
+  try {
+    return entryCommand({
+      command: command ? (JSON.parse(command) as string) : "?",
+      args: args ? (JSON.parse(args) as string[]) : [],
+    });
+  } catch {
+    return table.split("\n").slice(1).join(" ").trim();
+  }
+}
+
+/** The command an agent's config starts Motif with, or null when Motif is not set up there. */
+export async function configuredCommand(
+  agent: AgentName,
+  locations: AgentLocations,
+): Promise<string | null> {
+  const text = await readText(agentConfigFile(agent, locations));
+  if (text === null) {
+    return null;
+  }
+  if (agent === "codex") {
+    const table = findCodexTable(text);
+    return table ? codexCommand(table.text) : null;
+  }
+  try {
+    const config = JSON.parse(text) as {
+      mcpServers?: { motif?: { command?: unknown; args?: unknown } };
+    };
+    const motif = config.mcpServers?.motif;
+    if (!motif || typeof motif.command !== "string") {
+      return null;
+    }
+    return entryCommand({
+      command: motif.command,
+      args: Array.isArray(motif.args) ? motif.args.map(String) : [],
+    });
+  } catch {
+    return null;
+  }
+}
 
 async function readText(file: string): Promise<string | null> {
   try {
@@ -107,8 +210,8 @@ export async function installAgent(
   switch (agent) {
     case "claude":
       await mergeMcpJson(
-        path.join(projectDirectory, ".mcp.json"),
-        mcpServerEntry(launcher),
+        agentConfigFile(agent, options),
+        entryFor(agent, launcher),
         result,
       );
       await writeIfDifferent(
@@ -121,9 +224,8 @@ export async function installAgent(
       break;
     case "cursor":
       await mergeMcpJson(
-        path.join(projectDirectory, ".cursor", "mcp.json"),
-        // Cursor may start MCP servers outside the workspace, so the project is passed explicitly.
-        mcpServerEntry(launcher, ["--project", CURSOR_WORKSPACE_FOLDER]),
+        agentConfigFile(agent, options),
+        entryFor(agent, launcher),
         result,
       );
       result.next =
@@ -131,25 +233,30 @@ export async function installAgent(
       break;
     case "gemini":
       await mergeMcpJson(
-        path.join(projectDirectory, ".gemini", "settings.json"),
-        mcpServerEntry(launcher),
+        agentConfigFile(agent, options),
+        entryFor(agent, launcher),
         result,
       );
       result.next =
         "Start Gemini CLI in this folder; /mcp lists motif when it is connected. Then ask for a sprite.";
       break;
     case "codex": {
-      const file = path.join(options.codexHome, "config.toml");
+      // Replaces Motif's own table if it starts Motif some other way, and leaves the rest of
+      // the file as it was.
+      const file = agentConfigFile(agent, options);
       const existing = (await readText(file)) ?? "";
-      if (/^\s*\[mcp_servers\.motif\]/m.test(existing)) {
+      const block = codexBlock(entryFor(agent, launcher));
+      const table = findCodexTable(existing);
+      if (table && table.text.trimEnd() === block) {
         result.unchanged.push(file);
+      } else if (table) {
+        const after = existing.slice(table.end);
+        await writeText(
+          file,
+          `${existing.slice(0, table.start)}${block}\n${after.startsWith("\n") || after === "" ? "" : "\n"}${after}`,
+        );
+        result.changed.push(file);
       } else {
-        const entry = mcpServerEntry(launcher);
-        const block = [
-          "[mcp_servers.motif]",
-          `command = ${JSON.stringify(entry.command)}`,
-          `args = [${entry.args.map((arg) => JSON.stringify(arg)).join(", ")}]`,
-        ].join("\n");
         const separator =
           existing === "" ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
         await writeText(file, `${existing}${separator}${block}\n`);

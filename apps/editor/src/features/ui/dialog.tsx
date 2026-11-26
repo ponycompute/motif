@@ -4,10 +4,19 @@ interface DialogProps {
   title: string;
   onClose(): void;
   children: ReactNode;
+  className?: string;
+  /** False when the content shows its own heading. */
+  showTitle?: boolean;
 }
 
 /** A modal on the browser's own <dialog>, so focus trapping and Esc come for free. */
-export function Dialog({ title, onClose, children }: DialogProps) {
+export function Dialog({
+  title,
+  onClose,
+  children,
+  className,
+  showTitle = true,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -17,12 +26,12 @@ export function Dialog({ title, onClose, children }: DialogProps) {
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={className ? `dialog ${className}` : "dialog"}
       aria-label={title}
       onClose={onClose}
       onCancel={onClose}
     >
-      <h2>{title}</h2>
+      {showTitle && <h2>{title}</h2>}
       {children}
     </dialog>
   );

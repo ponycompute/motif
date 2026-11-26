@@ -2,9 +2,46 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { bytesToBase64, createSprite } from "@motif/core";
-import { createSession, type ServerMessage } from "@motif/session";
+import {
+  createSession,
+  DEFAULT_SETTINGS,
+  mergeSettings,
+  type ServerMessage,
+  type Settings,
+} from "@motif/session";
 import type { WebSocket } from "ws";
-import { createEditorSockets } from "./editor-socket";
+import { createEditorSockets, type EditorContext } from "./editor-socket";
+
+function testContext(overrides: Partial<EditorContext> = {}): EditorContext {
+  let settings: Settings = DEFAULT_SETTINGS;
+  return {
+    version: "9.9.9",
+    projectDirectory: "/games/knight",
+    settings: {
+      load: async () => settings,
+      update: async (patch) => {
+        settings = mergeSettings(settings, patch);
+        return settings;
+      },
+    },
+    agentStatus: async () => ({
+      agents: [],
+      mcpCommand: "motif mcp",
+      usesMotifCommand: true,
+      motifCommand: null,
+    }),
+    connectAgent: async () => ({
+      changed: ["/games/knight/.mcp.json"],
+      unchanged: [],
+      next: "Start Claude Code.",
+    }),
+    runExports: async () => ["png → hero.png: /games/knight/hero.png"],
+    revealProject: () => {},
+    ...overrides,
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function fakeSocket() {
   const received: ServerMessage[] = [];
@@ -33,7 +70,7 @@ test("an editor can open a Pixelorama file, and every editor gets the new docume
       palette: [],
     }),
   });
-  const sockets = createEditorSockets(session);
+  const sockets = createEditorSockets(session, testContext());
   const opener = fakeSocket();
   const watcher = fakeSocket();
   sockets.add(opener.socket);
@@ -52,16 +89,15 @@ test("an editor can open a Pixelorama file, and every editor gets the new docume
   });
 
   expect(session.getSprite().name).toBe("animated_layer_effect");
-  const [snapshot, opened] = opener.received.slice(1);
+  const [snapshot, opened] = opener.received.slice(-2);
   expect(snapshot.type).toBe("snapshot");
   expect(opened).toMatchObject({
     type: "opened",
     name: "animated_layer_effect.pxo",
   });
-  expect(watcher.received.map((message) => message.type)).toEqual([
-    "snapshot",
-    "snapshot",
-  ]);
+  expect(
+    watcher.received.filter((message) => message.type === "snapshot"),
+  ).toHaveLength(2);
 });
 
 test("a file Motif cannot read is rejected and the document stays", () => {
@@ -74,7 +110,7 @@ test("a file Motif cannot read is rejected and the document stays", () => {
       palette: [],
     }),
   });
-  const sockets = createEditorSockets(session);
+  const sockets = createEditorSockets(session, testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
   editor.message({ type: "open_file", name: "hero.aseprite", data: "AQID" });
@@ -92,7 +128,7 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
       palette: ["#123456"],
     }),
   });
-  const sockets = createEditorSockets(session);
+  const sockets = createEditorSockets(session, testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
 
@@ -124,4 +160,137 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
   });
   expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
   expect(session.getSprite().width).toBe(8);
+});
+
+function blankSession() {
+  return createSession({
+    sprite: createSprite({
+      id: "s",
+      name: "old",
+      width: 4,
+      height: 4,
+      palette: ["#ff0000"],
+    }),
+  });
+}
+
+test("a new editor gets the document, who it is talking to, and the settings", async () => {
+  const sockets = createEditorSockets(blankSession(), testContext());
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  await settle();
+  expect(editor.received.map((message) => message.type)).toEqual([
+    "snapshot",
+    "hello",
+    "settings",
+  ]);
+  expect(editor.received[1]).toEqual({
+    type: "hello",
+    version: "9.9.9",
+    projectDirectory: "/games/knight",
+  });
+});
+
+test("a settings change reaches every editor", async () => {
+  const sockets = createEditorSockets(blankSession(), testContext());
+  const changer = fakeSocket();
+  const other = fakeSocket();
+  sockets.add(changer.socket);
+  sockets.add(other.socket);
+  changer.message({
+    type: "update_settings",
+    patch: { onion: { enabled: true, before: 2 } },
+  });
+  await settle();
+  for (const editor of [changer, other]) {
+    const last = editor.received.at(-1);
+    expect(last?.type).toBe("settings");
+    expect(last?.type === "settings" && last.settings.onion).toMatchObject({
+      enabled: true,
+      before: 2,
+    });
+  }
+  changer.message({
+    type: "update_settings",
+    patch: { defaults: { width: 0 } },
+  });
+  await settle();
+  expect(changer.received.at(-1)).toMatchObject({ type: "rejected" });
+});
+
+test("connecting an agent reports what was written, then the new status", async () => {
+  const connected: string[] = [];
+  const sockets = createEditorSockets(
+    blankSession(),
+    testContext({
+      connectAgent: async (agent) => {
+        connected.push(agent);
+        return { changed: ["/x/.mcp.json"], unchanged: [], next: "Go." };
+      },
+    }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({ type: "connect_agent", agent: "claude" });
+  await settle();
+  expect(connected).toEqual(["claude"]);
+  expect(editor.received.slice(-2).map((message) => message.type)).toEqual([
+    "agent_connected",
+    "agent_status",
+  ]);
+  editor.message({ type: "connect_agent", agent: "notepad" });
+  await settle();
+  expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
+});
+
+test("exports run from the editor, and a failure comes back as a rejection", async () => {
+  let fail = false;
+  const sockets = createEditorSockets(
+    blankSession(),
+    testContext({
+      runExports: async () => {
+        if (fail) {
+          throw new Error("This document remembers no exports.");
+        }
+        return ["written"];
+      },
+    }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({ type: "run_exports" });
+  await settle();
+  expect(editor.received.at(-1)).toEqual({
+    type: "exported",
+    lines: ["written"],
+  });
+  fail = true;
+  editor.message({ type: "run_exports" });
+  await settle();
+  expect(editor.received.at(-1)).toMatchObject({
+    type: "rejected",
+    message: "This document remembers no exports.",
+  });
+});
+
+test("the editor can rename the document and start one with its own frame length", () => {
+  const session = blankSession();
+  const sockets = createEditorSockets(session, testContext());
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({
+    type: "submit",
+    clientRef: "c1",
+    label: "Rename",
+    ops: [{ type: "set_sprite_name", name: "Knight" }],
+  });
+  expect(session.getSprite().name).toBe("Knight");
+  editor.message({
+    type: "new_sprite",
+    width: 8,
+    height: 8,
+    keepPalette: true,
+    frameMs: 150,
+  });
+  expect(session.getSprite().frames[0].durationMs).toBe(150);
 });

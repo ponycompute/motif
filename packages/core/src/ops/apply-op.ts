@@ -36,6 +36,7 @@ export function applyOp(
     case "set_export_target":
     case "remove_export_target":
     case "resize_canvas":
+    case "set_sprite_name":
       return applyStructureOp(sprite, op);
     default:
       return applyPixelOp(sprite, op, options.clip);

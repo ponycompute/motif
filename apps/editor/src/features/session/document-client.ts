@@ -5,11 +5,17 @@ import {
   type Sprite,
 } from "@motif/core";
 import {
+  type AgentName,
+  type AgentStatusReport,
   appendSummary,
   applyWirePatches,
   type ClientMessage,
+  DEFAULT_SETTINGS,
   MAX_OPEN_FILE_BYTES,
+  mergeSettings,
   type ServerMessage,
+  type Settings,
+  type SettingsPatch,
   type TransactionSummary,
 } from "@motif/session";
 
@@ -41,6 +47,20 @@ export interface DocumentState {
   lastError: string | null;
   /** The file this editor opened most recently, and what could not be carried over from it. */
   opened: { name: string; warnings: string[] } | null;
+  /** The user's settings; the defaults until the daemon sends the saved ones. */
+  settings: Settings;
+  /** The daemon this editor talks to. */
+  hello: { version: string; projectDirectory: string } | null;
+  agentStatus: AgentStatusReport | null;
+  /** What the last agent connection from this editor wrote. */
+  agentConnected: {
+    agent: AgentName;
+    changed: string[];
+    unchanged: string[];
+    next: string;
+  } | null;
+  /** Lines from the last export run from this editor. */
+  exported: string[] | null;
 }
 
 export type NewSpriteOptions = Omit<
@@ -65,6 +85,12 @@ export interface DocumentClient {
   setPresence(presence: Presence): void;
   /** Asks the server to replace the document with an .aseprite, .ase or .pxo file. */
   openFile(name: string, bytes: Uint8Array): void;
+  /** Applies at once here; saved for every editor shortly after, so a dragged slider sends one change. */
+  updateSettings(patch: SettingsPatch): void;
+  requestAgentStatus(): void;
+  connectAgent(agent: AgentName): void;
+  runExports(): void;
+  revealProject(): void;
   /** Asks the server to replace the document with an empty sprite. */
   newSprite(options: NewSpriteOptions): void;
   dismissOpened(): void;
@@ -96,11 +122,19 @@ export function createDocumentClient(dependencies: {
     remoteChange: null,
     lastError: null,
     opened: null,
+    settings: DEFAULT_SETTINGS,
+    hello: null,
+    agentStatus: null,
+    agentConnected: null,
+    exported: null,
   };
   const listeners = new Set<() => void>();
   let socket: SocketLike | null = null;
   let nextRef = 1;
   let presence: Presence | null = null;
+  let unsentSettings: SettingsPatch | null = null;
+  let settingsTimer: ReturnType<typeof setTimeout> | null = null;
+  const SETTINGS_DELAY_MS = 250;
 
   const update = (changes: Partial<DocumentState>): void => {
     state = { ...state, ...changes };
@@ -147,6 +181,39 @@ export function createDocumentClient(dependencies: {
         });
         return;
       }
+      case "hello":
+        update({
+          hello: {
+            version: message.version,
+            projectDirectory: message.projectDirectory,
+          },
+        });
+        return;
+      case "settings":
+        // A change of ours still waiting to be sent stays applied on top.
+        update({
+          settings: unsentSettings
+            ? mergeSettings(message.settings, unsentSettings)
+            : message.settings,
+        });
+        return;
+      case "agent_status":
+        update({ agentStatus: message.status });
+        return;
+      case "agent_connected":
+        update({
+          agentConnected: {
+            agent: message.agent,
+            changed: message.changed,
+            unchanged: message.unchanged,
+            next: message.next,
+          },
+          lastError: null,
+        });
+        return;
+      case "exported":
+        update({ exported: message.lines, lastError: null });
+        return;
       case "opened":
         update({
           opened: { name: message.name, warnings: message.warnings },
@@ -242,5 +309,34 @@ export function createDocumentClient(dependencies: {
       }
     },
     dismissOpened: () => update({ opened: null }),
+    updateSettings(patch) {
+      unsentSettings = {
+        editor: { ...unsentSettings?.editor, ...patch.editor },
+        onion: { ...unsentSettings?.onion, ...patch.onion },
+        defaults: { ...unsentSettings?.defaults, ...patch.defaults },
+      };
+      update({ settings: mergeSettings(state.settings, patch) });
+      if (settingsTimer) {
+        clearTimeout(settingsTimer);
+      }
+      settingsTimer = setTimeout(() => {
+        settingsTimer = null;
+        const unsent = unsentSettings;
+        unsentSettings = null;
+        if (unsent) {
+          send({ type: "update_settings", patch: unsent });
+        }
+      }, SETTINGS_DELAY_MS);
+    },
+    requestAgentStatus: () => void send({ type: "agent_status" }),
+    connectAgent(agent) {
+      update({ agentConnected: null });
+      send({ type: "connect_agent", agent });
+    },
+    runExports() {
+      update({ exported: null });
+      send({ type: "run_exports" });
+    },
+    revealProject: () => void send({ type: "reveal_project" }),
   };
 }

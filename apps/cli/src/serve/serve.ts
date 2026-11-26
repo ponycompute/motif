@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { homedir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createSprite,
@@ -10,11 +12,31 @@ import {
 } from "@motif/core";
 import { createSession } from "@motif/session";
 import { WebSocketServer } from "ws";
+import { findMotifCommand } from "../install/find-motif-command";
+import {
+  AGENTS,
+  agentConfigFile,
+  commandLine,
+  configuredCommand,
+  entryCommand,
+  entryFor,
+  INSTALLED_LAUNCHER,
+  installAgent,
+  type Launcher,
+  launcherFor,
+} from "../install/install-agent";
+import { PACKAGE_NAME, VERSION } from "../install/package-name";
 import { createProjectFileAccess } from "../project/project-file-access";
 import { createProjectFiles } from "../project/project-files";
+import { writeExports } from "../project/run-exports";
+import {
+  createSettingsStore,
+  defaultSettingsFile,
+} from "../settings/settings-store";
 import { startAutosave } from "./autosave";
 import { createEditorSockets } from "./editor-socket";
 import { createMcpEndpoint } from "./mcp-endpoint";
+import { revealInFileManager } from "./reveal";
 import { serveStatic } from "./static-files";
 
 export const DEFAULT_PORT = 4747;
@@ -24,6 +46,10 @@ export interface ServeOptions {
   /** Preferred port. If it is taken, a free one is used instead. */
   port?: number;
   editorDirectory?: string;
+  /** The user's settings file. Defaults to the platform's usual place for it. */
+  settingsFile?: string;
+  /** How agent configs written from the editor start Motif. Defaults to how this process was started. */
+  launcher?: Launcher;
   log?: (message: string) => void;
 }
 
@@ -99,7 +125,46 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
   );
 
   const token = randomBytes(24).toString("base64url");
-  const sockets = createEditorSockets(session);
+  const projectDirectory = path.resolve(options.projectDirectory);
+  const fileAccess = createProjectFileAccess(projectDirectory);
+  const launcher =
+    options.launcher ??
+    launcherFor({
+      scriptPath: process.argv[1] ?? "",
+      env: process.env,
+      packageName: PACKAGE_NAME,
+    });
+  const locations = {
+    projectDirectory,
+    codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
+  };
+  const usesMotifCommand = launcher.command === INSTALLED_LAUNCHER.command;
+  const sockets = createEditorSockets(session, {
+    version: VERSION,
+    projectDirectory,
+    settings: createSettingsStore(
+      options.settingsFile ?? defaultSettingsFile(),
+    ),
+    agentStatus: async () => ({
+      agents: await Promise.all(
+        AGENTS.map(async (agent) => ({
+          agent,
+          file: agentConfigFile(agent, locations),
+          command: await configuredCommand(agent, locations),
+          expected: entryCommand(entryFor(agent, launcher)),
+        })),
+      ),
+      mcpCommand: commandLine(launcher, "mcp"),
+      usesMotifCommand,
+      motifCommand: usesMotifCommand ? await findMotifCommand() : null,
+    }),
+    connectAgent: (agent) => installAgent(agent, { ...locations, launcher }),
+    runExports: () => {
+      const sprite = session.getSprite();
+      return writeExports(sprite, sprite.exportTargets, fileAccess);
+    },
+    revealProject: () => revealInFileManager(projectDirectory),
+  });
   const webSockets = new WebSocketServer({ noServer: true });
   let port = 0;
   let editorUrl = "";
@@ -176,11 +241,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
 
   port = await listen(server, options.port ?? DEFAULT_PORT);
   editorUrl = `http://127.0.0.1:${port}/?token=${token}`;
-  mcp = createMcpEndpoint(
-    session,
-    editorUrl,
-    createProjectFileAccess(options.projectDirectory),
-  );
+  mcp = createMcpEndpoint(session, editorUrl, fileAccess);
   await files.writeDaemon({ pid: process.pid, port, token });
 
   return {

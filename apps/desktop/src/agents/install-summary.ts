@@ -4,13 +4,9 @@ import {
   type InstallResult,
   type Launcher,
 } from "@motif/cli/install";
+import { AGENT_LABELS } from "@motif/session";
 
-export const AGENT_LABELS: Record<AgentName, string> = {
-  claude: "Claude Code",
-  cursor: "Cursor",
-  codex: "Codex",
-  gemini: "Gemini CLI",
-};
+export { AGENT_LABELS };
 
 /** What to paste into an agent's MCP settings by hand. */
 export function mcpCommand(launcher: Launcher): string {

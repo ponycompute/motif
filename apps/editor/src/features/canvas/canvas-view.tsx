@@ -6,6 +6,7 @@ import {
   type Rect,
   type Sprite,
 } from "@motif/core";
+import type { Settings } from "@motif/session";
 import { useEffect, useRef, useState } from "react";
 import type {
   DocumentClient,
@@ -14,6 +15,7 @@ import type {
 } from "../session/document-client";
 import { insideCanvas, linePoints, rectOutlinePoints } from "../tools/shapes";
 import { strokeLabel, type Tool } from "../tools/tools";
+import { composeOnion } from "./onion";
 import type { Viewport } from "./use-viewport";
 
 export interface HoverInfo extends Point {
@@ -39,8 +41,7 @@ interface CanvasViewProps {
   onPick(color: number, secondary: boolean): void;
   onHover(hover: HoverInfo | null): void;
   viewport: Viewport;
-  showGrid: boolean;
-  onion: boolean;
+  settings: Settings;
 }
 
 type Pixel = PendingStroke["pixels"][number];
@@ -142,8 +143,7 @@ export function CanvasView({
   onPick,
   onHover,
   viewport,
-  showGrid,
-  onion,
+  settings,
 }: CanvasViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -164,10 +164,11 @@ export function CanvasView({
   const frameIndex = sprite.frames.findIndex(
     (frame) => frame.id === shownFrame,
   );
-  const onionFrame =
-    onion && playingFrame === null && frameIndex > 0
-      ? sprite.frames[frameIndex - 1]?.id
-      : undefined;
+  const { onion, editor } = settings;
+  const showOnion =
+    onion.enabled &&
+    playingFrame === null &&
+    (onion.before > 0 || onion.after > 0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision and strokeVersion stand for in-place pixel changes that React cannot see.
   useEffect(() => {
@@ -189,17 +190,36 @@ export function CanvasView({
     shownFrame,
   ]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place pixel changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place pixel changes; onion lists its fields.
   useEffect(() => {
-    if (onionFrame) {
-      drawFrame(onionRef.current, sprite, onionFrame);
+    const context = onionRef.current?.getContext("2d");
+    if (!context) {
+      return;
     }
-  }, [sprite, state.revision, onionFrame]);
+    const image = context.createImageData(width, height);
+    const onionImage = composeOnion(sprite, frameIndex, onion);
+    if (onionImage) {
+      image.data.set(onionImage);
+    }
+    context.putImageData(image, 0, 0);
+  }, [
+    sprite,
+    state.revision,
+    showOnion,
+    frameIndex,
+    width,
+    height,
+    onion.before,
+    onion.after,
+    onion.opacity,
+    onion.tint,
+  ]);
 
   // The wheel zooms around the cursor. React's wheel listener is passive, so it cannot stop
   // the page from scrolling; this one can.
-  const zoomRef = useRef(viewport.zoom);
-  zoomRef.current = viewport.zoom;
+  // The listener is attached once, so it reads the latest view functions and setting here.
+  const wheelRef = useRef({ viewport, mode: editor.wheel });
+  wheelRef.current = { viewport, mode: editor.wheel };
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
@@ -208,13 +228,19 @@ export function CanvasView({
     let travelled = 0;
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
+      const { viewport: view, mode } = wheelRef.current;
+      // A pinch arrives as a wheel with Ctrl held, so it always zooms.
+      if (mode === "pan" && !event.ctrlKey && !event.metaKey) {
+        view.panBy(-event.deltaX, -event.deltaY);
+        return;
+      }
       travelled += event.deltaY;
       const step = event.ctrlKey ? PINCH_STEP : WHEEL_STEP;
       if (Math.abs(travelled) < step) {
         return;
       }
       const bounds = container.getBoundingClientRect();
-      zoomRef.current(travelled < 0 ? 1 : -1, {
+      view.zoom(travelled < 0 ? 1 : -1, {
         x: event.clientX - bounds.left - bounds.width / 2,
         y: event.clientY - bounds.top - bounds.height / 2,
       });
@@ -388,7 +414,7 @@ export function CanvasView({
     tool !== "select" &&
     tool !== "eyedropper" &&
     playingFrame === null;
-  const gridVisible = showGrid && scale >= MIN_GRID_SCALE;
+  const gridVisible = editor.showGrid && scale >= MIN_GRID_SCALE;
   const flash = state.remoteChange;
   const box = (rect: Rect) => ({
     left: rect.x * scale,
@@ -422,7 +448,7 @@ export function CanvasView({
           backgroundSize: `${scale * 2}px ${scale * 2}px`,
         }}
       >
-        {onionFrame && (
+        {showOnion && (
           <canvas
             ref={onionRef}
             className="canvas onion"
@@ -439,7 +465,12 @@ export function CanvasView({
         {gridVisible && (
           <div
             className="pixel-grid"
-            style={{ backgroundSize: `${scale}px ${scale}px` }}
+            style={
+              {
+                backgroundSize: `${scale}px ${scale}px`,
+                "--grid-color": editor.gridColor,
+              } as React.CSSProperties
+            }
           />
         )}
         {showCursorBox && (

@@ -12,6 +12,7 @@ export interface ProjectWindow {
 
 export interface ProjectWindowsOptions {
   editorDirectory: string;
+  settingsFile?: string;
   /** How often a daemon kept running for agents checks whether they are done. Defaults to a minute. */
   idleCheckMs?: number;
   /** False in smoke-test mode: windows load but never appear. */
@@ -93,6 +94,7 @@ export function createProjectWindows(
       (await connectProject({
         projectDirectory,
         editorDirectory: options.editorDirectory,
+        settingsFile: options.settingsFile,
         log: options.log,
       }));
     const window = new BrowserWindow({

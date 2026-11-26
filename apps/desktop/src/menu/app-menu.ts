@@ -12,6 +12,7 @@ export interface MenuActions {
   clearRecent(): void;
   connectAgent(agent: AgentName, window: BrowserWindow | undefined): void;
   copyMcpCommand(): void;
+  openSettings(window: BrowserWindow | undefined): void;
 }
 
 export interface RecentEntry {
@@ -35,8 +36,33 @@ export function setAppMenu(recent: RecentEntry[], actions: MenuActions): void {
           { label: "Clear Menu", click: actions.clearRecent },
         ];
 
+  const settingsItem: MenuItemConstructorOptions = {
+    label: "Settings…",
+    accelerator: "CmdOrCtrl+,",
+    click: (_item, window) =>
+      actions.openSettings(window as BrowserWindow | undefined),
+  };
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac ? [{ role: "appMenu" } as const] : []),
+    ...(isMac
+      ? [
+          {
+            label: "Motif",
+            submenu: [
+              { role: "about" },
+              { type: "separator" },
+              settingsItem,
+              { type: "separator" },
+              { role: "services" },
+              { type: "separator" },
+              { role: "hide" },
+              { role: "hideOthers" },
+              { role: "unhide" },
+              { type: "separator" },
+              { role: "quit" },
+            ],
+          } satisfies MenuItemConstructorOptions,
+        ]
+      : []),
     {
       label: "File",
       submenu: [
@@ -46,6 +72,7 @@ export function setAppMenu(recent: RecentEntry[], actions: MenuActions): void {
           click: actions.chooseProject,
         },
         { label: "Open Recent", submenu: recentItems },
+        ...(isMac ? [] : [{ type: "separator" } as const, settingsItem]),
         { type: "separator" },
         isMac ? { role: "close" } : { role: "quit" },
       ],
