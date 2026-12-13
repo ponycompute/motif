@@ -1,4 +1,4 @@
-import { flattenFrame, type Sprite } from "@motif/core";
+import { composeFaintFrames, type FaintFrame, type Sprite } from "@motif/core";
 
 export interface OnionOptions {
   before: number;
@@ -52,34 +52,17 @@ export function composeOnion(
     return null;
   }
   const farthest = Math.max(options.before, options.after);
-  const output = new Uint8ClampedArray(sprite.width * sprite.height * 4);
+  const faint: FaintFrame[] = [];
   for (const { index, distance, side } of frames) {
     const frame = sprite.frames[index];
     if (!frame) {
       continue;
     }
-    const weight = (options.opacity * (farthest - distance + 1)) / farthest;
-    const source = flattenFrame(sprite, frame.id);
-    const tint = TINTS[side];
-    for (let offset = 0; offset < source.length; offset += 4) {
-      const sourceAlpha = (source[offset + 3] / 255) * weight;
-      if (sourceAlpha <= 0) {
-        continue;
-      }
-      const destinationAlpha = output[offset + 3] / 255;
-      const alpha = sourceAlpha + destinationAlpha * (1 - sourceAlpha);
-      for (let channel = 0; channel < 3; channel++) {
-        const color = options.tint
-          ? source[offset + channel] * (1 - TINT_STRENGTH) +
-            tint[channel] * TINT_STRENGTH
-          : source[offset + channel];
-        output[offset + channel] =
-          (color * sourceAlpha +
-            output[offset + channel] * destinationAlpha * (1 - sourceAlpha)) /
-          alpha;
-      }
-      output[offset + 3] = alpha * 255;
-    }
+    faint.push({
+      frameId: frame.id,
+      weight: (options.opacity * (farthest - distance + 1)) / farthest,
+      tint: options.tint ? TINTS[side] : null,
+    });
   }
-  return output;
+  return composeFaintFrames(sprite, faint, TINT_STRENGTH);
 }

@@ -1,4 +1,4 @@
-import { parseHexColor, type Sprite } from "@motif/core";
+import { celToRgba, isCelEmpty as celIsEmpty, type Sprite } from "@motif/core";
 import { useEffect, useRef } from "react";
 
 interface CelThumbnailProps {
@@ -17,14 +17,8 @@ export function CelThumbnail({ sprite, revision, pixels }: CelThumbnailProps) {
     if (!context || !pixels) {
       return;
     }
-    const lookup = sprite.palette.colors.map(parseHexColor);
     const image = context.createImageData(sprite.width, sprite.height);
-    for (let index = 0; index < pixels.length; index++) {
-      const color = lookup[pixels[index]];
-      if (color && color.a > 0) {
-        image.data.set([color.r, color.g, color.b, color.a], index * 4);
-      }
-    }
+    celToRgba(sprite.palette, pixels, image.data);
     context.putImageData(image, 0, 0);
   }, [sprite, revision, pixels]);
   return (
@@ -38,5 +32,5 @@ export function CelThumbnail({ sprite, revision, pixels }: CelThumbnailProps) {
 }
 
 export function isEmptyCel(pixels: Uint8Array | undefined): boolean {
-  return !pixels || pixels.every((value) => value === 0);
+  return celIsEmpty(pixels);
 }
