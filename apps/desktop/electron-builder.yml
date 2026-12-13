@@ -1,4 +1,6 @@
-# macOS build, ad-hoc signed (no Apple Developer identity yet): `bun run desktop:build` from the repository root.
+# macOS build for this machine, ad-hoc signed: `bun run desktop:build` from the repository root.
+# The build to hand out, signed with a Developer ID and notarized, is `bun run desktop:release`,
+# which overrides the signing settings below (see scripts/release.ts).
 appId: dev.motif.desktop
 productName: Motif
 copyright: Copyright © 2026 Demian

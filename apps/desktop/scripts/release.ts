@@ -1,0 +1,177 @@
+/**
+ * Builds the Motif.app and .dmg to hand out: signed with a Developer ID certificate, with the
+ * hardened runtime, notarized by Apple, then checked. `bun run desktop:release` from the
+ * repository root.
+ *
+ * Needed once on the machine:
+ *   - a "Developer ID Application" certificate in the keychain (Xcode: Settings > Accounts >
+ *     your team > Manage Certificates > + > Developer ID Application);
+ *   - notarization credentials saved in the keychain under a profile name:
+ *       xcrun notarytool store-credentials motif-notary --apple-id <Apple ID> --team-id <team>
+ *
+ * MOTIF_NOTARY_PROFILE=<name>  the profile to use, "motif-notary" unless set.
+ * MOTIF_SIGN_IDENTITY=<part of a certificate's name>  sign with that certificate instead. One
+ *     that is not a Developer ID gives a trial build: hardened like the real one, but not
+ *     notarized and no .dmg, so it only shows that the app runs when signed this way.
+ *
+ * Anything after `--` goes to electron-builder as it is, for example to build without the
+ * Electron download: bun run desktop:release -- -c.electronDist=node_modules/electron/dist
+ */
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { $ } from "bun";
+import {
+  chooseIdentity,
+  parseIdentities,
+  type SigningIdentity,
+} from "./signing-identity";
+
+const desktopDirectory = path.resolve(import.meta.dir, "..");
+const root = path.resolve(desktopDirectory, "../..");
+const releaseDirectory = path.join(desktopDirectory, "release");
+const ENTITLEMENTS = "build-resources/entitlements.release.plist";
+const notaryProfile = process.env.MOTIF_NOTARY_PROFILE || "motif-notary";
+const builderArguments = process.argv.slice(2);
+
+async function signingIdentity(): Promise<SigningIdentity> {
+  const output = await $`security find-identity -v -p codesigning`.text();
+  return chooseIdentity(
+    parseIdentities(output),
+    process.env.MOTIF_SIGN_IDENTITY || undefined,
+  );
+}
+
+/** Fails before the long build, not after it, when Apple would refuse the credentials. */
+async function assertNotaryProfile(): Promise<void> {
+  const check =
+    await $`xcrun notarytool history --keychain-profile ${notaryProfile}`
+      .nothrow()
+      .quiet();
+  if (check.exitCode !== 0) {
+    throw new Error(
+      `The notarization credentials "${notaryProfile}" are missing or Apple refused them. Save them with: xcrun notarytool store-credentials ${notaryProfile} --apple-id <Apple ID> --team-id <team>\n${check.stderr.toString().trim()}`,
+    );
+  }
+}
+
+async function build(
+  identity: SigningIdentity,
+  notarize: boolean,
+): Promise<void> {
+  await $`bun run build:editor`.cwd(root);
+  await $`bun run build:main`.cwd(desktopDirectory);
+  await rm(releaseDirectory, { recursive: true, force: true });
+  const overrides = [
+    // The certificate's hash names it exactly, whatever else is in the keychain.
+    `-c.mac.identity=${identity.hash}`,
+    "-c.forceCodeSigning=true",
+    "-c.mac.hardenedRuntime=true",
+    `-c.mac.entitlements=${ENTITLEMENTS}`,
+    `-c.mac.entitlementsInherit=${ENTITLEMENTS}`,
+    `-c.mac.notarize=${notarize}`,
+  ];
+  const target = notarize ? ["dmg"] : ["--dir"];
+  // electron-builder notarizes with the keychain profile this names.
+  await $`bunx electron-builder --mac ${target} ${overrides} ${builderArguments}`
+    .cwd(desktopDirectory)
+    .env({ ...process.env, APPLE_KEYCHAIN_PROFILE: notaryProfile });
+}
+
+async function builtApp(): Promise<string> {
+  for (const entry of await readdir(releaseDirectory)) {
+    const app = path.join(releaseDirectory, entry, "Motif.app");
+    if (entry.startsWith("mac") && existsSync(app)) {
+      return app;
+    }
+  }
+  throw new Error(`No Motif.app under ${releaseDirectory} after the build.`);
+}
+
+async function builtDmg(): Promise<string> {
+  const dmg = (await readdir(releaseDirectory)).find((entry) =>
+    entry.endsWith(".dmg"),
+  );
+  if (!dmg) {
+    throw new Error(`No .dmg under ${releaseDirectory} after the build.`);
+  }
+  return path.join(releaseDirectory, dmg);
+}
+
+/** The signature is whole, by the certificate asked for, and has the hardened runtime. */
+async function assertSigned(
+  app: string,
+  identity: SigningIdentity,
+): Promise<void> {
+  await $`codesign --verify --deep --strict ${app}`;
+  // codesign writes the description to stderr.
+  const described = (
+    await $`codesign --display --verbose=2 ${app}`.quiet()
+  ).stderr.toString();
+  if (!described.includes(`Authority=${identity.name}\n`)) {
+    throw new Error(
+      `${app} is not signed by "${identity.name}":\n${described}`,
+    );
+  }
+  if (!/flags=0x[0-9a-f]+\([^)]*runtime[^)]*\)/.test(described)) {
+    throw new Error(`${app} does not have the hardened runtime:\n${described}`);
+  }
+}
+
+/** Apple's ticket is attached, and Gatekeeper would let a downloaded copy open. */
+async function assertNotarized(app: string): Promise<void> {
+  await $`xcrun stapler validate ${app}`;
+  await $`spctl --assess --type execute --verbose=2 ${app}`;
+}
+
+/** Starts the signed app on an empty project and waits for its editor to come up. */
+async function assertRuns(app: string): Promise<void> {
+  const project = await mkdtemp(path.join(tmpdir(), "motif-release-"));
+  try {
+    const run = await $`${path.join(app, "Contents/MacOS/Motif")}`
+      .env({
+        ...process.env,
+        MOTIF_DESKTOP_SMOKE: "1",
+        MOTIF_DESKTOP_PROJECT: project,
+      })
+      .nothrow()
+      .quiet();
+    const report = run.stdout.toString().trim().split("\n").at(-1) ?? "";
+    if (run.exitCode !== 0 || !report.includes('"ok":true')) {
+      throw new Error(
+        `The signed app did not start its editor (exit ${run.exitCode}).\n${report}\n${run.stderr.toString().trim()}`,
+      );
+    }
+    // The report itself is not printed: it holds the address and token of the editor.
+    console.log("The signed app runs and its editor came up.");
+  } finally {
+    await rm(project, { recursive: true, force: true });
+  }
+}
+
+if (process.platform !== "darwin") {
+  throw new Error("The release build runs on macOS only.");
+}
+const identity = await signingIdentity();
+const notarize = identity.developerId;
+console.log(`Signing with "${identity.name}".`);
+if (notarize) {
+  await assertNotaryProfile();
+} else {
+  console.log(
+    "This is not a Developer ID certificate, so this is a trial build: not notarized, no .dmg.",
+  );
+}
+await build(identity, notarize);
+const app = await builtApp();
+await assertSigned(app, identity);
+if (notarize) {
+  await assertNotarized(app);
+}
+await assertRuns(app);
+console.log(
+  notarize
+    ? `Ready to hand out: ${await builtDmg()}`
+    : `Trial build, for this machine only: ${app}`,
+);
