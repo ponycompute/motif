@@ -38,10 +38,13 @@ export interface Tag {
 
 /** Where `export` and `motif export` write the sprite in the user's project. */
 export interface ExportTarget {
-  format: "png" | "spritesheet" | "gif";
-  /** Relative to the project root; ends in .png, or .gif for "gif". Identifies the target. */
+  format: "png" | "spritesheet" | "gif" | "aseprite";
+  /**
+   * Relative to the project root; ends in .png, .gif for "gif", or .aseprite or .ase for
+   * "aseprite". Identifies the target.
+   */
   path: string;
-  /** Whole-number enlargement. Defaults to 1. */
+  /** png, spritesheet and gif: whole-number enlargement. Defaults to 1. */
   scale?: number;
   /** spritesheet and gif: only this tag's frames. */
   tag?: string;

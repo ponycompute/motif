@@ -12,6 +12,7 @@ import {
   type AgentStatusReport,
   clientMessageSchema,
   type ServerMessage,
+  type SheetSlicing,
   summarizeTransaction,
   toWirePatches,
 } from "./protocol";
@@ -55,10 +56,11 @@ export interface EditorContext {
   /** Writes the remembered exports of the current document; one line per export. */
   runExports(): Promise<string[]>;
   revealProject(): void;
-  /** Reads an .aseprite, .ase or .pxo file the user opened. */
+  /** Reads an .aseprite, .ase, .pxo or .png file the user opened; `sheet` cuts a PNG into frames. */
   importFile(
     name: string,
     bytes: Uint8Array,
+    sheet?: SheetSlicing,
   ): { sprite: Sprite; warnings: string[] };
 }
 
@@ -160,6 +162,7 @@ export function createEditorSockets(
           const { sprite, warnings } = context.importFile(
             message.name,
             base64ToBytes(message.data),
+            message.sheet,
           );
           session.reset(sprite);
           send(socket, { type: "opened", name: message.name, warnings });

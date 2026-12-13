@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { encodePng, importFile } from "@motif/codecs";
 import { bytesToBase64, createSprite } from "@motif/core";
-import { importFile } from "@motif/mcp";
 import {
   createSession,
   DEFAULT_SETTINGS,
@@ -99,6 +99,69 @@ test("an editor can open a Pixelorama file, and every editor gets the new docume
   expect(
     watcher.received.filter((message) => message.type === "snapshot"),
   ).toHaveLength(2);
+});
+
+test("an editor can open a PNG as one image or cut into frames, and a bad cut changes nothing", () => {
+  const session = createSession({
+    sprite: createSprite({
+      id: "s",
+      name: "old",
+      width: 4,
+      height: 4,
+      palette: [],
+    }),
+  });
+  const sockets = createEditorSockets(session, testContext());
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  // Two 2x2 frames side by side: red, then blue.
+  const rgba = new Uint8Array(4 * 2 * 4);
+  for (let pixel = 0; pixel < 8; pixel++) {
+    rgba.set(pixel % 4 < 2 ? [255, 0, 0, 255] : [0, 0, 255, 255], pixel * 4);
+  }
+  const data = bytesToBase64(encodePng(rgba, 4, 2));
+
+  editor.message({ type: "open_file", name: "hero.png", data });
+  expect(session.getSprite()).toMatchObject({ name: "hero", width: 4 });
+  expect(session.getSprite().frames).toHaveLength(1);
+
+  editor.message({
+    type: "open_file",
+    name: "hero.png",
+    data,
+    sheet: { frameWidth: 2, frameHeight: 2 },
+  });
+  expect(session.getSprite()).toMatchObject({ width: 2, height: 2 });
+  expect(session.getSprite().frames).toHaveLength(2);
+  expect(editor.received.at(-1)).toEqual({
+    type: "opened",
+    name: "hero.png",
+    warnings: [],
+  });
+
+  editor.message({
+    type: "open_file",
+    name: "hero.png",
+    data,
+    sheet: {
+      frameData: JSON.stringify({
+        frames: [{ frame: { x: 0, y: 0, w: 4, h: 2 }, duration: 250 }],
+      }),
+    },
+  });
+  expect(session.getSprite().frames).toEqual([{ id: "F1", durationMs: 250 }]);
+
+  editor.message({
+    type: "open_file",
+    name: "hero.png",
+    data,
+    sheet: { frameWidth: 3, frameHeight: 3 },
+  });
+  expect(editor.received.at(-1)).toMatchObject({
+    type: "rejected",
+    message: "Frames of 3x3 do not fit in this 4x2 image.",
+  });
+  expect(session.getSprite().frames).toEqual([{ id: "F1", durationMs: 250 }]);
 });
 
 test("a file Motif cannot read is rejected and the document stays", () => {

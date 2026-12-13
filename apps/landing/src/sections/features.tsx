@@ -265,14 +265,14 @@ export function Features() {
         <Reveal className="md:col-span-2" delay={0.15}>
           <Cell
             title="Opens what you have"
-            text="Aseprite and Pixelorama files open with their layers, frames and tags."
+            text="Aseprite and Pixelorama files open with their layers, frames and tags. PNGs and sprite sheets open too."
           >
             <div className="flex flex-col items-center gap-4">
               <span className="text-ink/80">
                 <BrandIcon icon={siAseprite} size={40} />
               </span>
               <div className="flex gap-2 font-mono text-[12px]">
-                {[".aseprite", ".ase", ".pxo"].map((extension) => (
+                {[".aseprite", ".ase", ".pxo", ".png"].map((extension) => (
                   <span
                     key={extension}
                     className="rounded-[6px] border border-line bg-raised px-2 py-1 text-muted"

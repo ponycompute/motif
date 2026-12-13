@@ -5,6 +5,7 @@ import {
   type Sprite,
   validateExportTarget,
 } from "@motif/core";
+import { encodeAseprite } from "../aseprite/encode";
 import { encodeGif } from "../gif/encode";
 import { encodePng } from "../png/encode";
 import { buildSpriteSheet, scaleNearest } from "../spritesheet/sprite-sheet";
@@ -78,6 +79,15 @@ export function renderExport(
           },
         ],
         summary: `${sheet.metadata.frames.length} frames as a ${sheet.width}x${sheet.height} sprite sheet with frame data`,
+      };
+    }
+    case "aseprite": {
+      const count = (many: number, one: string) =>
+        `${many} ${one}${many === 1 ? "" : "s"}`;
+      return {
+        target,
+        files: [{ path: target.path, bytes: encodeAseprite(sprite) }],
+        summary: `the whole sprite as a ${sprite.width}x${sprite.height} Aseprite file with ${count(sprite.layers.length, "layer")}, ${count(sprite.frames.length, "frame")} and ${count(sprite.tags.length, "tag")}`,
       };
     }
     case "gif": {

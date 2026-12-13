@@ -40,13 +40,13 @@ export function registerExportTools(
       title: "Export to the project",
       description: [
         "Writes the sprite into the user's project as game-ready files, overwriting what is at the path.",
-        '"png" writes one frame. "spritesheet" writes the frames (all, or one tag\'s) in one PNG plus a .json beside it with frame rectangles, durations and tags, in the layout Aseprite exports and most engines read. "gif" writes a looping animated GIF to preview or share.',
+        '"png" writes one frame. "spritesheet" writes the frames (all, or one tag\'s) in one PNG plus a .json beside it with frame rectangles, durations and tags, in the layout Aseprite exports and most engines read. "gif" writes a looping animated GIF to preview or share. "aseprite" writes the whole sprite (every layer, frame and tag, and the palette) as an .aseprite file to keep editing in Aseprite or other tools that open it.',
         "Pass remember: true to save the export in the document, so that calling export with no arguments, or `motif export` in a terminal or build script, writes it again after later edits.",
         "Call with no arguments to re-run every remembered export. Pass a path and forget: true to stop remembering one.",
       ].join(" "),
       inputSchema: {
         format: z
-          .enum(["png", "spritesheet", "gif"])
+          .enum(["png", "spritesheet", "gif", "aseprite"])
           .optional()
           .describe(
             "Leave out (with no path) to re-run the remembered exports.",
@@ -56,7 +56,7 @@ export function registerExportTools(
           .min(1)
           .optional()
           .describe(
-            'Path relative to the project root, ending in .png (or .gif for "gif"), such as "assets/knight.png".',
+            'Path relative to the project root, ending in .png (.gif for "gif", .aseprite for "aseprite"), such as "assets/knight.png".',
           ),
         scale: z
           .number()
@@ -65,7 +65,7 @@ export function registerExportTools(
           .max(64)
           .optional()
           .describe(
-            "Whole-number enlargement. Defaults to 1, which is what engines usually want.",
+            "Whole-number enlargement. Defaults to 1, which is what engines usually want. Not used by aseprite.",
           ),
         frame: z
           .string()

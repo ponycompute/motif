@@ -1,38 +1,107 @@
+import { MAX_FRAME_DATA_LENGTH, type SheetSlicing } from "@motif/session";
 import { FolderOpen } from "lucide-react";
-import { type DragEvent, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
+import { OpenImageDialog } from "./open-image-dialog";
+import { pngSize } from "./png-size";
 
-export const OPENABLE_EXTENSIONS = [".aseprite", ".ase", ".pxo"];
+export const OPENABLE_EXTENSIONS = [".aseprite", ".ase", ".pxo", ".png"];
+/** A sprite sheet's frame data, picked or dropped together with its image. */
+const FRAME_DATA_EXTENSION = ".json";
+const OPENS = "Motif opens .aseprite, .ase, .pxo and .png files";
+
+const hasExtension = (name: string, extension: string): boolean =>
+  name.toLowerCase().endsWith(extension);
 
 export function isOpenable(name: string): boolean {
-  const lower = name.toLowerCase();
-  return OPENABLE_EXTENSIONS.some((extension) => lower.endsWith(extension));
+  return OPENABLE_EXTENSIONS.some((extension) => hasExtension(name, extension));
 }
 
-/** Reads a file and asks the server to open it, after the user agrees to lose the current drawing. */
-async function openPicked(
+/** A PNG waiting for the user to say whether it is one image or a sheet. */
+interface PendingImage {
+  name: string;
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+}
+
+export interface FileOpener {
+  /** Opens what the user picked or dropped: one file, or a PNG sheet with its frame data. */
+  open(files: File[]): void;
+  /** The question a PNG raises, to render while it is being asked. */
+  dialog: ReactNode;
+}
+
+/**
+ * Reads files and asks the server to open them, after the user agrees to lose the current
+ * drawing. A PNG alone is asked about first, since it may be one image or a sheet of frames.
+ */
+export function useFileOpener(
   client: DocumentClient,
-  file: File,
   hasWork: boolean,
-): Promise<void> {
-  if (
-    hasWork &&
-    !window.confirm(
-      `Open ${file.name}? It replaces the current drawing and its history, for you and any connected agent.`,
-    )
-  ) {
-    return;
-  }
-  client.openFile(file.name, new Uint8Array(await file.arrayBuffer()));
+): FileOpener {
+  const [pending, setPending] = useState<PendingImage | null>(null);
+
+  const agreesToReplace = (name: string): boolean =>
+    !hasWork ||
+    window.confirm(
+      `Open ${name}? It replaces the current drawing and its history, for you and any connected agent.`,
+    );
+
+  const open = async (files: File[]): Promise<void> => {
+    const file = files.find((candidate) => isOpenable(candidate.name));
+    if (!file) {
+      if (files.length > 0) {
+        window.alert(`${OPENS}; ${files[0].name} is none of those.`);
+      }
+      return;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!hasExtension(file.name, ".png")) {
+      if (agreesToReplace(file.name)) {
+        client.openFile(file.name, bytes);
+      }
+      return;
+    }
+    const frameData = files.find((candidate) =>
+      hasExtension(candidate.name, FRAME_DATA_EXTENSION),
+    );
+    if (frameData) {
+      if (frameData.size > MAX_FRAME_DATA_LENGTH) {
+        window.alert(`${frameData.name} is too large to be frame data.`);
+        return;
+      }
+      if (agreesToReplace(file.name)) {
+        const sheet: SheetSlicing = { frameData: await frameData.text() };
+        client.openFile(file.name, bytes, sheet);
+      }
+      return;
+    }
+    const size = pngSize(bytes);
+    if (size) {
+      setPending({ name: file.name, bytes, ...size });
+    } else if (agreesToReplace(file.name)) {
+      // Not a PNG inside; the server says so in the same words as for any other file.
+      client.openFile(file.name, bytes);
+    }
+  };
+
+  return {
+    open: (files) => void open(files),
+    dialog: pending && (
+      <OpenImageDialog
+        name={pending.name}
+        width={pending.width}
+        height={pending.height}
+        hasWork={hasWork}
+        onOpen={(sheet) => client.openFile(pending.name, pending.bytes, sheet)}
+        onClose={() => setPending(null)}
+      />
+    ),
+  };
 }
 
-export function OpenFileButton({
-  client,
-  hasWork,
-}: {
-  client: DocumentClient;
-  hasWork: boolean;
-}) {
+export function OpenFileButton({ opener }: { opener: FileOpener }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -40,7 +109,7 @@ export function OpenFileButton({
         type="button"
         className="text-button"
         onClick={() => input.current?.click()}
-        title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file. You can also drop one on the window."
+        title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file, or a PNG image or sprite sheet. Pick a sheet together with its .json to use its frame data. You can also drop files on the window."
       >
         <FolderOpen size={15} strokeWidth={1.75} aria-hidden />
         Open…
@@ -48,22 +117,21 @@ export function OpenFileButton({
       <input
         ref={input}
         type="file"
-        accept={OPENABLE_EXTENSIONS.join(",")}
+        accept={[...OPENABLE_EXTENSIONS, FRAME_DATA_EXTENSION].join(",")}
+        multiple
         hidden
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          if (file) {
-            void openPicked(client, file, hasWork);
-          }
+          opener.open(files);
         }}
       />
     </>
   );
 }
 
-/** Lets the user drop an .aseprite, .ase or .pxo file anywhere on the editor. */
-export function useFileDrop(client: DocumentClient, hasWork: boolean) {
+/** Lets the user drop a file Motif opens, or a PNG sheet with its .json, anywhere on the editor. */
+export function useFileDrop(opener: FileOpener) {
   const [dragging, setDragging] = useState(false);
   const carriesFile = (event: DragEvent): boolean =>
     event.dataTransfer.types.includes("Files");
@@ -88,14 +156,7 @@ export function useFileDrop(client: DocumentClient, hasWork: boolean) {
         }
         event.preventDefault();
         setDragging(false);
-        const file = event.dataTransfer.files[0];
-        if (file && isOpenable(file.name)) {
-          void openPicked(client, file, hasWork);
-        } else if (file) {
-          window.alert(
-            `Motif opens .aseprite, .ase and .pxo files; ${file.name} is none of those.`,
-          );
-        }
+        opener.open([...event.dataTransfer.files]);
       },
     },
   };

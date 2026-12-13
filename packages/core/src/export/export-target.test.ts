@@ -18,6 +18,27 @@ test("validateExportTarget keeps only the fields the format uses", () => {
   ).toEqual({ format: "png", path: "assets/hero.png" });
 });
 
+test("an aseprite export is the whole sprite, so it keeps only its path", () => {
+  const sprite = testSprite();
+  for (const path of ["art/hero.aseprite", "art/hero.ASE"]) {
+    const target = validateExportTarget(sprite, {
+      format: "aseprite",
+      path,
+      scale: 4,
+      tag: "no such tag",
+      frame: "F9",
+      columns: 2,
+    });
+    expect(target).toEqual({ format: "aseprite", path });
+    expect(exportFrames(sprite, target)).toEqual(["F1"]);
+  }
+  expect(() =>
+    validateExportTarget(sprite, { format: "aseprite", path: "art/hero.png" }),
+  ).toThrow(
+    'An aseprite export needs a path ending in .aseprite or .ase; got "art/hero.png".',
+  );
+});
+
 test("validateExportTarget rejects paths that leave the project or have the wrong extension", () => {
   const sprite = testSprite();
   for (const path of ["/tmp/x.png", "../x.png", "a/../../x.png", "C:/x.png"]) {

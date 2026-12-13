@@ -4,13 +4,13 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { importFile } from "@motif/codecs";
 import {
   createSprite,
   DEFAULT_PALETTE,
   deserializeSprite,
   type Sprite,
 } from "@motif/core";
-import { importFile } from "@motif/mcp";
 import { createSession } from "@motif/session";
 import { WebSocketServer } from "ws";
 import { findMotifCommand } from "../install/find-motif-command";

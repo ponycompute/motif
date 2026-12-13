@@ -44,6 +44,19 @@ const canvasSide = z.number().int().min(1).max(MAX_SPRITE_SIZE);
 /** Files the editor may open: 32 MiB, as base64. */
 export const MAX_OPEN_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_OPEN_FILE_BASE64 = Math.ceil(MAX_OPEN_FILE_BYTES / 3) * 4;
+/** The .json of frame data that goes with a sprite sheet, as text. */
+export const MAX_FRAME_DATA_LENGTH = 4 * 1024 * 1024;
+
+/** How to cut a PNG the user opened into frames: by its frame data, or as an even grid. */
+const sheetSlicing = z.union([
+  z.object({ frameData: z.string().max(MAX_FRAME_DATA_LENGTH) }),
+  z.object({
+    frameWidth: canvasSide,
+    frameHeight: canvasSide,
+    frameCount: z.number().int().min(1).optional(),
+  }),
+]);
+export type SheetSlicing = z.infer<typeof sheetSlicing>;
 
 /** The ops an editor client may send. Agents go through MCP instead. */
 export const clientOpSchema = z.discriminatedUnion("type", [
@@ -128,12 +141,14 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("undo") }),
   z.object({ type: z.literal("redo") }),
   z.object({ type: z.literal("revert"), transactionId: z.string() }),
-  /** Replaces the document with an .aseprite, .ase or .pxo file the user picked. */
+  /** Replaces the document with an .aseprite, .ase, .pxo or .png file the user picked. */
   z.object({
     type: z.literal("open_file"),
     name: z.string().min(1).max(255),
     /** The file's bytes, base64. */
     data: z.string().max(MAX_OPEN_FILE_BASE64),
+    /** For a PNG that is a sprite sheet. Without it a PNG is one image. */
+    sheet: sheetSlicing.optional(),
   }),
   /** Replaces the document with an empty sprite, after the user agreed to lose the current one. */
   z.object({

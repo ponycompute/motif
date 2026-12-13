@@ -41,8 +41,8 @@ How to work
 5. read_pixels when you need exact values for a region before editing it.
 6. To animate: edit_frames to add a frame as a copy of the previous one, change only what moves, and tag the run of frames. Then contact_sheet to see every frame at once with what changed outlined, and analyze to catch stray pixels, frames that are identical by mistake, or a character sliding. Fix, and look again.
 7. When the user says "this part" or "here", get_selection tells you which layer, frame and region they mean; pass clipToSelection: true so nothing outside it changes.
-8. export to write PNGs, a sprite sheet or a GIF into the user's project. With remember: true the export is kept in the document, so it can be re-run after later edits by export with no arguments, or \`motif export\` in a terminal or build script.
-9. open_file brings in an existing .aseprite or .pxo file.
+8. export to write PNGs, a sprite sheet or a GIF into the user's project, or an .aseprite file to keep editing elsewhere. With remember: true the export is kept in the document, so it can be re-run after later edits by export with no arguments, or \`motif export\` in a terminal or build script.
+9. open_file brings in an existing .aseprite, .pxo or .png file. A PNG sprite sheet is cut into frames by the frame data .json beside it, or by a frame size you give.
 
 Every change is one step in the user's activity list, attributed to you, and they can revert it. Give it a short label that says what it is, such as "slime outline".`;
 

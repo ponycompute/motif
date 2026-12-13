@@ -19,6 +19,7 @@ import {
   OpenedNotice,
   OpenFileButton,
   useFileDrop,
+  useFileOpener,
 } from "./features/open-file/open-file";
 import { PalettePanel } from "./features/palette/palette-panel";
 import { PreviewPanel } from "./features/preview/preview-panel";
@@ -70,7 +71,8 @@ export function App({
   );
   const { sprite, settings } = state;
   const hasWork = state.history.length > 0;
-  const drop = useFileDrop(client, hasWork);
+  const opener = useFileOpener(client, hasWork);
+  const drop = useFileDrop(opener);
   const viewport = useViewport(sprite?.width ?? 0, sprite?.height ?? 0);
   const titleBar = useWindowTitleBar();
   const project = state.hello?.projectDirectory;
@@ -270,7 +272,7 @@ export function App({
             <FilePlus size={15} strokeWidth={1.75} aria-hidden />
             New…
           </button>
-          <OpenFileButton client={client} hasWork={hasWork} />
+          <OpenFileButton opener={opener} />
           <span className="divider" />
           <IconButton
             icon={Undo2}
@@ -453,6 +455,7 @@ export function App({
       )}
 
       <OpenedNotice client={client} />
+      {opener.dialog}
 
       {dialog === "new" && (
         <NewSpriteDialog

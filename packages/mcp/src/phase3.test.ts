@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { type Actor, createSprite } from "@motif/core";
+import { decodeAseprite, encodePng } from "@motif/codecs";
+import { type Actor, createSprite, flattenFrame } from "@motif/core";
 import { createSession } from "@motif/session";
 import { createMotifMcpServer } from "./server";
 
@@ -205,8 +206,149 @@ test("export with nothing remembered says how to remember one", async () => {
 
 test("open_file refuses formats it cannot read", async () => {
   const { call, files } = await connect();
-  files.set("art/hero.png", new Uint8Array([1, 2, 3]));
-  const result = await call("open_file", { path: "art/hero.png" });
+  files.set("art/hero.txt", new Uint8Array([1, 2, 3]));
+  const result = await call("open_file", { path: "art/hero.txt" });
   expect(result.isError).toBe(true);
-  expect(result.text).toContain(".aseprite, .ase and .pxo");
+  expect(result.text).toContain(
+    'Motif opens .aseprite, .ase, .pxo and .png files; "hero.txt" is none of those.',
+  );
+});
+
+/** A 4x2 sheet of two 2x2 frames: all red, then all blue. */
+function twoFrameSheet(): Uint8Array {
+  const rgba = new Uint8Array(4 * 2 * 4);
+  for (let pixel = 0; pixel < 8; pixel++) {
+    rgba.set(pixel % 4 < 2 ? [255, 0, 0, 255] : [0, 0, 255, 255], pixel * 4);
+  }
+  return encodePng(rgba, 4, 2);
+}
+
+test("open_file opens a PNG as one image, or as a sheet when given a frame size", async () => {
+  const { call, files, session } = await connect();
+  files.set("art/hero.png", twoFrameSheet());
+
+  const still = await call("open_file", { path: "art/hero.png" });
+  expect(still.isError).toBe(false);
+  expect(still.text).toBe(
+    "Opened art/hero.png: 4x2, 1 layers, 1 frames, 0 tags, 2 colours. Call get_document for the details.",
+  );
+  expect(session.getSprite().name).toBe("hero");
+
+  const sheet = await call("open_file", {
+    path: "art/hero.png",
+    frameWidth: 2,
+    frameHeight: 2,
+  });
+  expect(sheet.text).toBe(
+    "Opened art/hero.png, cut into frames by 2x2 frames: 2x2, 1 layers, 2 frames, 0 tags, 2 colours. Call get_document for the details.",
+  );
+  const sprite = session.getSprite();
+  expect(sprite.frames.map((frame) => frame.id)).toEqual(["F1", "F2"]);
+  expect([...(sprite.cels.get("L1:F2")?.pixels ?? [])]).toEqual([2, 2, 2, 2]);
+
+  const one = await call("open_file", {
+    path: "art/hero.png",
+    frameWidth: 2,
+    frameHeight: 2,
+    frameCount: 1,
+  });
+  expect(one.text).toContain("1 frames");
+});
+
+test("open_file cuts a sheet by the frame data beside it, or named", async () => {
+  const { call, files, session } = await connect();
+  await drawIdle(call);
+  await call("export", {
+    format: "spritesheet",
+    path: "assets/slime.png",
+    scale: 2,
+    columns: 2,
+  });
+  const drawn = session.getSprite();
+  const frames = drawn.frames.map((frame) => flattenFrame(drawn, frame.id));
+
+  // The .json Motif wrote beside the sheet is found without being asked for.
+  const opened = await call("open_file", { path: "assets/slime.png" });
+  expect(opened.isError).toBe(false);
+  expect(opened.text).toStartWith(
+    "Opened assets/slime.png, cut into frames by the frame data in assets/slime.json: 8x8, 1 layers, 4 frames, 1 tags,",
+  );
+  const sprite = session.getSprite();
+  expect(sprite.tags).toEqual(drawn.tags);
+  expect(sprite.frames).toEqual(drawn.frames);
+  sprite.frames.forEach((frame, index) => {
+    expect(flattenFrame(sprite, frame.id)).toEqual(frames[index]);
+  });
+
+  // Frame data kept elsewhere is named; a .json beside the image that is something else is ignored.
+  files.set(
+    "data/frames.json",
+    files.get("assets/slime.json") ?? new Uint8Array(),
+  );
+  files.set("assets/slime.json", new TextEncoder().encode('{"name":"slime"}'));
+  const plain = await call("open_file", { path: "assets/slime.png" });
+  expect(plain.text).toStartWith(
+    "Opened assets/slime.png: 32x32, 1 layers, 1 frames",
+  );
+  const named = await call("open_file", {
+    path: "assets/slime.png",
+    frameData: "data/frames.json",
+  });
+  expect(named.text).toStartWith(
+    "Opened assets/slime.png, cut into frames by the frame data in data/frames.json: 8x8,",
+  );
+});
+
+test("open_file says which sheet arguments do not go together", async () => {
+  const { call, files } = await connect();
+  files.set("art/hero.png", twoFrameSheet());
+  const open = async (args: Record<string, unknown>) =>
+    (await call("open_file", { path: "art/hero.png", ...args })).text;
+  expect(await open({ frameWidth: 2 })).toContain(
+    "A sprite sheet needs both frameWidth and frameHeight.",
+  );
+  expect(await open({ frameCount: 2 })).toContain(
+    "frameCount goes with frameWidth and frameHeight.",
+  );
+  expect(
+    await open({ frameWidth: 2, frameHeight: 2, frameData: "art/hero.json" }),
+  ).toContain("Give either a frame size or frameData, not both.");
+  expect(await open({ frameWidth: 3, frameHeight: 3 })).toContain(
+    "Frames of 3x3 do not fit in this 4x2 image.",
+  );
+});
+
+test("an aseprite export holds the whole sprite and opens again as it was", async () => {
+  const { call, files, session } = await connect();
+  await drawIdle(call);
+  const before = session.getSprite();
+  const pictures = before.frames.map((frame) => flattenFrame(before, frame.id));
+
+  const exported = await call("export", {
+    format: "aseprite",
+    path: "art/slime.aseprite",
+    remember: true,
+  });
+  expect(exported.isError).toBe(false);
+  expect(exported.text).toContain(
+    "Wrote the whole sprite as a 8x8 Aseprite file with 1 layer, 4 frames and 1 tag: /project/art/slime.aseprite",
+  );
+  expect(exported.text).toContain("Remembered aseprite → art/slime.aseprite");
+  expect(
+    decodeAseprite(files.get("art/slime.aseprite") ?? new Uint8Array(), {
+      id: "copy",
+      name: "slime",
+    }).warnings,
+  ).toEqual([]);
+
+  const reopened = await call("open_file", { path: "art/slime.aseprite" });
+  expect(reopened.isError).toBe(false);
+  const after = session.getSprite();
+  expect(after.palette).toEqual(before.palette);
+  expect(after.layers).toEqual(before.layers);
+  expect(after.frames).toEqual(before.frames);
+  expect(after.tags).toEqual(before.tags);
+  after.frames.forEach((frame, index) => {
+    expect(flattenFrame(after, frame.id)).toEqual(pictures[index]);
+  });
 });

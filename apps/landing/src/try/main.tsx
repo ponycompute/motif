@@ -1,4 +1,4 @@
-import { decodeAseprite, decodePxo } from "@motif/codecs";
+import { importFile } from "@motif/codecs";
 import { MotifError } from "@motif/core";
 import { App } from "@motif/editor/app";
 import { createDocumentClient } from "@motif/editor/document-client";
@@ -58,23 +58,7 @@ const context: EditorContext = {
     throw new MotifError("invalid_argument", IN_BROWSER);
   },
   revealProject: () => {},
-  importFile: (name, bytes) => {
-    const options = {
-      id: crypto.randomUUID(),
-      name: name.replace(/\.[^.]+$/, "") || "Imported",
-    };
-    const extension = name.toLowerCase().split(".").pop();
-    if (extension === "aseprite" || extension === "ase") {
-      return decodeAseprite(bytes, options);
-    }
-    if (extension === "pxo") {
-      return decodePxo(bytes, options);
-    }
-    throw new MotifError(
-      "invalid_argument",
-      `Motif opens .aseprite, .ase and .pxo files; ${name} is none of those.`,
-    );
-  },
+  importFile,
 };
 
 const session = createSession({ sprite: blankDemoSprite() });

@@ -36,7 +36,8 @@ If you prefer your agent's own command: `claude mcp add motif -- npx -y motif-cl
 - **Work where you point.** Select a region in the editor and say "fix this part". The agent only changes pixels inside your selection.
 - **Stay undoable.** Every change is a labelled step in the activity list, attributed to you or to the agent. Revert any of them without losing what you painted afterwards.
 - **Ship assets.** It exports PNGs, sprite sheets with Aseprite-style JSON, and GIFs into your project. Remembered exports re-run with `npx motif-cli export`, in a build script or CI too.
-- **Open what you have.** It imports `.aseprite`, `.ase` and Pixelorama `.pxo` files.
+- **Open what you have.** It imports `.aseprite`, `.ase` and Pixelorama `.pxo` files with their layers, frames and tags, and PNGs: a single image, or a sprite sheet cut into frames by its `.json` frame data or by a frame size.
+- **Take it elsewhere.** It exports `.aseprite` files with every layer, frame, tag and the palette, to keep working in Aseprite or anything that opens its files.
 
 ## Commands
 

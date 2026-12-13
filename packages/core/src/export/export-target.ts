@@ -3,6 +3,13 @@ import type { ExportTarget, Sprite } from "../sprite/sprite";
 
 export const MAX_EXPORT_SCALE = 64;
 
+const EXTENSIONS: Record<ExportTarget["format"], string[]> = {
+  png: [".png"],
+  spritesheet: [".png"],
+  gif: [".gif"],
+  aseprite: [".aseprite", ".ase"],
+};
+
 function fail(message: string): never {
   throw new MotifError("invalid_argument", message);
 }
@@ -30,10 +37,10 @@ export function validateExportTarget(
   target: ExportTarget,
 ): ExportTarget {
   const path = target.path.trim().replaceAll("\\", "/");
-  const extension = target.format === "gif" ? ".gif" : ".png";
-  if (!path.toLowerCase().endsWith(extension)) {
+  const extensions = EXTENSIONS[target.format];
+  if (!extensions.some((extension) => path.toLowerCase().endsWith(extension))) {
     fail(
-      `A ${target.format} export needs a path ending in ${extension}; got "${target.path}".`,
+      `${target.format === "aseprite" ? "An" : "A"} ${target.format} export needs a path ending in ${extensions.join(" or ")}; got "${target.path}".`,
     );
   }
   if (
@@ -44,6 +51,10 @@ export function validateExportTarget(
     fail(
       `"${target.path}" must be a path inside the project, relative to its root, such as "assets/hero.png".`,
     );
+  }
+  // An Aseprite file is the whole sprite at its own size, so no other field applies to it.
+  if (target.format === "aseprite") {
+    return { format: target.format, path };
   }
   requireWholeNumber("scale", target.scale, 1, MAX_EXPORT_SCALE);
   requireWholeNumber("columns", target.columns, 1, 1024);
@@ -86,7 +97,7 @@ export function exportFrames(sprite: Sprite, target: ExportTarget): string[] {
   if (target.format === "png") {
     return [target.frame ?? sprite.frames[0].id];
   }
-  if (target.tag === undefined) {
+  if (target.format === "aseprite" || target.tag === undefined) {
     return sprite.frames.map((frame) => frame.id);
   }
   const tag = sprite.tags.find((candidate) => candidate.name === target.tag);

@@ -1,0 +1,213 @@
+import { celKey, parseHexColor, type Sprite } from "@motif/core";
+import { zlibSync } from "fflate";
+import { ByteWriter } from "./byte-writer";
+
+// Implemented from the public file format description:
+// https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md
+
+const FILE_MAGIC = 0xa5e0;
+const FRAME_MAGIC = 0xf1fa;
+const HEADER_SIZE = 128;
+
+const CHUNK_OLD_PALETTE = 0x0004;
+const CHUNK_LAYER = 0x2004;
+const CHUNK_CEL = 0x2005;
+const CHUNK_COLOR_PROFILE = 0x2007;
+const CHUNK_TAGS = 0x2018;
+const CHUNK_PALETTE = 0x2019;
+
+const INDEXED_DEPTH = 8;
+const HEADER_LAYER_OPACITY_VALID = 1;
+const LAYER_VISIBLE = 1;
+const LAYER_EDITABLE = 2;
+const CEL_COMPRESSED = 2;
+const PROFILE_SRGB = 1;
+/** Aseprite's own grid for a new sprite; it only affects the editor's snapping. */
+const GRID_SIZE = 16;
+
+function chunk(type: number, body: ByteWriter): Uint8Array {
+  return new ByteWriter()
+    .u32(body.length + 6)
+    .u16(type)
+    .bytes(body.toBytes())
+    .toBytes();
+}
+
+/**
+ * Motif's palette as Aseprite's: the same indices, with index 0 as the file's transparent
+ * colour. Written twice, as Aseprite does: the old chunk for readers that predate the new
+ * one, which is the only one that carries each colour's alpha.
+ */
+function paletteChunks(sprite: Sprite): Uint8Array[] {
+  const colors = sprite.palette.colors.map((color, index) =>
+    index === 0 ? { r: 0, g: 0, b: 0, a: 0 } : parseHexColor(color),
+  );
+  const old = new ByteWriter()
+    .u16(1)
+    .u8(0)
+    .u8(colors.length & 0xff);
+  const current = new ByteWriter()
+    .u32(colors.length)
+    .u32(0)
+    .u32(colors.length - 1)
+    .zeros(8);
+  for (const { r, g, b, a } of colors) {
+    old.u8(r).u8(g).u8(b);
+    current.u16(0).u8(r).u8(g).u8(b).u8(a);
+  }
+  return [chunk(CHUNK_OLD_PALETTE, old), chunk(CHUNK_PALETTE, current)];
+}
+
+function layerChunks(sprite: Sprite): Uint8Array[] {
+  return sprite.layers.map((layer) =>
+    chunk(
+      CHUNK_LAYER,
+      new ByteWriter()
+        .u16((layer.visible ? LAYER_VISIBLE : 0) | LAYER_EDITABLE)
+        .u16(0) // an image layer
+        .u16(0) // at the top level, not inside a group
+        .zeros(4)
+        .u16(0) // normal blending
+        .u8(Math.round(layer.opacity * 255))
+        .zeros(3)
+        .string(layer.name),
+    ),
+  );
+}
+
+function tagsChunk(sprite: Sprite): Uint8Array[] {
+  if (sprite.tags.length === 0) {
+    return [];
+  }
+  const indexOf = (id: string) =>
+    sprite.frames.findIndex((frame) => frame.id === id);
+  const body = new ByteWriter().u16(sprite.tags.length).zeros(8);
+  for (const tag of sprite.tags) {
+    body
+      .u16(indexOf(tag.fromFrame))
+      .u16(indexOf(tag.toFrame))
+      .u8(0) // plays forward
+      .u16(0) // repeats for as long as it is played
+      .zeros(10)
+      .string(tag.name);
+  }
+  return [chunk(CHUNK_TAGS, body)];
+}
+
+/** One layer's cel on a frame, cut down to the pixels that are drawn; nothing for an empty cel. */
+function celChunk(
+  sprite: Sprite,
+  layerIndex: number,
+  frameId: string,
+): Uint8Array[] {
+  const { width, height } = sprite;
+  const pixels = sprite.cels.get(
+    celKey({ layer: sprite.layers[layerIndex].id, frame: frameId }),
+  )?.pixels;
+  if (!pixels) {
+    return [];
+  }
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let index = 0; index < pixels.length; index++) {
+    if (pixels[index] !== 0) {
+      const x = index % width;
+      const y = Math.floor(index / width);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  if (right < 0) {
+    return [];
+  }
+  const celWidth = right - left + 1;
+  const celHeight = bottom - top + 1;
+  const drawn = new Uint8Array(celWidth * celHeight);
+  for (let row = 0; row < celHeight; row++) {
+    const start = (top + row) * width + left;
+    drawn.set(pixels.subarray(start, start + celWidth), row * celWidth);
+  }
+  return [
+    chunk(
+      CHUNK_CEL,
+      new ByteWriter()
+        .u16(layerIndex)
+        .u16(left)
+        .u16(top)
+        .u8(255) // Motif has no per-cel opacity
+        .u16(CEL_COMPRESSED)
+        .u16(0) // z-index: in the layer's own place
+        .zeros(5)
+        .u16(celWidth)
+        .u16(celHeight)
+        .bytes(zlibSync(drawn)),
+    ),
+  ];
+}
+
+/**
+ * Writes the sprite as an indexed-colour Aseprite file: every layer, frame, duration and tag,
+ * with the palette in the same order. Everything in a Motif sprite has a place in the format,
+ * so nothing of the drawing is lost.
+ */
+export function encodeAseprite(sprite: Sprite): Uint8Array {
+  const frames = sprite.frames.map((frame, frameIndex) => {
+    const chunks = [
+      ...(frameIndex === 0
+        ? [
+            chunk(
+              CHUNK_COLOR_PROFILE,
+              new ByteWriter().u16(PROFILE_SRGB).zeros(14),
+            ),
+            ...paletteChunks(sprite),
+            ...layerChunks(sprite),
+            ...tagsChunk(sprite),
+          ]
+        : []),
+      ...sprite.layers.flatMap((_, layerIndex) =>
+        celChunk(sprite, layerIndex, frame.id),
+      ),
+    ];
+    const size = chunks.reduce((total, part) => total + part.length, 16);
+    const writer = new ByteWriter()
+      .u32(size)
+      .u16(FRAME_MAGIC)
+      // The old 16-bit chunk count; the 32-bit one after it is what newer readers use.
+      .u16(Math.min(chunks.length, 0xffff))
+      .u16(frame.durationMs)
+      .zeros(2)
+      .u32(chunks.length);
+    for (const part of chunks) {
+      writer.bytes(part);
+    }
+    return writer.toBytes();
+  });
+
+  const file = new ByteWriter()
+    .u32(frames.reduce((total, frame) => total + frame.length, HEADER_SIZE))
+    .u16(FILE_MAGIC)
+    .u16(sprite.frames.length)
+    .u16(sprite.width)
+    .u16(sprite.height)
+    .u16(INDEXED_DEPTH)
+    .u32(HEADER_LAYER_OPACITY_VALID)
+    .u16(sprite.frames[0].durationMs) // the old file-wide speed; each frame has its own
+    .zeros(8)
+    .u8(0) // palette index 0 is transparent, as in Motif
+    .zeros(3)
+    .u16(sprite.palette.colors.length)
+    .u8(1) // square pixels
+    .u8(1)
+    .zeros(4) // grid origin
+    .u16(GRID_SIZE)
+    .u16(GRID_SIZE)
+    .zeros(84);
+  for (const frame of frames) {
+    file.bytes(frame);
+  }
+  return file.toBytes();
+}

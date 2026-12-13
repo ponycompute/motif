@@ -103,6 +103,18 @@ test("opening a file sends it to the server and keeps what could not be carried 
     data: "AQID",
   });
 
+  // A PNG sheet carries how to cut it into frames.
+  client.openFile("hero.png", new Uint8Array([1, 2, 3]), {
+    frameWidth: 16,
+    frameHeight: 24,
+  });
+  expect(JSON.parse(sent[1])).toEqual({
+    type: "open_file",
+    name: "hero.png",
+    data: "AQID",
+    sheet: { frameWidth: 16, frameHeight: 24 },
+  });
+
   socket.onmessage?.({
     data: JSON.stringify({
       type: "opened",
