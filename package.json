@@ -1,6 +1,7 @@
 {
   "name": "motif",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*",

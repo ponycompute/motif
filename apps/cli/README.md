@@ -47,3 +47,7 @@ Every command takes `--project <dir>` (or `MOTIF_PROJECT`). The default is the c
 ## Requirements
 
 Node.js 20 or newer. The editor runs in any modern browser at `http://127.0.0.1`. It only listens on your machine and needs a per-session token.
+
+## License
+
+MIT. See [LICENSE](https://github.com/ponycompute/motif/blob/main/LICENSE).

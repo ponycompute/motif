@@ -1,6 +1,6 @@
 /**
  * Builds the publishable npm package in apps/cli/dist: one Node bundle with no dependencies,
- * the built editor beside it, and a package.json and README for npm.
+ * the built editor beside it, and a package.json, README and LICENSE for npm.
  * Run after the editor is built (the root `bun run build` does both).
  */
 import { chmod, cp, readFile, rm, writeFile } from "node:fs/promises";
@@ -66,11 +66,15 @@ await writeFile(
         "gamedev",
         "aseprite",
       ],
-      license: "UNLICENSED",
+      license: "MIT",
     },
     null,
     2,
   )}\n`,
+);
+await cp(
+  path.resolve(cliDirectory, "../../LICENSE"),
+  path.join(distDirectory, "LICENSE"),
 );
 const readme = await readFile(path.join(cliDirectory, "README.md"), "utf8");
 await writeFile(
