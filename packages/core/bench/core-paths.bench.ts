@@ -173,7 +173,9 @@ for (const size of [256, 1024]) {
       color: 5,
     }));
     const withStroke = (): Sprite => {
-      const pixels = (sprite.cels.get("L2:F8") as { pixels: Uint8Array }).pixels.slice();
+      const pixels = (
+        sprite.cels.get("L2:F8") as { pixels: Uint8Array }
+      ).pixels.slice();
       for (const pixel of stroke) {
         pixels[pixel.y * size + pixel.x] = pixel.color;
       }
@@ -190,20 +192,28 @@ for (const size of [256, 1024]) {
       `flattenFrame (new array), ${label}`,
       () => flattenFrameReference(sprite, "F8"),
       () => flattenFrame(sprite, "F8"),
-      () => same(flattenFrame(sprite, "F8"), flattenFrameReference(sprite, "F8")),
+      () =>
+        same(flattenFrame(sprite, "F8"), flattenFrameReference(sprite, "F8")),
     );
     measure(
       `canvas redraw (drawFrame), ${label}`,
       () => image().set(flattenFrameReference(sprite, "F8")),
       () => flattenFrame(sprite, "F8", image()),
       () =>
-        same(flattenFrame(sprite, "F8", image()), flattenFrameReference(sprite, "F8")),
+        same(
+          flattenFrame(sprite, "F8", image()),
+          flattenFrameReference(sprite, "F8"),
+        ),
     );
     measure(
       `stroke move (overlay + redraw), ${label}`,
       () => image().set(flattenFrameReference(withStroke(), "F8")),
       () => flattenFrame(withStroke(), "F8", image()),
-      () => same(flattenFrame(withStroke(), "F8"), flattenFrameReference(withStroke(), "F8")),
+      () =>
+        same(
+          flattenFrame(withStroke(), "F8"),
+          flattenFrameReference(withStroke(), "F8"),
+        ),
     );
     measure(
       `onion, 4 frames, ${label}`,
@@ -217,7 +227,10 @@ for (const size of [256, 1024]) {
     );
     measure(
       `64 cel thumbnails, ${label}`,
-      () => cels.map((cel) => image().set(celToRgbaReference(sprite.palette, cel.pixels))),
+      () =>
+        cels.map((cel) =>
+          image().set(celToRgbaReference(sprite.palette, cel.pixels)),
+        ),
       () => cels.map((cel) => celToRgba(sprite.palette, cel.pixels, image())),
       () =>
         cels.every((cel) =>
@@ -253,7 +266,9 @@ for (const size of [256, 1024]) {
 }
 
 const engine =
-  typeof Bun === "undefined" ? `Node ${process.versions.node} (V8)` : `Bun ${Bun.version} (JavaScriptCore)`;
+  typeof Bun === "undefined"
+    ? `Node ${process.versions.node} (V8)`
+    : `Bun ${Bun.version} (JavaScriptCore)`;
 console.log(`\n${engine}\n`);
 console.log("| path | before (ms) | after (ms) | speedup |");
 console.log("| --- | ---: | ---: | ---: |");

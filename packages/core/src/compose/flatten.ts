@@ -140,7 +140,12 @@ function flattenInWasm(
       outputAt,
       pixelCount * 4,
     );
-    output = into ? (into.set(result), into) : result.slice();
+    if (into) {
+      into.set(result);
+      output = into;
+    } else {
+      output = result.slice();
+    }
   }
   trimScratch(
     core,

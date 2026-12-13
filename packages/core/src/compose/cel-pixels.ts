@@ -18,7 +18,11 @@ export function celToRgba(
 ): Uint8ClampedArray {
   const packed = packPalette(palette.colors);
   const core = coreWasm();
-  if (!core || pixels.length === 0 || (into && into.length !== pixels.length * 4)) {
+  if (
+    !core ||
+    pixels.length === 0 ||
+    (into && into.length !== pixels.length * 4)
+  ) {
     const reference = celToRgbaReference(palette, pixels);
     if (into) {
       // As `into.set(...)` would, mismatched lengths included.
@@ -44,7 +48,13 @@ export function celToRgba(
     outputAt,
     pixels.length * 4,
   );
-  const output = into ? (into.set(result), into) : result.slice();
+  let output: Uint8ClampedArray;
+  if (into) {
+    into.set(result);
+    output = into;
+  } else {
+    output = result.slice();
+  }
   trimScratch(
     core,
     sizes.reduce((sum, size) => sum + size, 0),

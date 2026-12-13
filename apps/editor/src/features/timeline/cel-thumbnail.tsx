@@ -1,4 +1,4 @@
-import { celToRgba, isCelEmpty as celIsEmpty, type Sprite } from "@motif/core";
+import { isCelEmpty as celIsEmpty, celToRgba, type Sprite } from "@motif/core";
 import { useEffect, useRef } from "react";
 
 interface CelThumbnailProps {

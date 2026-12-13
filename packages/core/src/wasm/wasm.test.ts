@@ -35,8 +35,7 @@ function random(seed: number): () => number {
   };
 }
 
-const hex = (value: number) =>
-  Math.floor(value).toString(16).padStart(2, "0");
+const hex = (value: number) => Math.floor(value).toString(16).padStart(2, "0");
 
 /** A sprite with opaque, translucent and transparent colours, hidden and faded layers, gaps. */
 function randomSprite(seed: number, width: number, height: number): Sprite {
@@ -188,9 +187,7 @@ describe("the Rust core", () => {
   test("encodes and decodes base64 as btoa and atob do", () => {
     const next = random(99);
     for (const length of [0, 1, 2, 3, 1023, 1024, 1025, 4096, 65_537]) {
-      const bytes = Uint8Array.from({ length }, () =>
-        Math.floor(next() * 256),
-      );
+      const bytes = Uint8Array.from({ length }, () => Math.floor(next() * 256));
       const text = bytesToBase64(bytes);
       expect(text).toBe(bytesToBase64Reference(bytes));
       expect(base64ToBytes(text)).toEqual(bytes);
@@ -229,7 +226,7 @@ describe("the Rust core", () => {
 
   test("writes into a given buffer, and big palettes take the scalar lane", () => {
     const sprite = randomSprite(11, 40, 30);
-    const into = new Uint8ClampedArray(40 * 30 * 4).fill(9);
+    const into: Uint8ClampedArray = new Uint8ClampedArray(40 * 30 * 4).fill(9);
     expect(flattenFrame(sprite, "F1", into)).toBe(into);
     expect(into).toEqual(flattenFrameReference(sprite, "F1"));
     const short = new Uint8ClampedArray(8);
@@ -242,16 +239,19 @@ describe("the Rust core", () => {
       height: 7,
       palette: Array.from(
         { length: 200 },
-        (_, index) => `#${hex(index)}${hex(255 - index)}40${index % 3 ? "ff" : "80"}`,
+        (_, index) =>
+          `#${hex(index)}${hex(255 - index)}40${index % 3 ? "ff" : "80"}`,
       ),
     });
     const next = random(5);
     big.cels.set("L1:F1", {
-      pixels: Uint8Array.from({ length: 33 * 7 }, () => Math.floor(next() * 201)),
+      pixels: Uint8Array.from({ length: 33 * 7 }, () =>
+        Math.floor(next() * 201),
+      ),
     });
     expect(flattenFrame(big, "F1")).toEqual(flattenFrameReference(big, "F1"));
     const pixels = (big.cels.get("L1:F1") as { pixels: Uint8Array }).pixels;
-    const cel = new Uint8ClampedArray(pixels.length * 4);
+    const cel: Uint8ClampedArray = new Uint8ClampedArray(pixels.length * 4);
     expect(celToRgba(big.palette, pixels, cel)).toBe(cel);
     expect(cel).toEqual(celToRgbaReference(big.palette, pixels));
   });

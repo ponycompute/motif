@@ -12,8 +12,9 @@ export async function rustSourceHash(rustDirectory: string): Promise<string> {
   const hash = createHash("sha256");
   for (const file of files) {
     // Line endings normalised, so a Windows checkout hashes the same.
-    const text = (await readFile(path.join(rustDirectory, file), "utf8"))
-      .replaceAll("\r\n", "\n");
+    const text = (
+      await readFile(path.join(rustDirectory, file), "utf8")
+    ).replaceAll("\r\n", "\n");
     hash.update(`${file}\0${text}\0`);
   }
   return hash.digest("hex");

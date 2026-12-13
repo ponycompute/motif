@@ -74,7 +74,10 @@ function instantiate(): CoreWasm | null {
     // Some hosts refuse to compile on the calling thread, or lack SIMD. Try once more in the
     // background; until it lands (or if it never does) the TypeScript paths run.
     try {
-      WebAssembly.instantiate(new Uint8Array(base64ToBytesReference(MOTIF_CORE_WASM)), {}).then(
+      WebAssembly.instantiate(
+        new Uint8Array(base64ToBytesReference(MOTIF_CORE_WASM)),
+        {},
+      ).then(
         (result) => {
           if (enabled && loaded === null) {
             loaded = result.instance.exports as unknown as CoreWasm;
@@ -98,7 +101,10 @@ export function setCoreWasmEnabled(value: boolean): void {
  * Reserves one scratch block for regions of the given byte sizes and returns where each starts,
  * 8-byte aligned. Reserving can grow the module's memory, so read `core.memory.buffer` after.
  */
-export function reserveRegions(core: CoreWasm, sizes: readonly number[]): number[] {
+export function reserveRegions(
+  core: CoreWasm,
+  sizes: readonly number[],
+): number[] {
   const starts: number[] = [];
   let total = 0;
   for (const size of sizes) {

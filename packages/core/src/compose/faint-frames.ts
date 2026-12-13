@@ -98,7 +98,11 @@ function composeInWasm(
     }
   }
   const output = ok
-    ? new Uint8ClampedArray(core.memory.buffer, outputAt, pixelCount * 4).slice()
+    ? new Uint8ClampedArray(
+        core.memory.buffer,
+        outputAt,
+        pixelCount * 4,
+      ).slice()
     : null;
   trimScratch(
     core,
