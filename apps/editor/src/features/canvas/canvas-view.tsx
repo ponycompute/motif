@@ -122,7 +122,7 @@ function drawFrame(
     return;
   }
   const image = context.createImageData(sprite.width, sprite.height);
-  image.data.set(flattenFrame(sprite, frameId));
+  flattenFrame(sprite, frameId, image.data);
   context.putImageData(image, 0, 0);
 }
 

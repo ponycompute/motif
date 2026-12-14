@@ -18,6 +18,9 @@
     "desktop:release": "bun apps/desktop/scripts/release.ts",
     "install:local": "bun scripts/install-local.ts",
     "test": "bun test",
+    "test:rust": "cargo test --release --manifest-path packages/core/rust/Cargo.toml",
+    "build:wasm": "bun packages/core/scripts/build-wasm.ts",
+    "bench:core": "bun packages/core/bench/core-paths.bench.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/editor && tsc --noEmit -p apps/landing",
     "check": "biome check .",
     "format": "biome check --write ."

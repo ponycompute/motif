@@ -60,7 +60,7 @@ export function PreviewPanel({ sprite, revision }: PreviewPanelProps) {
       return;
     }
     const image = context.createImageData(sprite.width, sprite.height);
-    image.data.set(flattenFrame(sprite, frame.id));
+    flattenFrame(sprite, frame.id, image.data);
     context.putImageData(image, 0, 0);
   }, [sprite, revision, frame]);
 

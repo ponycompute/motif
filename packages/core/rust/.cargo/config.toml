@@ -1,0 +1,5 @@
+# Every runtime Motif ships to (Electron's Chromium and Node, Bun, current browsers) runs
+# WebAssembly SIMD. Where it does not, the module fails to compile and @motif/core falls back
+# to its TypeScript code.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128,+bulk-memory"]

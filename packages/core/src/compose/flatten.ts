@@ -1,12 +1,161 @@
 import { MotifError } from "../errors";
 import { parseHexColor } from "../palette/color";
+import { packPalette } from "../palette/packed";
 import { celKey, type Sprite } from "../sprite/sprite";
+import {
+  type CoreWasm,
+  coreWasm,
+  reserveRegions,
+  trimScratch,
+} from "../wasm/runtime";
 
 /**
  * Composites the visible layers of one frame, bottom first, into straight-alpha RGBA
  * (4 bytes per pixel). The editor canvas and agent screenshots both render from this.
+ *
+ * Pass `into` (for example an `ImageData`'s `data`) to have the pixels written there instead of
+ * into a new array; it is returned.
+ *
+ * Runs in the Rust core (packages/core/rust) where WebAssembly is available, and gives the same
+ * bytes as {@link flattenFrameReference}, which runs everywhere else.
  */
 export function flattenFrame(
+  sprite: Sprite,
+  frameId: string,
+  into?: Uint8ClampedArray,
+): Uint8ClampedArray {
+  if (!sprite.frames.some((frame) => frame.id === frameId)) {
+    throw new MotifError("frame_not_found", `No frame "${frameId}".`);
+  }
+  const length = sprite.width * sprite.height * 4;
+  if (into && into.length !== length) {
+    // Keep what `into.set(flattenFrame(...))` would do with a mismatched target.
+    into.set(flattenFrame(sprite, frameId));
+    return into;
+  }
+  const core = coreWasm();
+  const output = core ? flattenInWasm(core, sprite, frameId, into) : null;
+  if (output) {
+    return output;
+  }
+  const reference = flattenFrameReference(sprite, frameId);
+  if (into) {
+    into.set(reference);
+    return into;
+  }
+  return reference;
+}
+
+/** The visible layers of a frame that have a cel, bottom first: what compositing reads. */
+export function compositedLayers(
+  sprite: Sprite,
+  frameId: string,
+): { opacity: number; pixels: Uint8Array }[] {
+  const layers: { opacity: number; pixels: Uint8Array }[] = [];
+  for (const layer of sprite.layers) {
+    const cel = sprite.cels.get(celKey({ layer: layer.id, frame: frameId }));
+    if (!layer.visible || layer.opacity <= 0 || !cel) {
+      continue;
+    }
+    layers.push({ opacity: layer.opacity, pixels: cel.pixels });
+  }
+  return layers;
+}
+
+/**
+ * Copies one frame's layers into the module, composites them there, and leaves the RGBA at
+ * `outputAt`. Returns false where the reference would throw (it then runs and throws).
+ */
+export function flattenIntoWasm(
+  core: CoreWasm,
+  palette: Uint32Array,
+  layers: readonly { opacity: number; pixels: Uint8Array }[],
+  pixelCount: number,
+  regions: { palette: number; opacities: number; pixels: number },
+  outputAt: number,
+): boolean {
+  const buffer = core.memory.buffer;
+  const bytes = new Uint8Array(buffer);
+  new Uint32Array(buffer, regions.palette, palette.length).set(palette);
+  const opacities = new Float64Array(buffer, regions.opacities, layers.length);
+  for (let index = 0; index < layers.length; index++) {
+    const { opacity, pixels } = layers[index];
+    if (pixels.length < pixelCount) {
+      return false;
+    }
+    opacities[index] = opacity;
+    bytes.set(
+      pixels.length === pixelCount ? pixels : pixels.subarray(0, pixelCount),
+      regions.pixels + index * pixelCount,
+    );
+  }
+  return (
+    core.flatten_layers(
+      regions.palette,
+      palette.length,
+      regions.opacities,
+      regions.pixels,
+      layers.length,
+      pixelCount,
+      outputAt,
+    ) === 1
+  );
+}
+
+function flattenInWasm(
+  core: CoreWasm,
+  sprite: Sprite,
+  frameId: string,
+  into: Uint8ClampedArray | undefined,
+): Uint8ClampedArray | null {
+  const palette = packPalette(sprite.palette.colors);
+  const pixelCount = sprite.width * sprite.height;
+  const layers = compositedLayers(sprite, frameId);
+  if (layers.length === 0) {
+    return into ? into.fill(0) : new Uint8ClampedArray(pixelCount * 4);
+  }
+  const sizes = [
+    palette.length * 4,
+    layers.length * 8,
+    layers.length * pixelCount,
+    pixelCount * 4,
+  ];
+  const [paletteAt, opacitiesAt, pixelsAt, outputAt] = reserveRegions(
+    core,
+    sizes,
+  );
+  const ok = flattenIntoWasm(
+    core,
+    palette,
+    layers,
+    pixelCount,
+    { palette: paletteAt, opacities: opacitiesAt, pixels: pixelsAt },
+    outputAt,
+  );
+  // Read the buffer again: the call may have grown the module's memory.
+  let output: Uint8ClampedArray | null = null;
+  if (ok) {
+    const result = new Uint8ClampedArray(
+      core.memory.buffer,
+      outputAt,
+      pixelCount * 4,
+    );
+    if (into) {
+      into.set(result);
+      output = into;
+    } else {
+      output = result.slice();
+    }
+  }
+  trimScratch(
+    core,
+    sizes.reduce((sum, size) => sum + size, 0),
+  );
+  return output;
+}
+
+/** The TypeScript compositor: the behaviour the Rust core reproduces, bit for bit. */
+export function flattenFrameReference(
   sprite: Sprite,
   frameId: string,
 ): Uint8ClampedArray {

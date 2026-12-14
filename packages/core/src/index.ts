@@ -7,6 +7,8 @@ export {
   type FrameDiff,
   unusedPaletteIndices,
 } from "./analyze/analyze";
+export { celToRgba, isCelEmpty } from "./compose/cel-pixels";
+export { composeFaintFrames, type FaintFrame } from "./compose/faint-frames";
 export { flattenFrame } from "./compose/flatten";
 export { MotifError, type MotifErrorCode } from "./errors";
 export {
