@@ -6,19 +6,23 @@
  * Needed once on the machine:
  *   - a "Developer ID Application" certificate in the keychain (Xcode: Settings > Accounts >
  *     your team > Manage Certificates > + > Developer ID Application);
- *   - notarization credentials saved in the keychain under a profile name:
+ *   - notarization credentials saved in the keychain under a profile name, from an App Store
+ *     Connect API key or an app-specific password:
+ *       xcrun notarytool store-credentials motif-notary --key <AuthKey.p8> --key-id <id> --issuer <issuer>
  *       xcrun notarytool store-credentials motif-notary --apple-id <Apple ID> --team-id <team>
+ *
+ * electron-builder signs and notarizes the app; the .dmg is made here with hdiutil, then signed,
+ * notarized and stapled too, so the build downloads nothing from GitHub.
  *
  * MOTIF_NOTARY_PROFILE=<name>  the profile to use, "motif-notary" unless set.
  * MOTIF_SIGN_IDENTITY=<part of a certificate's name>  sign with that certificate instead. One
  *     that is not a Developer ID gives a trial build: hardened like the real one, but not
  *     notarized and no .dmg, so it only shows that the app runs when signed this way.
  *
- * Anything after `--` goes to electron-builder as it is, for example to build without the
- * Electron download: bun run desktop:release -- -c.electronDist=node_modules/electron/dist
+ * Anything after `--` goes to electron-builder as it is.
  */
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { $ } from "bun";
@@ -71,10 +75,11 @@ async function build(
     `-c.mac.entitlements=${ENTITLEMENTS}`,
     `-c.mac.entitlementsInherit=${ENTITLEMENTS}`,
     `-c.mac.notarize=${notarize}`,
+    // The Electron the repository installed, so the build does not download it from GitHub.
+    "-c.electronDist=node_modules/electron/dist",
   ];
-  const target = notarize ? ["dmg"] : ["--dir"];
   // electron-builder notarizes with the keychain profile this names.
-  await $`bunx electron-builder --mac ${target} ${overrides} ${builderArguments}`
+  await $`bunx electron-builder --mac --dir ${overrides} ${builderArguments}`
     .cwd(desktopDirectory)
     .env({ ...process.env, APPLE_KEYCHAIN_PROFILE: notaryProfile });
 }
@@ -89,14 +94,33 @@ async function builtApp(): Promise<string> {
   throw new Error(`No Motif.app under ${releaseDirectory} after the build.`);
 }
 
-async function builtDmg(): Promise<string> {
-  const dmg = (await readdir(releaseDirectory)).find((entry) =>
-    entry.endsWith(".dmg"),
-  );
-  if (!dmg) {
-    throw new Error(`No .dmg under ${releaseDirectory} after the build.`);
+/**
+ * The disk image people download: the app beside a link to /Applications, signed, notarized
+ * and stapled, so it opens offline without a warning.
+ */
+async function makeDmg(
+  app: string,
+  identity: SigningIdentity,
+): Promise<string> {
+  const { version } = JSON.parse(
+    await readFile(path.join(desktopDirectory, "package.json"), "utf8"),
+  ) as { version: string };
+  const dmg = path.join(releaseDirectory, `Motif-${version}-arm64.dmg`);
+  const stage = await mkdtemp(path.join(tmpdir(), "motif-dmg-"));
+  try {
+    await $`ditto ${app} ${path.join(stage, "Motif.app")}`;
+    await symlink("/Applications", path.join(stage, "Applications"));
+    await rm(dmg, { force: true });
+    await $`hdiutil create -volname Motif -srcfolder ${stage} -fs HFS+ -format UDZO -ov ${dmg}`.quiet();
+  } finally {
+    await rm(stage, { recursive: true, force: true });
   }
-  return path.join(releaseDirectory, dmg);
+  await $`codesign --sign ${identity.hash} --timestamp ${dmg}`;
+  await $`xcrun notarytool submit ${dmg} --keychain-profile ${notaryProfile} --wait`;
+  await $`xcrun stapler staple ${dmg}`;
+  await $`xcrun stapler validate ${dmg}`;
+  await $`spctl --assess --type open --context context:primary-signature --verbose=2 ${dmg}`;
+  return dmg;
 }
 
 /** The signature is whole, by the certificate asked for, and has the hardened runtime. */
@@ -172,6 +196,6 @@ if (notarize) {
 await assertRuns(app);
 console.log(
   notarize
-    ? `Ready to hand out: ${await builtDmg()}`
+    ? `Ready to hand out: ${await makeDmg(app, identity)}`
     : `Trial build, for this machine only: ${app}`,
 );
