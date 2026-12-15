@@ -4,8 +4,11 @@ import path from "node:path";
 import { encodePng, importFile } from "@motif/codecs";
 import { bytesToBase64, createSprite } from "@motif/core";
 import {
+  type ChatController,
+  type ChatEvent,
   createSession,
   DEFAULT_SETTINGS,
+  EMPTY_CHAT,
   mergeSettings,
   type ServerMessage,
   type Settings,
@@ -179,7 +182,9 @@ test("a file Motif cannot read is rejected and the document stays", () => {
   sockets.add(editor.socket);
   editor.message({ type: "open_file", name: "hero.aseprite", data: "AQID" });
   expect(session.getSprite().name).toBe("old");
-  expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
+  expect(
+    editor.received.filter((message) => message.type === "rejected"),
+  ).toHaveLength(1);
 });
 
 test("an editor can start a new sprite, keeping the palette or not", () => {
@@ -222,7 +227,9 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
     height: 8,
     keepPalette: false,
   });
-  expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
+  expect(
+    editor.received.filter((message) => message.type === "rejected"),
+  ).toHaveLength(1);
   expect(session.getSprite().width).toBe(8);
 });
 
@@ -252,6 +259,7 @@ test("a new editor gets the document, who it is talking to, and the settings", a
     type: "hello",
     version: "9.9.9",
     projectDirectory: "/games/knight",
+    chat: false,
   });
 });
 
@@ -304,7 +312,9 @@ test("connecting an agent reports what was written, then the new status", async 
   ]);
   editor.message({ type: "connect_agent", agent: "notepad" });
   await settle();
-  expect(editor.received.at(-1)).toMatchObject({ type: "rejected" });
+  expect(
+    editor.received.filter((message) => message.type === "rejected"),
+  ).toHaveLength(1);
 });
 
 test("exports run from the editor, and a failure comes back as a rejection", async () => {
@@ -357,4 +367,84 @@ test("the editor can rename the document and start one with its own frame length
     frameMs: 150,
   });
   expect(session.getSprite().frames[0].durationMs).toBe(150);
+});
+
+function fakeChat() {
+  const calls: string[] = [];
+  let listener: (event: ChatEvent) => void = () => {};
+  const chat: ChatController = {
+    state: () => ({ ...EMPTY_CHAT, agent: "codex", status: "ready" }),
+    subscribe: (next) => {
+      listener = next;
+      return () => {};
+    },
+    start: async (agent) => void calls.push(`start ${agent}`),
+    stop: async () => void calls.push("stop"),
+    send: async (text) => void calls.push(`send ${text}`),
+    cancel: () => void calls.push("cancel"),
+    answer: (id, option) => void calls.push(`answer ${id} ${option}`),
+  };
+  return { chat, calls, emit: (event: ChatEvent) => listener(event) };
+}
+
+test("an editor gets the chat as it is, then every change to it", async () => {
+  const fake = fakeChat();
+  const sockets = createEditorSockets(
+    blankSession(),
+    testContext({ chat: fake.chat }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  await settle();
+  expect(editor.received[1]).toMatchObject({ type: "hello", chat: true });
+  expect(editor.received[2]).toEqual({
+    type: "chat",
+    event: {
+      type: "reset",
+      state: { ...EMPTY_CHAT, agent: "codex", status: "ready" },
+    },
+  });
+  fake.emit({ type: "status", status: "working", error: null });
+  expect(editor.received.at(-1)).toEqual({
+    type: "chat",
+    event: { type: "status", status: "working", error: null },
+  });
+});
+
+test("chat messages reach the chat", async () => {
+  const fake = fakeChat();
+  const sockets = createEditorSockets(
+    blankSession(),
+    testContext({ chat: fake.chat }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({ type: "chat_start", agent: "antigravity" });
+  editor.message({ type: "chat_send", text: "draw a knight" });
+  editor.message({ type: "chat_answer", permissionId: "p1", optionId: "yes" });
+  editor.message({ type: "chat_cancel" });
+  editor.message({ type: "chat_stop" });
+  editor.message({ type: "chat_send", text: "   " });
+  await settle();
+  expect(fake.calls).toEqual([
+    "start antigravity",
+    "send draw a knight",
+    "answer p1 yes",
+    "cancel",
+    "stop",
+  ]);
+  expect(
+    editor.received.filter((message) => message.type === "rejected"),
+  ).toHaveLength(1);
+});
+
+test("a daemon without a chat refuses chat messages", async () => {
+  const sockets = createEditorSockets(blankSession(), testContext());
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({ type: "chat_start", agent: "claude" });
+  await settle();
+  expect(
+    editor.received.find((message) => message.type === "rejected"),
+  ).toMatchObject({ message: "This Motif cannot run an agent chat." });
 });

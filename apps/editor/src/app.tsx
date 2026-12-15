@@ -10,9 +10,9 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ActivityPanel } from "./features/activity/activity-panel";
 import { CanvasView, type HoverInfo } from "./features/canvas/canvas-view";
 import { useViewport } from "./features/canvas/use-viewport";
+import { SidePanels } from "./features/chat/side-panels";
 import { CanvasSizeDialog } from "./features/document/canvas-size-dialog";
 import { NewSpriteDialog } from "./features/document/new-sprite-dialog";
 import {
@@ -422,7 +422,7 @@ export function App({
             />
           </>
         )}
-        <ActivityPanel history={state.history} onRevert={client.revert} />
+        <SidePanels client={client} state={state} />
       </aside>
 
       {sprite && (

@@ -171,6 +171,7 @@ test("settings apply at once and reach the daemon as one change", async () => {
         editor: { wheel: "pan" },
         onion: { enabled: true, opacity: 0.5 },
         defaults: {},
+        agents: {},
       },
     },
   ]);

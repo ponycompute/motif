@@ -13,6 +13,8 @@ import {
 } from "@motif/core";
 import { createSession } from "@motif/session";
 import { WebSocketServer } from "ws";
+import { createChatHost } from "../chat/chat-host";
+import { createAgentLauncher } from "../chat/launch-agent";
 import { findMotifCommand } from "../install/find-motif-command";
 import {
   AGENTS,
@@ -125,7 +127,6 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     log(`Autosave failed: ${String(error)}`),
   );
 
-  const token = randomBytes(24).toString("base64url");
   const projectDirectory = path.resolve(options.projectDirectory);
   const fileAccess = createProjectFileAccess(projectDirectory);
   const launcher =
@@ -140,12 +141,44 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
   };
   const usesMotifCommand = launcher.command === INSTALLED_LAUNCHER.command;
+  const settings = createSettingsStore(
+    options.settingsFile ?? defaultSettingsFile(),
+  );
+  let port = 0;
+  const token = randomBytes(24).toString("base64url");
+  const chat = createChatHost({
+    projectDirectory,
+    version: VERSION,
+    launch: createAgentLauncher({
+      projectDirectory,
+      claudeSubscription: async () =>
+        (await settings.load()).agents.claudeSubscription,
+      log,
+    }),
+    // The agent edits this daemon's document, over HTTP when it can, else through the
+    // stdio command that finds this daemon by the project folder.
+    mcpServers: (http) => [
+      http
+        ? {
+            type: "http",
+            name: "motif",
+            url: `http://127.0.0.1:${port}/mcp`,
+            headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+          }
+        : {
+            name: "motif",
+            command: launcher.command,
+            args: [...launcher.args, "mcp", "--project", projectDirectory],
+            env: [],
+          },
+    ],
+    log,
+  });
   const sockets = createEditorSockets(session, {
     version: VERSION,
     projectDirectory,
-    settings: createSettingsStore(
-      options.settingsFile ?? defaultSettingsFile(),
-    ),
+    settings,
+    chat,
     agentStatus: async () => ({
       agents: await Promise.all(
         AGENTS.map(async (agent) => ({
@@ -168,7 +201,6 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     importFile,
   });
   const webSockets = new WebSocketServer({ noServer: true });
-  let port = 0;
   let editorUrl = "";
   let mcp: ReturnType<typeof createMcpEndpoint> | null = null;
 
@@ -252,6 +284,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     editorUrl,
     activeAgents: () => mcp?.activeAgents(AGENT_IDLE_MS) ?? 0,
     async close() {
+      await chat.close();
       await saveNow();
       sockets.closeAll();
       await mcp?.closeAll();

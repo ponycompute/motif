@@ -19,7 +19,7 @@ test("readSettings fills in defaults and keeps every valid field", () => {
   expect(read.onion.before).toBe(DEFAULT_SETTINGS.onion.before);
   expect(read.onion.after).toBe(2);
   expect(read.defaults).toEqual(DEFAULT_SETTINGS.defaults);
-  expect(Object.keys(read)).toEqual(["editor", "onion", "defaults"]);
+  expect(Object.keys(read)).toEqual(["editor", "onion", "defaults", "agents"]);
   expect("extra" in read.editor).toBe(false);
 });
 

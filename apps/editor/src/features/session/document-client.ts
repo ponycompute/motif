@@ -8,9 +8,13 @@ import {
   type AgentName,
   type AgentStatusReport,
   appendSummary,
+  applyChatEvent,
   applyWirePatches,
+  type ChatAgent,
+  type ChatState,
   type ClientMessage,
   DEFAULT_SETTINGS,
+  EMPTY_CHAT,
   MAX_OPEN_FILE_BYTES,
   mergeSettings,
   type ServerMessage,
@@ -51,7 +55,9 @@ export interface DocumentState {
   /** The user's settings; the defaults until the daemon sends the saved ones. */
   settings: Settings;
   /** The daemon this editor talks to. */
-  hello: { version: string; projectDirectory: string } | null;
+  hello: { version: string; projectDirectory: string; chat: boolean } | null;
+  /** The project's agent chat, as the daemon keeps it. */
+  chat: ChatState;
   agentStatus: AgentStatusReport | null;
   /** What the last agent connection from this editor wrote. */
   agentConnected: {
@@ -92,6 +98,14 @@ export interface DocumentClient {
   connectAgent(agent: AgentName): void;
   runExports(): void;
   revealProject(): void;
+  /** Starts a chat with the agent, ending any other one. */
+  startChat(agent: ChatAgent): void;
+  stopChat(): void;
+  sendChat(text: string): void;
+  /** Stops the agent's current answer. */
+  cancelChat(): void;
+  /** Answers the agent's request to use a tool; null declines it. */
+  answerChat(permissionId: string, optionId: string | null): void;
   /** Asks the server to replace the document with an empty sprite. */
   newSprite(options: NewSpriteOptions): void;
   dismissOpened(): void;
@@ -125,6 +139,7 @@ export function createDocumentClient(dependencies: {
     opened: null,
     settings: DEFAULT_SETTINGS,
     hello: null,
+    chat: EMPTY_CHAT,
     agentStatus: null,
     agentConnected: null,
     exported: null,
@@ -187,8 +202,12 @@ export function createDocumentClient(dependencies: {
           hello: {
             version: message.version,
             projectDirectory: message.projectDirectory,
+            chat: message.chat,
           },
         });
+        return;
+      case "chat":
+        update({ chat: applyChatEvent(state.chat, message.event) });
         return;
       case "settings":
         // A change of ours still waiting to be sent stays applied on top.
@@ -317,6 +336,7 @@ export function createDocumentClient(dependencies: {
         editor: { ...unsentSettings?.editor, ...patch.editor },
         onion: { ...unsentSettings?.onion, ...patch.onion },
         defaults: { ...unsentSettings?.defaults, ...patch.defaults },
+        agents: { ...unsentSettings?.agents, ...patch.agents },
       };
       update({ settings: mergeSettings(state.settings, patch) });
       if (settingsTimer) {
@@ -341,5 +361,17 @@ export function createDocumentClient(dependencies: {
       send({ type: "run_exports" });
     },
     revealProject: () => void send({ type: "reveal_project" }),
+    startChat: (agent) => void send({ type: "chat_start", agent }),
+    stopChat: () => void send({ type: "chat_stop" }),
+    sendChat(text) {
+      if (!send({ type: "chat_send", text })) {
+        update({
+          lastError: "Not connected to Motif, so the message was not sent.",
+        });
+      }
+    },
+    cancelChat: () => void send({ type: "chat_cancel" }),
+    answerChat: (permissionId, optionId) =>
+      void send({ type: "chat_answer", permissionId, optionId }),
   };
 }
