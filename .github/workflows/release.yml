@@ -40,6 +40,10 @@ jobs:
           bun-version: 1.4.4
       # Not skipping the Electron download: the release build packs node_modules/electron/dist.
       - run: bun install --frozen-lockfile
+      # Bun skips Electron's postinstall, so node_modules/electron/dist is fetched here.
+      - name: Download the Electron binary
+        working-directory: apps/desktop
+        run: node node_modules/electron/install.js && test -d node_modules/electron/dist
 
       - name: Put the signing certificate and notarization key in a temporary keychain
         env:
