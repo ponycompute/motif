@@ -94,7 +94,9 @@ export function useFileOpener(
         width={pending.width}
         height={pending.height}
         hasWork={hasWork}
-        onOpen={(sheet) => client.openFile(pending.name, pending.bytes, sheet)}
+        onOpen={(sheet, restore) =>
+          client.openFile(pending.name, pending.bytes, sheet, restore)
+        }
         onClose={() => setPending(null)}
       />
     ),

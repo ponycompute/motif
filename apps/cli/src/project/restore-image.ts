@@ -33,6 +33,8 @@ export interface RestoreReport {
   pixelSize: number;
   confidence: number;
   colors: number;
+  /** The background colour made transparent, when one was. */
+  background?: string;
   warnings: string[];
 }
 
@@ -108,6 +110,7 @@ export async function restoreImage(
     pixelSize: restored.pixelSize,
     confidence: restored.confidence,
     colors: sprite.palette.colors.length - 1,
+    ...(restored.background ? { background: restored.background } : {}),
     warnings,
   };
   return {
@@ -123,7 +126,7 @@ export function describeRestore(report: RestoreReport): string[] {
       ? "the project's document"
       : `${report.output}`;
   const lines = [
-    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours. Wrote ${where}.`,
+    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours.${report.background ? ` Made the background (${report.background}) transparent.` : ""} Wrote ${where}.`,
   ];
   for (const warning of report.warnings) {
     lines.push(`Note: ${warning}`);

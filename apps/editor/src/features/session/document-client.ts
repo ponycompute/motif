@@ -15,6 +15,7 @@ import {
   type ClientMessage,
   DEFAULT_SETTINGS,
   EMPTY_CHAT,
+  type GridRestoreChoice,
   MAX_OPEN_FILE_BYTES,
   mergeSettings,
   type ServerMessage,
@@ -90,8 +91,16 @@ export interface DocumentClient {
   revert(transactionId: string): void;
   /** Tells the server what the user is looking at, so an agent can be pointed at it. */
   setPresence(presence: Presence): void;
-  /** Asks the server to replace the document with a file; `sheet` cuts a PNG into frames. */
-  openFile(name: string, bytes: Uint8Array, sheet?: SheetSlicing): void;
+  /**
+   * Asks the server to replace the document with a file; `sheet` cuts a PNG into frames, and
+   * `restore` brings a PNG of pixel art drawn larger back to one pixel per art pixel.
+   */
+  openFile(
+    name: string,
+    bytes: Uint8Array,
+    sheet?: SheetSlicing,
+    restore?: GridRestoreChoice,
+  ): void;
   /** Applies at once here; saved for every editor shortly after, so a dragged slider sends one change. */
   updateSettings(patch: SettingsPatch): void;
   requestAgentStatus(): void;
@@ -308,7 +317,7 @@ export function createDocumentClient(dependencies: {
       presence = next;
       send({ type: "presence", ...next });
     },
-    openFile(name, bytes, sheet) {
+    openFile(name, bytes, sheet, restore) {
       if (bytes.length > MAX_OPEN_FILE_BYTES) {
         update({
           lastError: `${name} is larger than ${MAX_OPEN_FILE_BYTES / 1024 / 1024} MB, which is more than Motif opens.`,
@@ -316,7 +325,13 @@ export function createDocumentClient(dependencies: {
         return;
       }
       if (
-        !send({ type: "open_file", name, data: bytesToBase64(bytes), sheet })
+        !send({
+          type: "open_file",
+          name,
+          data: bytesToBase64(bytes),
+          sheet,
+          restore,
+        })
       ) {
         update({
           lastError: "Not connected to Motif, so the file was not opened.",

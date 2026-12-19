@@ -1,5 +1,5 @@
 import { MAX_SPRITE_SIZE } from "@motif/core";
-import type { SheetSlicing } from "@motif/session";
+import type { GridRestoreChoice, SheetSlicing } from "@motif/session";
 import { useState } from "react";
 import { Dialog, isValidSide, SizeField } from "../ui/dialog";
 import { guessFrameSize } from "./png-size";
@@ -10,12 +10,20 @@ interface OpenImageDialogProps {
   height: number;
   /** Something has been drawn, so opening the image loses it. */
   hasWork: boolean;
-  /** `sheet` is undefined to open the image as it is. */
-  onOpen(sheet: SheetSlicing | undefined): void;
+  /**
+   * `sheet` cuts the image into frames; `restore` brings pixel art drawn larger back to one
+   * pixel per art pixel. Neither opens the image as it is.
+   */
+  onOpen(sheet: SheetSlicing | undefined, restore?: GridRestoreChoice): void;
   onClose(): void;
 }
 
-/** Asks whether a PNG is one image or a sheet of frames, and if a sheet, how big a frame is. */
+type OpenAs = "image" | "sheet" | "restore";
+
+/**
+ * Asks whether a PNG is one image, a sheet of frames (and how big a frame is), or pixel art drawn
+ * larger than its pixels, such as an AI-generated image, to restore to its true resolution.
+ */
 export function OpenImageDialog({
   name,
   width,
@@ -27,7 +35,17 @@ export function OpenImageDialog({
   // An image larger than a sprite can be is only openable as a sheet.
   const fitsAsOne = width <= MAX_SPRITE_SIZE && height <= MAX_SPRITE_SIZE;
   const guess = guessFrameSize(width, height, MAX_SPRITE_SIZE);
-  const [asSheet, setAsSheet] = useState(!fitsAsOne);
+  const [openAs, setOpenAs] = useState<OpenAs>(fitsAsOne ? "image" : "sheet");
+  const asSheet = openAs === "sheet";
+  const [clearBackground, setClearBackground] = useState(true);
+  const [pixelSizeText, setPixelSizeText] = useState("");
+  const pixelSize =
+    pixelSizeText.trim() === "" ? undefined : Number(pixelSizeText);
+  const pixelSizeValid =
+    pixelSize === undefined ||
+    (Number.isFinite(pixelSize) &&
+      pixelSize >= 1 &&
+      pixelSize <= Math.min(width, height));
   const [frameWidth, setFrameWidth] = useState(guess.frameWidth);
   const [frameHeight, setFrameHeight] = useState(guess.frameHeight);
 
@@ -38,7 +56,12 @@ export function OpenImageDialog({
     isValidSide(frameHeight, MAX_SPRITE_SIZE) &&
     columns >= 1 &&
     rows >= 1;
-  const valid = asSheet ? sizeValid : fitsAsOne;
+  const valid =
+    openAs === "sheet"
+      ? sizeValid
+      : openAs === "restore"
+        ? pixelSizeValid
+        : fitsAsOne;
   const leftOver = width % frameWidth !== 0 || height % frameHeight !== 0;
 
   return (
@@ -50,7 +73,14 @@ export function OpenImageDialog({
             event.preventDefault();
             return;
           }
-          onOpen(asSheet ? { frameWidth, frameHeight } : undefined);
+          if (openAs === "restore") {
+            onOpen(undefined, {
+              transparentBackground: clearBackground,
+              ...(pixelSize === undefined ? {} : { pixelSize }),
+            });
+          } else {
+            onOpen(asSheet ? { frameWidth, frameHeight } : undefined);
+          }
         }}
       >
         <p className="dialog-note">
@@ -60,20 +90,62 @@ export function OpenImageDialog({
           <legend>Open as</legend>
           <button
             type="button"
-            aria-pressed={!asSheet}
+            aria-pressed={openAs === "image"}
             disabled={!fitsAsOne}
-            onClick={() => setAsSheet(false)}
+            onClick={() => setOpenAs("image")}
           >
             One image
           </button>
           <button
             type="button"
             aria-pressed={asSheet}
-            onClick={() => setAsSheet(true)}
+            onClick={() => setOpenAs("sheet")}
           >
             Sprite sheet
           </button>
+          <button
+            type="button"
+            aria-pressed={openAs === "restore"}
+            onClick={() => setOpenAs("restore")}
+            title="For an AI-generated or upscaled image of pixel art: find its pixel grid and open it at one pixel per art pixel."
+          >
+            AI image
+          </button>
         </fieldset>
+        {openAs === "restore" && (
+          <>
+            <p className="dialog-note">
+              Motif finds the pixel grid, gives each cell one colour and merges
+              noisy shades, then trims empty edges.
+            </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={clearBackground}
+                onChange={(event) => setClearBackground(event.target.checked)}
+              />
+              Make the background transparent
+            </label>
+            <label className="field">
+              <span>Pixel size</span>
+              <input
+                type="number"
+                min={1}
+                step="any"
+                placeholder="Find it"
+                value={pixelSizeText}
+                onChange={(event) => setPixelSizeText(event.target.value)}
+              />
+              <span className="unit">px</span>
+            </label>
+            {!pixelSizeValid && (
+              <p className="warning">
+                A pixel size is screen pixels per art pixel, from 1 to the size
+                of the image. Leave it empty to find it.
+              </p>
+            )}
+          </>
+        )}
         {asSheet && (
           <>
             <div className="size-row">
@@ -107,7 +179,7 @@ export function OpenImageDialog({
             )}
           </>
         )}
-        {!fitsAsOne && (
+        {!fitsAsOne && openAs !== "restore" && (
           <p className="dialog-note">
             A sprite is at most {MAX_SPRITE_SIZE}×{MAX_SPRITE_SIZE} px, so an
             image this large opens only as a sheet.
