@@ -22,6 +22,7 @@ export { forcePatch } from "./history/force-patch";
 export { type RevertResult, revertPatches } from "./history/revert";
 export { type Actor, applyOps, type Transaction } from "./history/transaction";
 export { type ApplyOptions, applyOp } from "./ops/apply-op";
+export { highestIndexInUse } from "./ops/apply-palette-op";
 export { MAX_FRAMES, MAX_LAYERS } from "./ops/apply-structure-op";
 export type {
   CelSnapshot,
@@ -37,7 +38,17 @@ export type {
   StructurePatch,
 } from "./ops/op";
 export { normalizeHexColor, parseHexColor, type Rgba } from "./palette/color";
+export {
+  formatPaletteFile,
+  PALETTE_FILE_EXTENSIONS,
+  PALETTE_PRESETS,
+  type PaletteFileFormat,
+  type PalettePreset,
+  paletteFormatOf,
+  parsePaletteFile,
+} from "./palette/palette-files";
 export { rasterEllipse } from "./raster/ellipse";
+export { floodFill } from "./raster/flood-fill";
 export { rasterLine } from "./raster/line";
 export { rasterRect } from "./raster/rect";
 export { base64ToBytes, bytesToBase64 } from "./serialize/base64";

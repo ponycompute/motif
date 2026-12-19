@@ -30,12 +30,20 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
         action: "Square or circle, with Rectangle or Ellipse",
       },
       { keys: "[  /  ]", action: "Smaller / bigger brush" },
+      {
+        keys: "Right click (Shade)",
+        action: "Step colours back toward the primary",
+      },
     ],
   },
   {
     group: "Selection",
     items: [
-      { keys: "Drag inside", action: "Move the selected pixels (Select tool)" },
+      {
+        keys: "Drag inside",
+        action: "Move the selected pixels (Select, Lasso or Magic wand)",
+      },
+      { keys: "Shift + select", action: "Add to the selection" },
       {
         keys: "Alt + drag inside",
         action: "Move a copy of the selected pixels",

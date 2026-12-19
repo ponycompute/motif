@@ -25,16 +25,17 @@ import { PalettePanel } from "./features/palette/palette-panel";
 import { PreviewPanel } from "./features/preview/preview-panel";
 import {
   clearWrites,
-  clipToCanvas,
   type Floating,
-  floatingBounds,
+  floatingSelection,
   floatingWrites,
   isGridEmpty,
-  liftGrid,
+  liftFloating,
+  liftSelection,
   TRANSFORM_LABELS,
   type Transform,
   transformFloating,
 } from "./features/selection/floating";
+import type { Selection } from "./features/selection/mask";
 import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
@@ -54,7 +55,7 @@ import {
 } from "./features/tools/brush";
 import { ToolOptions } from "./features/tools/tool-options";
 import { ToolRail } from "./features/tools/tool-rail";
-import { type Tool, toolForKey } from "./features/tools/tools";
+import { isSelectTool, type Tool, toolForKey } from "./features/tools/tools";
 import { IconButton } from "./features/ui/icon-button";
 import { folderName, useWindowTitleBar } from "./features/window/title-bar";
 
@@ -89,7 +90,18 @@ export function App({
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   const [selectedFrame, setSelectedFrame] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [selection, setSelection] = useState<Rect | null>(null);
+  const [selection, setSelectionRect] = useState<Rect | null>(null);
+  /** Lasso and wand selections: which pixels of `selection` are in it. */
+  const [selectionMask, setSelectionMask] = useState<Uint8Array | null>(null);
+  const setSelection = (rect: Rect | null, mask: Uint8Array | null = null) => {
+    setSelectionRect(rect);
+    setSelectionMask(rect ? mask : null);
+  };
+  const applySelection = (next: Selection | null): void =>
+    setSelection(next?.rect ?? null, next?.mask ?? null);
+  const currentSelection: Selection | null = selection
+    ? { rect: selection, mask: selectionMask }
+    : null;
   const [floating, setFloatingState] = useState<Floating | null>(null);
   const [brush, setBrush] = useState<BrushOptions>(DEFAULT_BRUSH);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
@@ -163,9 +175,7 @@ export function App({
   const setFloating = (next: Floating | null): void => {
     setFloatingState(next);
     if (next && sprite) {
-      setSelection(
-        clipToCanvas(floatingBounds(next), sprite.width, sprite.height),
-      );
+      applySelection(floatingSelection(next, sprite.width, sprite.height));
     }
   };
 
@@ -188,18 +198,16 @@ export function App({
     if (writes.length > 0) {
       client.submitStroke(floating.label, floating.target, writes);
     }
-    setSelection(
-      clipToCanvas(floatingBounds(floating), sprite.width, sprite.height),
-    );
+    applySelection(floatingSelection(floating, sprite.width, sprite.height));
   };
 
   const cancelFloating = (): void => {
     setFloatingState(null);
-    setSelection(floating?.source ?? null);
+    setSelection(floating?.source ?? null, floating?.sourceMask ?? null);
   };
 
   const changeTool = (next: Tool): void => {
-    if (floating && next !== "select" && next !== "hand") {
+    if (floating && !isSelectTool(next) && next !== "hand") {
       commitFloating();
     }
     setTool(next);
@@ -221,13 +229,14 @@ export function App({
       if (!sprite || !activeCel) {
         return false;
       }
-      const rect = selection ?? {
-        x: 0,
-        y: 0,
-        width: sprite.width,
-        height: sprite.height,
-      };
-      clipboardRef.current = liftGrid(activeCel.pixels, sprite.width, rect);
+      clipboardRef.current = liftSelection(
+        activeCel.pixels,
+        sprite.width,
+        currentSelection ?? {
+          rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
+          mask: null,
+        },
+      );
       return true;
     },
     /** Erases the selection, or the floating pixels and the place they came from. */
@@ -238,11 +247,14 @@ export function App({
       if (floating) {
         setFloatingState(null);
         const cel = sprite.cels.get(celKey(floating.target));
-        const source =
-          floating.source &&
-          clipToCanvas(floating.source, sprite.width, sprite.height);
+        const { source } = floating;
         if (cel && source) {
-          const writes = clearWrites(cel.pixels, sprite.width, source);
+          const writes = clearWrites(
+            cel.pixels,
+            sprite.width,
+            source,
+            floating.sourceMask,
+          );
           if (writes.length > 0) {
             client.submitStroke(label, floating.target, writes);
           }
@@ -250,7 +262,12 @@ export function App({
         return;
       }
       if (selection && activeCel) {
-        const writes = clearWrites(activeCel.pixels, sprite.width, selection);
+        const writes = clearWrites(
+          activeCel.pixels,
+          sprite.width,
+          selection,
+          selectionMask,
+        );
         if (writes.length > 0) {
           client.submitStroke(label, target, writes);
         }
@@ -310,21 +327,18 @@ export function App({
       if (!sprite || !activeCel) {
         return;
       }
-      const rect = selection ?? {
-        x: 0,
-        y: 0,
-        width: sprite.width,
-        height: sprite.height,
-      };
       const turned = transformFloating(
-        {
+        liftFloating(
+          activeCel.pixels,
+          sprite.width,
+          currentSelection ?? {
+            rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
+            mask: null,
+          },
           target,
-          grid: liftGrid(activeCel.pixels, sprite.width, rect),
-          x: rect.x,
-          y: rect.y,
-          source: rect,
-          label: TRANSFORM_LABELS[transform],
-        },
+          false,
+          TRANSFORM_LABELS[transform],
+        ),
         transform,
       );
       const writes = floatingWrites(
@@ -337,9 +351,7 @@ export function App({
         client.submitStroke(turned.label, target, writes);
       }
       if (selection) {
-        setSelection(
-          clipToCanvas(floatingBounds(turned), sprite.width, sprite.height),
-        );
+        applySelection(floatingSelection(turned, sprite.width, sprite.height));
       }
     },
     /** Arrow keys: moves floating pixels, or lifts the selection's pixels and moves them. */
@@ -348,17 +360,17 @@ export function App({
         setFloating({ ...floating, x: floating.x + dx, y: floating.y + dy });
         return true;
       }
-      if (tool !== "select" || !selection || !sprite || !activeCel) {
+      if (!isSelectTool(tool) || !currentSelection || !sprite || !activeCel) {
         return false;
       }
-      setFloating({
+      const lifted = liftFloating(
+        activeCel.pixels,
+        sprite.width,
+        currentSelection,
         target,
-        grid: liftGrid(activeCel.pixels, sprite.width, selection),
-        x: selection.x + dx,
-        y: selection.y + dy,
-        source: selection,
-        label: "Move selection",
-      });
+        false,
+      );
+      setFloating({ ...lifted, x: lifted.x + dx, y: lifted.y + dy });
       return true;
     },
     selectAll(): void {
@@ -538,7 +550,7 @@ export function App({
         if (actions.floating) {
           actions.cancel();
         } else {
-          setSelection(null);
+          actions.deselect();
         }
       } else if (key === "+" || key === "=") {
         view.zoom(1);
@@ -761,8 +773,8 @@ export function App({
           panning={spaceHeld}
           primary={primary}
           secondary={secondary}
-          selection={selection}
-          onSelectionChange={setSelection}
+          selection={currentSelection}
+          onSelectionChange={applySelection}
           brush={brush}
           floating={floating}
           onFloatingChange={setFloating}
@@ -785,6 +797,7 @@ export function App({
             <PreviewPanel sprite={sprite} revision={state.revision} />
             <PalettePanel
               client={client}
+              sprite={sprite}
               palette={sprite.palette}
               primary={primary}
               secondary={secondary}

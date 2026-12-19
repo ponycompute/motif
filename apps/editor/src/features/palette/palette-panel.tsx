@@ -1,11 +1,13 @@
-import { COMPACT_ALPHABET, type Palette } from "@motif/core";
-import { Plus } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { COMPACT_ALPHABET, type Palette, type Sprite } from "@motif/core";
+import { Plus, SwatchBook } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
+import { PaletteDialog } from "./palette-dialog";
 
 interface PalettePanelProps {
   client: DocumentClient;
+  sprite: Sprite;
   palette: Palette;
   primary: number;
   secondary: number;
@@ -148,12 +150,14 @@ const opaque = (color: string): string => color.slice(0, 7);
 
 export function PalettePanel({
   client,
+  sprite,
   palette,
   primary,
   secondary,
   onPick,
 }: PalettePanelProps) {
   const primaryColor = palette.colors[primary] ?? "#00000000";
+  const [dialogOpen, setDialogOpen] = useState(false);
   const recolor = (next: string): void =>
     client.submit(`Recolour ${primary}`, [
       { type: "set_palette_color", index: primary, color: next },
@@ -166,6 +170,13 @@ export function PalettePanel({
           {palette.colors.length - 1}{" "}
           {palette.colors.length === 2 ? "colour" : "colours"}
         </span>
+        <IconButton
+          icon={SwatchBook}
+          label="Palettes: presets, open or save a palette file"
+          size={14}
+          className="compact"
+          onClick={() => setDialogOpen(true)}
+        />
         <AddColorButton
           startColor={primary === 0 ? "#ffffff" : opaque(primaryColor)}
           onAdd={(color) => {
@@ -223,6 +234,13 @@ export function PalettePanel({
             onCommit={recolor}
           />
         </div>
+      )}
+      {dialogOpen && (
+        <PaletteDialog
+          client={client}
+          sprite={sprite}
+          onClose={() => setDialogOpen(false)}
+        />
       )}
     </section>
   );
