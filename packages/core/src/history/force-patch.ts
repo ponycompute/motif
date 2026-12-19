@@ -1,4 +1,5 @@
 import type { Patch } from "../ops/op";
+import { restoreCels } from "../sprite/cel-links";
 import type { Sprite } from "../sprite/sprite";
 import { restoreStructure } from "../structure/structure";
 
@@ -38,9 +39,7 @@ export function forcePatch(
       for (const cel of toDelete) {
         sprite.cels.delete(cel.key);
       }
-      for (const cel of toRestore) {
-        sprite.cels.set(cel.key, { pixels: cel.pixels.slice() });
-      }
+      restoreCels(sprite.cels, toRestore);
       restoreStructure(sprite, patch[side]);
       return;
     }

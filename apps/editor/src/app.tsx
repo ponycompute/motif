@@ -38,6 +38,13 @@ import {
 import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
+import {
+  type CelBlock,
+  type CelRange,
+  copyCels,
+  pasteCelOps,
+  rangeSize,
+} from "./features/timeline/frame-ops";
 import { Timeline } from "./features/timeline/timeline";
 import { usePlayback } from "./features/timeline/use-playback";
 import {
@@ -87,6 +94,12 @@ export function App({
   const [brush, setBrush] = useState<BrushOptions>(DEFAULT_BRUSH);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
   const clipboardRef = useRef<PixelGrid | null>(null);
+  /** Cels copied from the timeline, and whether they, not pixels, were copied last. */
+  const celClipboardRef = useRef<CelBlock | null>(null);
+  const pasteCelsRef = useRef(false);
+  const [loopTag, setLoopTag] = useState<string | null>(null);
+  const [speed, setSpeed] = useState(1);
+  const [celRange, setCelRange] = useState<CelRange | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [dialog, setDialog] = useState<"new" | "size" | "settings" | null>(
     null,
@@ -113,7 +126,16 @@ export function App({
   const secondary = secondaryChoice < paletteSize ? secondaryChoice : 0;
   const frameCount = sprite?.frames.length ?? 0;
   const canPlay = frameCount > 1;
-  const playingFrame = usePlayback(sprite, playing && canPlay, activeFrame);
+  const playingFrame = usePlayback(sprite, playing && canPlay, activeFrame, {
+    loopTag,
+    speed,
+  });
+  // A range holds positions, which mean other cels once layers or frames change.
+  const shapeKey = `${sprite?.id}:${sprite?.layers.map((layer) => layer.id).join(",")}:${sprite?.frames.map((frame) => frame.id).join(",")}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: shapeKey stands for the layer and frame order.
+  useEffect(() => {
+    setCelRange(null);
+  }, [shapeKey]);
   const frameIndex =
     sprite?.frames.findIndex(
       (frame) => frame.id === (playingFrame ?? activeFrame),
@@ -187,8 +209,15 @@ export function App({
     copy(): boolean {
       if (floating) {
         clipboardRef.current = floating.grid;
+        pasteCelsRef.current = false;
         return true;
       }
+      if (sprite && celRange && rangeSize(celRange) > 1) {
+        celClipboardRef.current = copyCels(sprite, celRange);
+        pasteCelsRef.current = true;
+        return true;
+      }
+      pasteCelsRef.current = false;
       if (!sprite || !activeCel) {
         return false;
       }
@@ -228,11 +257,29 @@ export function App({
       }
     },
     cut(): void {
+      if (celRange && rangeSize(celRange) > 1) {
+        return;
+      }
       if ((floating || selection) && edit.copy()) {
         edit.erase("Cut");
       }
     },
     paste(): void {
+      const cels = celClipboardRef.current;
+      if (pasteCelsRef.current && cels && sprite) {
+        if (floating) {
+          commitFloating();
+        }
+        const ops = pasteCelOps(sprite, cels, {
+          layer: sprite.layers.findIndex((layer) => layer.id === activeLayer),
+          frame: sprite.frames.findIndex((frame) => frame.id === activeFrame),
+        });
+        if (ops.length > 0) {
+          const count = cels.rows.length * (cels.rows[0]?.length ?? 0);
+          client.submit(`Paste ${count} cels`, ops);
+        }
+        return;
+      }
       const grid = clipboardRef.current;
       if (!grid || !sprite || isGridEmpty(grid)) {
         return;
@@ -769,6 +816,16 @@ export function App({
             }
           }}
           onTogglePlay={() => setPlaying((value) => !value)}
+          loopTag={
+            loopTag && sprite.tags.some((tag) => tag.name === loopTag)
+              ? loopTag
+              : null
+          }
+          onLoopTagChange={setLoopTag}
+          speed={speed}
+          onSpeedChange={setSpeed}
+          range={celRange}
+          onRangeChange={setCelRange}
           onToggleOnion={() =>
             client.updateSettings({
               onion: { enabled: !settings.onion.enabled },

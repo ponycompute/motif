@@ -1,4 +1,9 @@
-import { flattenFrame, MotifError, type Sprite } from "@motif/core";
+import {
+  flattenFrame,
+  MotifError,
+  type Sprite,
+  type TagDirection,
+} from "@motif/core";
 
 export interface SpriteSheetOptions {
   /** Whole-number enlargement, nearest neighbour. Defaults to 1. */
@@ -39,7 +44,7 @@ export interface SpriteSheetMetadata {
       name: string;
       from: number;
       to: number;
-      direction: "forward";
+      direction: TagDirection;
     }[];
   };
 }
@@ -125,7 +130,14 @@ export function buildSpriteSheet(
         const from = frames.findIndex((frame) => frame.id === tag.fromFrame);
         const to = frames.findIndex((frame) => frame.id === tag.toFrame);
         return from >= 0 && to >= 0
-          ? [{ name: tag.name, from, to, direction: "forward" as const }]
+          ? [
+              {
+                name: tag.name,
+                from,
+                to,
+                direction: tag.direction ?? "forward",
+              },
+            ]
           : [];
       }),
     },

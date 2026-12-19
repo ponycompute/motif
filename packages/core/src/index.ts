@@ -47,6 +47,13 @@ export {
   serializeSprite,
 } from "./serialize/sprite-json";
 export {
+  linkedKeys,
+  linkRoot,
+  linkTarget,
+  type RestorableCel,
+  restoreCels,
+} from "./sprite/cel-links";
+export {
   anchorOffset,
   CANVAS_ANCHORS,
   type CanvasAnchor,
@@ -69,8 +76,11 @@ export {
   MAX_PALETTE_SIZE,
   MAX_SPRITE_SIZE,
   type Palette,
+  playOrder,
   type Sprite,
+  TAG_DIRECTIONS,
   type Tag,
+  type TagDirection,
   TRANSPARENT,
   TRANSPARENT_COLOR,
 } from "./sprite/sprite";

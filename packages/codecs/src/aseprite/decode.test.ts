@@ -388,6 +388,9 @@ describe("indexed files", () => {
     });
     expect(warnings).toEqual([]);
     expect(sprite.palette.colors).toEqual(["#00000000", "#ff0000", "#0000ff"]);
+    // Frames 1 and 2 share a palette, so they stay linked; frame 3's colours differ.
+    expect(sprite.cels.get("L1:F2")).toBe(sprite.cels.get("L1:F1"));
+    expect(sprite.cels.get("L1:F3")).not.toBe(sprite.cels.get("L1:F1"));
     const dot = (color: Color) =>
       composite(2, 1, [{ canvas: new Canvas(2, 1).set(1, 0, color) }]);
     expectFrame(sprite, "F1", dot(RED));
@@ -507,16 +510,12 @@ describe("linked cels", () => {
     ],
   };
 
-  test("show the linked image but own separate pixels", () => {
+  test("stay linked: they share one cel, so drawing on one draws on both", () => {
     const { sprite, warnings } = decode(spec);
     const first = sprite.cels.get("L1:F1");
     const second = sprite.cels.get("L1:F2");
     expect([...(second?.pixels ?? [])]).toEqual([0, 0, 0, 1]);
-    expect(second?.pixels).not.toBe(first?.pixels);
-    if (first) {
-      first.pixels[0] = 1;
-    }
-    expect(second?.pixels[0]).toBe(0);
+    expect(second).toBe(first);
     expect([...(sprite.cels.get("L1:F3")?.pixels ?? [])]).toEqual([0, 0, 0, 0]);
     expect(warnings).toEqual([
       'The linked cel on layer "a", frame 3 points at a cel that does not exist, so it was imported empty.',
@@ -615,7 +614,7 @@ describe("groups", () => {
   });
 });
 
-test("tags keep their frames; directions, repeats and name clashes are reported", () => {
+test("tags keep their frames and directions; repeats, reverse ping-pong and name clashes are reported", () => {
   const { sprite, warnings } = decode({
     width: 1,
     height: 1,
@@ -628,19 +627,25 @@ test("tags keep their frames; directions, repeats and name clashes are reported"
       { name: "idle", from: 2, to: 2, direction: 2, repeat: 3 },
       { name: "", from: 0, to: 0 },
       { name: "far", from: 1, to: 9 },
+      { name: "bounce", from: 0, to: 2, direction: 3 },
     ],
   });
   expect(sprite.tags).toEqual([
     { name: "idle", fromFrame: "F1", toFrame: "F2" },
-    { name: "walk", fromFrame: "F2", toFrame: "F3" },
-    { name: "idle 2", fromFrame: "F3", toFrame: "F3" },
+    { name: "walk", fromFrame: "F2", toFrame: "F3", direction: "reverse" },
+    {
+      name: "idle 2",
+      fromFrame: "F3",
+      toFrame: "F3",
+      direction: "pingpong",
+    },
     { name: "Tag", fromFrame: "F1", toFrame: "F1" },
     { name: "far", fromFrame: "F2", toFrame: "F3" },
+    { name: "bounce", fromFrame: "F1", toFrame: "F3", direction: "pingpong" },
   ]);
   expect(warnings).toEqual([
-    'Tag "walk" plays reverse; Motif tags always play forward.',
-    'Tag "idle" plays ping-pong; Motif tags always play forward.',
     'Tag "idle" repeats 3 times; Motif tags have no repeat count.',
+    'Tag "bounce" plays reverse ping-pong; Motif has no reverse ping-pong, so it plays ping-pong.',
     'More than one tag was named "idle"; this one is now "idle 2".',
     'A tag had no name; it is now "Tag".',
   ]);

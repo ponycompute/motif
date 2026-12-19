@@ -1,6 +1,11 @@
 import type { Point, Rect } from "../geometry/rect";
 import type { CanvasAnchor } from "../sprite/resize";
-import type { CelKey, CelTarget, ExportTarget } from "../sprite/sprite";
+import type {
+  CelKey,
+  CelTarget,
+  ExportTarget,
+  TagDirection,
+} from "../sprite/sprite";
 import type { Structure } from "../structure/structure";
 
 /** A rectangle of palette indices, row-major. */
@@ -75,12 +80,42 @@ export type StructureOp =
       opacity?: number;
     }
   | { type: "move_layer"; layer: string; index: number }
-  /** `index` defaults to the end. With `copyOf`, every layer's cel is copied from that frame. */
-  | { type: "add_frame"; index?: number; copyOf?: string; durationMs?: number }
+  /**
+   * `index` defaults to the end. With `copyOf`, every layer's cel is copied from that frame;
+   * with `linked` too, the new cels are linked to those instead of copied.
+   */
+  | {
+      type: "add_frame";
+      index?: number;
+      copyOf?: string;
+      linked?: boolean;
+      durationMs?: number;
+    }
   | { type: "remove_frame"; frame: string }
+  /**
+   * Links one layer's cels on these frames: they all show the first frame's pixels, and
+   * drawing on any of them draws on all.
+   */
+  | { type: "link_cels"; layer: string; frames: string[] }
+  /** Gives a linked cel its own copy of its pixels, so it can be drawn on alone. */
+  | { type: "unlink_cel"; layer: string; frame: string }
   | { type: "update_frame"; frame: string; durationMs: number }
-  /** Names a run of frames, such as "walk". Replaces a tag of the same name. */
-  | { type: "set_tag"; name: string; fromFrame: string; toFrame: string }
+  /**
+   * Moves a frame, with its cels, to `index` in the timeline. Tags stay over the same
+   * positions, so a tag covers whichever frames now sit there.
+   */
+  | { type: "move_frame"; frame: string; index: number }
+  /**
+   * Names a run of frames, such as "walk". Replaces a tag of the same name; a direction left
+   * out keeps that tag's direction, or is forward for a new tag.
+   */
+  | {
+      type: "set_tag";
+      name: string;
+      fromFrame: string;
+      toFrame: string;
+      direction?: TagDirection;
+    }
   | { type: "remove_tag"; name: string }
   /**
    * Changes the canvas size. Every cel keeps its pixels, with the old canvas placed by
@@ -120,6 +155,8 @@ export interface PalettePatch {
 export interface CelSnapshot {
   key: CelKey;
   pixels: Uint8Array;
+  /** Set when the cel shared its pixels with the cel under this key (a linked cel). */
+  linkedTo?: CelKey;
 }
 
 /** A change to layers, frames or tags, with the cels it created and destroyed. */

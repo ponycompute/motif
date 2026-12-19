@@ -6,6 +6,7 @@ import {
   formatTextGrid,
   MAX_SPRITE_SIZE,
   readRegion,
+  type Sprite,
   textGridModeFor,
 } from "@motif/core";
 import { z } from "zod";
@@ -21,6 +22,27 @@ import {
   respond,
   text,
 } from "./shared";
+
+/** One line per layer with linked cels, such as "Linked cels on L1: F1=F3=F4". */
+function describeLinks(sprite: Sprite): string[] {
+  const lines: string[] = [];
+  for (const layer of sprite.layers) {
+    const groups = new Map<unknown, string[]>();
+    for (const frame of sprite.frames) {
+      const cel = sprite.cels.get(`${layer.id}:${frame.id}`);
+      if (cel) {
+        groups.set(cel, [...(groups.get(cel) ?? []), frame.id]);
+      }
+    }
+    const linked = [...groups.values()].filter((frames) => frames.length > 1);
+    if (linked.length > 0) {
+      lines.push(
+        `Linked cels on ${layer.id} (drawing on one changes the others): ${linked.map((frames) => frames.join("=")).join(", ")}`,
+      );
+    }
+  }
+  return lines;
+}
 
 export function registerReadTools(
   server: McpServer,
@@ -57,7 +79,8 @@ export function registerReadTools(
             "Origin is the top-left pixel; x grows right, y grows down.",
             `Layers (bottom first): ${sprite.layers.map((layer) => `${layer.id} "${layer.name}"${layer.visible ? "" : " (hidden)"}`).join(", ")}`,
             `Frames: ${sprite.frames.map((frame) => `${frame.id} (${frame.durationMs} ms)`).join(", ")}`,
-            `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}`).join(", ") || "none"}`,
+            ...describeLinks(sprite),
+            `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}${tag.direction && tag.direction !== "forward" ? ` (${tag.direction})` : ""}`).join(", ") || "none"}`,
             `Palette (index, grid ${mode === "compact" ? "character" : "cell"}, colour):`,
             ...palette,
             `History: ${session.getHistory().length} transactions, latest seq ${session.getSeq()}.`,

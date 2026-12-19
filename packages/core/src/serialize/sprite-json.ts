@@ -1,5 +1,6 @@
 import { MotifError } from "../errors";
 import type {
+  Cel,
   CelKey,
   ExportTarget,
   Frame,
@@ -20,7 +21,10 @@ export interface SpriteJson {
   palette: string[];
   layers: Layer[];
   frames: Frame[];
+  /** Pixels of each cel, except linked cels, which are listed in `links` instead. */
   cels: Record<string, string>;
+  /** Linked cels: each key here shares the pixels of the cel under its value. */
+  links?: Record<string, string>;
   tags: Tag[];
   /** Absent in documents saved before export targets existed. */
   exportTargets?: ExportTarget[];
@@ -30,8 +34,16 @@ export interface SpriteJson {
 
 export function serializeSprite(sprite: Sprite): SpriteJson {
   const cels: Record<string, string> = {};
+  const links: Record<string, string> = {};
+  const roots = new Map<Cel, CelKey>();
   for (const [key, cel] of sprite.cels) {
-    cels[key] = bytesToBase64(cel.pixels);
+    const root = roots.get(cel);
+    if (root) {
+      links[key] = root;
+    } else {
+      roots.set(cel, key);
+      cels[key] = bytesToBase64(cel.pixels);
+    }
   }
   return {
     version: 1,
@@ -44,6 +56,7 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
     layers: sprite.layers.map((layer) => ({ ...layer })),
     frames: sprite.frames.map((frame) => ({ ...frame })),
     cels,
+    ...(Object.keys(links).length > 0 ? { links } : {}),
     tags: sprite.tags.map((tag) => ({ ...tag })),
     exportTargets: sprite.exportTargets.map((target) => ({ ...target })),
     nextLayerNumber: sprite.nextLayerNumber,
@@ -68,6 +81,16 @@ export function deserializeSprite(json: SpriteJson): Sprite {
       );
     }
     cels.set(key as CelKey, { pixels });
+  }
+  for (const [key, root] of Object.entries(json.links ?? {})) {
+    const cel = cels.get(root as CelKey);
+    if (!cel) {
+      throw new MotifError(
+        "invalid_argument",
+        `Cel ${key} is linked to ${root}, which has no pixels.`,
+      );
+    }
+    cels.set(key as CelKey, cel);
   }
   return {
     id: json.id,

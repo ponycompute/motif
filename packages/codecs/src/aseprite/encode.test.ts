@@ -38,7 +38,13 @@ function knight(): Sprite {
       target: { layer: "L1", frame: "F3" },
       pixels: [{ x: 5, y: 0, color: 2 }],
     },
-    { type: "set_tag", name: "idle", fromFrame: "F1", toFrame: "F2" },
+    {
+      type: "set_tag",
+      name: "idle",
+      fromFrame: "F1",
+      toFrame: "F2",
+      direction: "reverse",
+    },
     { type: "set_tag", name: "hit", fromFrame: "F3", toFrame: "F3" },
   ]);
   return sprite;
@@ -256,4 +262,22 @@ test("an aseprite export target writes the whole sprite as one file", () => {
     "art/knight.aseprite",
   ]);
   expect(rendered.files[0].bytes).toEqual(encodeAseprite(sprite));
+});
+
+test("linked cels are written as links and read back linked", () => {
+  const original = knight();
+  applyOps(original, [
+    { type: "link_cels", layer: "L1", frames: ["F1", "F3"] },
+  ]);
+  const { sprite, warnings } = decodeAseprite(encodeAseprite(original), {
+    id: "copy",
+    name: "knight",
+  });
+  expect(warnings).toEqual([]);
+  const first = sprite.cels.get(celKey({ layer: "L1", frame: "F1" }));
+  expect(sprite.cels.get(celKey({ layer: "L1", frame: "F3" }))).toBe(first);
+  expect([...(first?.pixels ?? [])]).toEqual([
+    ...(original.cels.get(celKey({ layer: "L1", frame: "F1" }))?.pixels ?? []),
+  ]);
+  expect(sprite.cels.get(celKey({ layer: "L1", frame: "F2" }))).not.toBe(first);
 });

@@ -10,6 +10,7 @@ import {
   MAX_SPRITE_SIZE,
   MotifError,
   type Tag,
+  type TagDirection,
 } from "@motif/core";
 import { indexColors } from "./index-colors";
 import type { RgbaPatch } from "./rgba-patch";
@@ -19,6 +20,7 @@ import type { ImportWarnings } from "./warnings";
 const MIN_DURATION_MS = 1;
 const MAX_DURATION_MS = 60_000;
 
+/** The same DraftCel object on several frames of a layer imports as linked cels. */
 export interface DraftCel {
   patch: RgbaPatch;
   /** 0 to 1. */
@@ -39,6 +41,7 @@ export interface DraftTag {
   /** Zero-based, inclusive. */
   from: number;
   to: number;
+  direction?: TagDirection;
 }
 
 /** A decoded file in format-neutral terms, ready to become a Motif sprite. */
@@ -163,7 +166,14 @@ function buildTags(
       warnings.add(`A tag had no name; it is now "${name}".`);
     }
     taken.add(name);
-    result.push({ name, fromFrame: frames[from].id, toFrame: frames[to].id });
+    result.push({
+      name,
+      fromFrame: frames[from].id,
+      toFrame: frames[to].id,
+      ...(tag.direction && tag.direction !== "forward"
+        ? { direction: tag.direction }
+        : {}),
+    });
   }
   return result;
 }
@@ -221,9 +231,16 @@ export function buildSprite(
   }));
   const cels = new Map<CelKey, Cel>();
   draftLayers.forEach((draftLayer, layerIndex) => {
+    const built = new Map<DraftCel, Cel>();
     frames.forEach((frame, frameIndex) => {
-      const pixels = new Uint8Array(width * height);
       const cel = draftLayer.cels[frameIndex];
+      const key = celKey({ layer: layers[layerIndex].id, frame: frame.id });
+      const linked = cel && built.get(cel);
+      if (linked) {
+        cels.set(key, linked);
+        return;
+      }
+      const pixels = new Uint8Array(width * height);
       const source = cel && indexed.indices.get(cel.patch);
       if (cel && source) {
         const { x, y, width: patchWidth, height: patchHeight } = cel.patch;
@@ -234,9 +251,11 @@ export function buildSprite(
           );
         }
       }
-      cels.set(celKey({ layer: layers[layerIndex].id, frame: frame.id }), {
-        pixels,
-      });
+      const made = { pixels };
+      if (cel) {
+        built.set(cel, made);
+      }
+      cels.set(key, made);
     });
   });
 

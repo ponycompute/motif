@@ -1,5 +1,6 @@
 import { MotifError } from "../errors";
 import { validateExportTarget } from "../export/export-target";
+import { linkedKeys, linkTarget } from "../sprite/cel-links";
 import {
   anchorOffset,
   requireCanvasSize,
@@ -11,6 +12,8 @@ import {
   celKey,
   DEFAULT_FRAME_DURATION_MS,
   type Sprite,
+  TAG_DIRECTIONS,
+  type Tag,
 } from "../sprite/sprite";
 import { captureStructure, structuresEqual } from "../structure/structure";
 import type { CelSnapshot, StructureOp, StructurePatch } from "./op";
@@ -159,7 +162,11 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           sprite.cels.get(celKey({ layer: layer.id, frame: source.id }));
         sprite.cels.set(
           celKey({ layer: layer.id, frame: id }),
-          copied ? { pixels: copied.pixels.slice() } : blank(),
+          copied
+            ? op.linked
+              ? copied
+              : { pixels: copied.pixels.slice() }
+            : blank(),
         );
       }
       return;
@@ -201,6 +208,63 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       frame.durationMs = op.durationMs;
       return;
     }
+    case "link_cels": {
+      requireLayerIndex(sprite, op.type, op.layer);
+      if (
+        op.frames.length < 2 ||
+        new Set(op.frames).size !== op.frames.length
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          "link_cels: give at least two different frames.",
+        );
+      }
+      for (const frame of op.frames) {
+        requireFrameIndex(sprite, op.type, frame);
+      }
+      const source = sprite.cels.get(
+        celKey({ layer: op.layer, frame: op.frames[0] }),
+      );
+      if (!source) {
+        throw new MotifError(
+          "cel_not_found",
+          `link_cels: layer "${op.layer}" has no cel on frame "${op.frames[0]}".`,
+        );
+      }
+      for (const frame of op.frames.slice(1)) {
+        sprite.cels.set(celKey({ layer: op.layer, frame }), source);
+      }
+      return;
+    }
+    case "unlink_cel": {
+      requireLayerIndex(sprite, op.type, op.layer);
+      requireFrameIndex(sprite, op.type, op.frame);
+      const key = celKey({ layer: op.layer, frame: op.frame });
+      const cel = sprite.cels.get(key);
+      if (cel && linkedKeys(sprite.cels, key).length > 0) {
+        sprite.cels.set(key, { pixels: cel.pixels.slice() });
+      }
+      return;
+    }
+    case "move_frame": {
+      const from = requireFrameIndex(sprite, op.type, op.frame);
+      const to = requirePosition(op.type, op.index, sprite.frames.length - 1);
+      if (from === to) {
+        return;
+      }
+      const positions = sprite.tags.map((tag) => ({
+        from: sprite.frames.findIndex((frame) => frame.id === tag.fromFrame),
+        to: sprite.frames.findIndex((frame) => frame.id === tag.toFrame),
+      }));
+      const [moved] = sprite.frames.splice(from, 1);
+      sprite.frames.splice(to, 0, moved);
+      sprite.tags = sprite.tags.map((tag, index) => ({
+        ...tag,
+        fromFrame: sprite.frames[positions[index].from]?.id ?? tag.fromFrame,
+        toFrame: sprite.frames[positions[index].to]?.id ?? tag.toFrame,
+      }));
+      return;
+    }
     case "set_tag": {
       const from = requireFrameIndex(sprite, op.type, op.fromFrame);
       const to = requireFrameIndex(sprite, op.type, op.toFrame);
@@ -216,14 +280,26 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           `set_tag: fromFrame "${op.fromFrame}" comes after toFrame "${op.toFrame}".`,
         );
       }
-      const tag = {
-        name: op.name,
-        fromFrame: op.fromFrame,
-        toFrame: op.toFrame,
-      };
+      if (
+        op.direction !== undefined &&
+        !TAG_DIRECTIONS.includes(op.direction)
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tag: direction must be one of ${TAG_DIRECTIONS.join(", ")}.`,
+        );
+      }
       const existing = sprite.tags.findIndex(
         (candidate) => candidate.name === op.name,
       );
+      const direction =
+        op.direction ?? sprite.tags[existing]?.direction ?? "forward";
+      const tag: Tag = {
+        name: op.name,
+        fromFrame: op.fromFrame,
+        toFrame: op.toFrame,
+        ...(direction === "forward" ? {} : { direction }),
+      };
       if (existing >= 0) {
         sprite.tags[existing] = tag;
       } else {
@@ -260,11 +336,16 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         return;
       }
       const offset = anchorOffset(op.anchor ?? "center", from, to);
+      // New cel objects, so the patch records the old pixels and the new ones. Linked cels
+      // stay linked: each old cel becomes one new cel.
+      const resized = new Map<Cel, Cel>();
       for (const [key, cel] of sprite.cels) {
-        // A new cel object, so the patch records the old pixels and the new ones.
-        sprite.cels.set(key, {
-          pixels: resizePixels(cel.pixels, from, to, offset),
-        });
+        let next = resized.get(cel);
+        if (!next) {
+          next = { pixels: resizePixels(cel.pixels, from, to, offset) };
+          resized.set(cel, next);
+        }
+        sprite.cels.set(key, next);
       }
       sprite.width = to.width;
       sprite.height = to.height;
@@ -305,6 +386,21 @@ function mutate(sprite: Sprite, op: StructureOp): void {
   }
 }
 
+/** The link a snapshot records, pointing where possible at a cel the other side also has. */
+function linkField(
+  cels: ReadonlyMap<CelKey, Cel>,
+  key: CelKey,
+  other: ReadonlyMap<CelKey, Cel>,
+): { linkedTo?: CelKey } {
+  const cel = cels.get(key);
+  const linkedTo = linkTarget(
+    cels,
+    key,
+    (partner) => other.get(partner) === cel,
+  );
+  return linkedTo ? { linkedTo } : {};
+}
+
 export function applyStructureOp(
   sprite: Sprite,
   op: StructureOp,
@@ -318,13 +414,21 @@ export function applyStructureOp(
   const celsAdded: CelSnapshot[] = [];
   for (const [key, cel] of sprite.cels) {
     if (celsBefore.get(key) !== cel) {
-      celsAdded.push({ key, pixels: cel.pixels.slice() });
+      celsAdded.push({
+        key,
+        pixels: cel.pixels.slice(),
+        ...linkField(sprite.cels, key, celsBefore),
+      });
     }
   }
   const celsRemoved: CelSnapshot[] = [];
   for (const [key, cel] of celsBefore) {
     if (sprite.cels.get(key) !== cel) {
-      celsRemoved.push({ key, pixels: cel.pixels });
+      celsRemoved.push({
+        key,
+        pixels: cel.pixels,
+        ...linkField(celsBefore, key, sprite.cels),
+      });
     }
   }
   if (

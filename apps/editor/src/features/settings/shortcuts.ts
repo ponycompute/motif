@@ -67,6 +67,16 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     items: [
       { keys: ",  /  .", action: "Previous / next frame" },
       { keys: "Enter", action: "Play or pause (when nothing is being moved)" },
+      {
+        keys: "Shift + click",
+        action: "Select a run of frames or cels in the timeline",
+      },
+      {
+        keys: "Drag a frame number",
+        action: "Move the frame, or the selected run",
+      },
+      { keys: `${MOD}C  /  ${MOD}V`, action: "Copy / paste the selected cels" },
+      { keys: "Click a tag", action: "Loop it; double-click to edit" },
     ],
   },
   {

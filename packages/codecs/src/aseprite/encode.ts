@@ -1,4 +1,9 @@
-import { celKey, parseHexColor, type Sprite } from "@motif/core";
+import {
+  celKey,
+  parseHexColor,
+  type Sprite,
+  type TagDirection,
+} from "@motif/core";
 import { zlibSync } from "fflate";
 import { ByteWriter } from "./byte-writer";
 
@@ -20,6 +25,7 @@ const INDEXED_DEPTH = 8;
 const HEADER_LAYER_OPACITY_VALID = 1;
 const LAYER_VISIBLE = 1;
 const LAYER_EDITABLE = 2;
+const CEL_LINKED = 1;
 const CEL_COMPRESSED = 2;
 const PROFILE_SRGB = 1;
 /** Aseprite's own grid for a new sprite; it only affects the editor's snapping. */
@@ -75,6 +81,13 @@ function layerChunks(sprite: Sprite): Uint8Array[] {
   );
 }
 
+/** Aseprite's numbers for the directions a tag plays in. */
+const ASEPRITE_DIRECTIONS: Record<TagDirection, number> = {
+  forward: 0,
+  reverse: 1,
+  pingpong: 2,
+};
+
 function tagsChunk(sprite: Sprite): Uint8Array[] {
   if (sprite.tags.length === 0) {
     return [];
@@ -86,7 +99,7 @@ function tagsChunk(sprite: Sprite): Uint8Array[] {
     body
       .u16(indexOf(tag.fromFrame))
       .u16(indexOf(tag.toFrame))
-      .u8(0) // plays forward
+      .u8(ASEPRITE_DIRECTIONS[tag.direction ?? "forward"])
       .u16(0) // repeats for as long as it is played
       .zeros(10)
       .string(tag.name);
@@ -101,11 +114,34 @@ function celChunk(
   frameId: string,
 ): Uint8Array[] {
   const { width, height } = sprite;
-  const pixels = sprite.cels.get(
-    celKey({ layer: sprite.layers[layerIndex].id, frame: frameId }),
-  )?.pixels;
-  if (!pixels) {
+  const layerId = sprite.layers[layerIndex].id;
+  const cel = sprite.cels.get(celKey({ layer: layerId, frame: frameId }));
+  if (!cel) {
     return [];
+  }
+  const { pixels } = cel;
+  // A cel linked to one on an earlier frame is written as a link to that frame.
+  const frameIndex = sprite.frames.findIndex((frame) => frame.id === frameId);
+  const linkedFrame = sprite.frames.findIndex(
+    (frame, index) =>
+      index < frameIndex &&
+      sprite.cels.get(celKey({ layer: layerId, frame: frame.id })) === cel,
+  );
+  if (linkedFrame >= 0 && pixels.some((color) => color !== 0)) {
+    return [
+      chunk(
+        CHUNK_CEL,
+        new ByteWriter()
+          .u16(layerIndex)
+          .u16(0)
+          .u16(0)
+          .u8(255)
+          .u16(CEL_LINKED)
+          .u16(0)
+          .zeros(5)
+          .u16(linkedFrame),
+      ),
+    ];
   }
   let left = width;
   let top = height;
