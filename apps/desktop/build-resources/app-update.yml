@@ -1,0 +1,6 @@
+# Where the installed app's updater (electron-updater) looks for new versions: the GitHub
+# Releases of this repository. Copied into Motif.app/Contents/Resources by electron-builder.yml.
+provider: github
+owner: ponycompute
+repo: motif
+updaterCacheDirName: motif-updater
