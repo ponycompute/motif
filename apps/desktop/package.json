@@ -18,6 +18,7 @@
     "@motif/core": "workspace:*",
     "@motif/session": "workspace:*",
     "electron": "^45.5.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11"
   }
 }

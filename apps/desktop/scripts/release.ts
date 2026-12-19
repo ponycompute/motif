@@ -21,8 +21,17 @@
  *
  * Anything after `--` goes to electron-builder as it is.
  */
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { $ } from "bun";
@@ -98,13 +107,18 @@ async function builtApp(): Promise<string> {
  * The disk image people download: the app beside a link to /Applications, signed, notarized
  * and stapled, so it opens offline without a warning.
  */
+async function appVersion(): Promise<string> {
+  const { version } = JSON.parse(
+    await readFile(path.join(desktopDirectory, "package.json"), "utf8"),
+  ) as { version: string };
+  return version;
+}
+
 async function makeDmg(
   app: string,
   identity: SigningIdentity,
 ): Promise<string> {
-  const { version } = JSON.parse(
-    await readFile(path.join(desktopDirectory, "package.json"), "utf8"),
-  ) as { version: string };
+  const version = await appVersion();
   const dmg = path.join(releaseDirectory, `Motif-${version}-arm64.dmg`);
   const stage = await mkdtemp(path.join(tmpdir(), "motif-dmg-"));
   try {
@@ -121,6 +135,50 @@ async function makeDmg(
   await $`xcrun stapler validate ${dmg}`;
   await $`spctl --assess --type open --context context:primary-signature --verbose=2 ${dmg}`;
   return dmg;
+}
+
+async function fileEntry(file: string): Promise<{
+  url: string;
+  sha512: string;
+  size: number;
+}> {
+  const hash = createHash("sha512").update(await readFile(file));
+  return {
+    url: path.basename(file),
+    sha512: hash.digest("base64"),
+    size: (await stat(file)).size,
+  };
+}
+
+/**
+ * What the installed app's updater downloads: the stapled app zipped, and latest-mac.yml,
+ * which names the newest version and the files' hashes. Both go on the GitHub Release.
+ */
+async function makeUpdateFiles(app: string, dmg: string): Promise<string[]> {
+  const version = await appVersion();
+  const zip = path.join(releaseDirectory, `Motif-${version}-arm64-mac.zip`);
+  await rm(zip, { force: true });
+  await $`ditto -c -k --sequesterRsrc --keepParent ${app} ${zip}`;
+  const zipEntry = await fileEntry(zip);
+  const dmgEntry = await fileEntry(dmg);
+  const yml = path.join(releaseDirectory, "latest-mac.yml");
+  await writeFile(
+    yml,
+    [
+      `version: ${version}`,
+      "files:",
+      ...[zipEntry, dmgEntry].flatMap((entry) => [
+        `  - url: ${entry.url}`,
+        `    sha512: ${entry.sha512}`,
+        `    size: ${entry.size}`,
+      ]),
+      `path: ${zipEntry.url}`,
+      `sha512: ${zipEntry.sha512}`,
+      `releaseDate: '${new Date().toISOString()}'`,
+      "",
+    ].join("\n"),
+  );
+  return [zip, yml];
 }
 
 /** The signature is whole, by the certificate asked for, and has the hardened runtime. */
@@ -194,8 +252,10 @@ if (notarize) {
   await assertNotarized(app);
 }
 await assertRuns(app);
-console.log(
-  notarize
-    ? `Ready to hand out: ${await makeDmg(app, identity)}`
-    : `Trial build, for this machine only: ${app}`,
-);
+if (notarize) {
+  const dmg = await makeDmg(app, identity);
+  const updateFiles = await makeUpdateFiles(app, dmg);
+  console.log(`Ready to hand out: ${[dmg, ...updateFiles].join(", ")}`);
+} else {
+  console.log(`Trial build, for this machine only: ${app}`);
+}

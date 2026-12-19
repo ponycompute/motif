@@ -85,13 +85,17 @@ jobs:
           APPLE_KEYCHAIN: ${{ env.KEYCHAIN }}
         run: bun run desktop:release
 
-      - name: Attach the .dmg to a draft release
+      # The .zip and latest-mac.yml are what installed copies download to update themselves,
+      # once the release is published.
+      - name: Attach the .dmg and update files to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dmg="apps/desktop/release/Motif-${VERSION}-arm64.dmg"
+          release="apps/desktop/release"
+          dmg="$release/Motif-${VERSION}-arm64.dmg"
           shasum -a 256 "$dmg" | sed 's|  .*/|  |' > "$dmg.sha256"
           gh release create "$GITHUB_REF_NAME" "$dmg" "$dmg.sha256" \
+            "$release/Motif-${VERSION}-arm64-mac.zip" "$release/latest-mac.yml" \
             --draft --title "Motif ${VERSION}" --generate-notes --verify-tag
 
       - name: Remove the temporary keychain

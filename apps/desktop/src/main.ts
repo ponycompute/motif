@@ -21,6 +21,7 @@ import { createRecentProjects, displayPath } from "./projects/recent-projects";
 import { removeAfterExit } from "./smoke/remove-after-exit";
 import { readSmokeOptions, type SmokeOptions } from "./smoke/smoke-options";
 import { runSmokeTest } from "./smoke/smoke-test";
+import { startAutoUpdate } from "./update/auto-update";
 
 const log = (message: string): void => {
   process.stderr.write(`${message}\n`);
@@ -56,6 +57,19 @@ async function quit(exitCode: number): Promise<void> {
   if (quitting) {
     return;
   }
+  await prepareToQuit();
+  if (exitCode === 0) {
+    app.quit();
+  } else {
+    app.exit(exitCode);
+  }
+}
+
+/** Stops the daemons and lets the next quit through, for a quit Motif does not start itself. */
+async function prepareToQuit(): Promise<void> {
+  if (quitting) {
+    return;
+  }
   quitting = true;
   try {
     await projects?.closeAll();
@@ -63,11 +77,6 @@ async function quit(exitCode: number): Promise<void> {
     log(`Stopping the Motif daemons failed: ${errorMessage(error)}`);
   }
   readyToQuit = true;
-  if (exitCode === 0) {
-    app.quit();
-  } else {
-    app.exit(exitCode);
-  }
 }
 
 function handleQuit(): void {
@@ -268,6 +277,7 @@ async function startApp(): Promise<void> {
     }
   });
   await refreshMenu();
+  startAutoUpdate({ log, prepareToQuit });
   await launch();
 }
 
