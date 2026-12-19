@@ -3,13 +3,6 @@ import electronUpdater from "electron-updater";
 
 const { autoUpdater } = electronUpdater;
 
-/** Signed releases are published as GitHub Releases of this repository. */
-const FEED = {
-  provider: "github",
-  owner: "ponycompute",
-  repo: "motif",
-} as const;
-
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 export interface AutoUpdateOptions {
@@ -19,7 +12,7 @@ export interface AutoUpdateOptions {
 }
 
 /**
- * Checks GitHub Releases for a newer Motif, downloads it in the background and offers to
+ * Checks GitHub Releases for a newer Motif (build-resources/app-update.yml says where), downloads it in the background and offers to
  * restart into it. An update not installed now is installed the next time Motif quits.
  * Only a packaged macOS app updates: Squirrel.Mac needs the signed app.
  */
@@ -27,7 +20,6 @@ export function startAutoUpdate(options: AutoUpdateOptions): void {
   if (!app.isPackaged || process.platform !== "darwin") {
     return;
   }
-  autoUpdater.setFeedURL(FEED);
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = null;
