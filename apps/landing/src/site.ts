@@ -1,11 +1,12 @@
 /**
- * Everything on the page that depends on how Motif is released. The npm name and the
- * download are not final yet, so they live here and nowhere else.
+ * Everything on the page that depends on how Motif is released. The npm name is not final
+ * yet, so it lives here and nowhere else.
  */
 export const PACKAGE_NAME = "motif-cli";
 
-// TODO(release): point at the signed .dmg once there is a public download.
-export const DOWNLOAD_URL = "#download";
+/** The newest published release's signed .dmg, under the name the release workflow gives it on every release. */
+export const DOWNLOAD_URL =
+  "https://github.com/ponycompute/motif/releases/latest/download/Motif-mac-arm64.dmg";
 
 export const AGENTS = [
   { id: "claude", label: "Claude Code" },

@@ -94,7 +94,9 @@ jobs:
           release="apps/desktop/release"
           dmg="$release/Motif-${VERSION}-arm64.dmg"
           shasum -a 256 "$dmg" | sed 's|  .*/|  |' > "$dmg.sha256"
-          gh release create "$GITHUB_REF_NAME" "$dmg" "$dmg.sha256" \
+          # The same .dmg under a name that never changes, which the landing page links to.
+          cp "$dmg" "$release/Motif-mac-arm64.dmg"
+          gh release create "$GITHUB_REF_NAME" "$dmg" "$dmg.sha256" "$release/Motif-mac-arm64.dmg" \
             "$release/Motif-${VERSION}-arm64-mac.zip" "$release/latest-mac.yml" \
             --draft --title "Motif ${VERSION}" --generate-notes --verify-tag
 
