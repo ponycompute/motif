@@ -10,6 +10,8 @@ test("MCP client names map to a brand and a readable name", () => {
   expect(agentDisplayName("cursor-vscode")).toBe("Cursor");
   expect(agentBrand("gemini-cli-mcp-client")).toBe("gemini");
   expect(agentDisplayName("gemini-cli-mcp-client")).toBe("Gemini CLI");
+  expect(agentBrand("antigravity-client")).toBe("gemini");
+  expect(agentDisplayName("antigravity-client")).toBe("Antigravity");
   // Already readable names stay as they are.
   expect(agentDisplayName("Claude Code")).toBe("Claude Code");
 });

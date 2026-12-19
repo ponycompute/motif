@@ -30,6 +30,14 @@ export const settingsSchema = z.object({
     keepPalette: z.boolean(),
     frameMs: z.number().int().min(10).max(10_000),
   }),
+  agents: z.object({
+    /**
+     * Lets the Claude chat use the Claude account the user signed in to Claude Code with.
+     * Off, it needs an Anthropic API key: Anthropic's terms do not clearly allow
+     * subscription sign-in in other apps.
+     */
+    claudeSubscription: z.boolean(),
+  }),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -44,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   onion: { enabled: false, before: 1, after: 0, opacity: 0.3, tint: false },
   defaults: { width: 32, height: 32, keepPalette: true, frameMs: 100 },
+  agents: { claudeSubscription: false },
 };
 
 export const settingsPatchSchema = z
@@ -51,6 +60,7 @@ export const settingsPatchSchema = z
     editor: settingsSchema.shape.editor.partial(),
     onion: settingsSchema.shape.onion.partial(),
     defaults: settingsSchema.shape.defaults.partial(),
+    agents: settingsSchema.shape.agents.partial(),
   })
   .partial();
 
@@ -94,5 +104,6 @@ export function mergeSettings(
     editor: { ...current.editor, ...patch.editor },
     onion: { ...current.onion, ...patch.onion },
     defaults: { ...current.defaults, ...patch.defaults },
+    agents: { ...current.agents, ...patch.agents },
   };
 }

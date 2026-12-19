@@ -7,6 +7,7 @@ import {
   type Sprite,
   serializeSprite,
 } from "@motif/core";
+import type { ChatController } from "./chat";
 import {
   type AgentName,
   type AgentStatusReport,
@@ -62,6 +63,8 @@ export interface EditorContext {
     bytes: Uint8Array,
     sheet?: SheetSlicing,
   ): { sprite: Sprite; warnings: string[] };
+  /** The agent chat, where this daemon can run agents. */
+  chat?: ChatController;
 }
 
 export interface EditorSockets {
@@ -115,6 +118,13 @@ export function createEditorSockets(
     for (const socket of sockets) {
       send(socket, message);
     }
+  };
+  context.chat?.subscribe((event) => broadcast({ type: "chat", event }));
+  const chat = (): ChatController => {
+    if (!context.chat) {
+      throw new Error("This Motif cannot run an agent chat.");
+    }
+    return context.chat;
   };
   const reject = (
     socket: EditorSocket,
@@ -228,6 +238,21 @@ export function createEditorSockets(
         case "reveal_project":
           context.revealProject();
           return;
+        case "chat_start":
+          later(socket, chat().start(message.agent));
+          return;
+        case "chat_stop":
+          later(socket, chat().stop());
+          return;
+        case "chat_send":
+          later(socket, chat().send(message.text));
+          return;
+        case "chat_cancel":
+          chat().cancel();
+          return;
+        case "chat_answer":
+          chat().answer(message.permissionId, message.optionId);
+          return;
         case "presence":
           session.setPresence({
             layer: message.layer,
@@ -252,7 +277,14 @@ export function createEditorSockets(
         type: "hello",
         version: context.version,
         projectDirectory: context.projectDirectory,
+        chat: context.chat !== undefined,
       });
+      if (context.chat) {
+        send(socket, {
+          type: "chat",
+          event: { type: "reset", state: context.chat.state() },
+        });
+      }
       void context.settings
         .load()
         .then((settings) => send(socket, { type: "settings", settings }));

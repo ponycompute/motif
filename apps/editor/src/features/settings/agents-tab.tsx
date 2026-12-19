@@ -6,7 +6,7 @@ import {
 import { CircleCheck, CircleX, Info } from "lucide-react";
 import { useEffect } from "react";
 import type { DocumentClient, DocumentState } from "../session/document-client";
-import { CopyButton } from "./controls";
+import { CopyButton, SettingRow, Toggle } from "./controls";
 import { shortPath } from "./paths";
 
 type AgentRow = AgentStatusReport["agents"][number];
@@ -164,6 +164,36 @@ export function AgentsTab({
           </>
         )}
       </section>
+      {state.hello?.chat && (
+        <section className="settings-section">
+          <h3>Agent chat</h3>
+          <p className="section-intro">
+            The Agent panel beside the canvas runs Antigravity, Claude or Codex
+            in this project. Each one signs in with its own account, set up in a
+            terminal.
+          </p>
+          <SettingRow
+            label="Use my Claude login"
+            hint={
+              <>
+                Off, the Claude chat needs <code>ANTHROPIC_API_KEY</code> in
+                your shell. On, it may use the account you signed in to Claude
+                Code with. Anthropic's terms do not clearly allow a Claude
+                subscription in other apps, so this is your call. Applies to the
+                next chat you start.
+              </>
+            }
+          >
+            <Toggle
+              label="Use my Claude login"
+              checked={state.settings.agents.claudeSubscription}
+              onChange={(claudeSubscription) =>
+                client.updateSettings({ agents: { claudeSubscription } })
+              }
+            />
+          </SettingRow>
+        </section>
+      )}
       <section className="settings-section">
         <h3>Other agents</h3>
         <div className="setting-row">

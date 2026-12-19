@@ -1,5 +1,20 @@
 export { type AgentBrand, agentBrand, agentDisplayName } from "./agents";
 export {
+  applyChatEvent,
+  CHAT_AGENT_LABELS,
+  CHAT_AGENTS,
+  type ChatAgent,
+  type ChatController,
+  type ChatEntry,
+  type ChatEvent,
+  type ChatState,
+  type ChatStatus,
+  EMPTY_CHAT,
+  MAX_CHAT_MESSAGE_LENGTH,
+  type PermissionRequest,
+  type ToolStatus,
+} from "./chat";
+export {
   createEditorSockets,
   type EditorContext,
   type EditorSocket,

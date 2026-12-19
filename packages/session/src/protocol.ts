@@ -14,6 +14,7 @@ import {
   type Transaction,
 } from "@motif/core";
 import { z } from "zod";
+import { CHAT_AGENTS, type ChatEvent, MAX_CHAT_MESSAGE_LENGTH } from "./chat";
 import { type Settings, settingsPatchSchema } from "./settings";
 
 /** The coding agents Motif can connect, by the name `motif install` takes. */
@@ -170,6 +171,22 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("run_exports") }),
   /** Shows the project folder in the system's file manager. */
   z.object({ type: z.literal("reveal_project") }),
+  /** Starts a chat with an agent in this project, ending any other one. */
+  z.object({ type: z.literal("chat_start"), agent: z.enum(CHAT_AGENTS) }),
+  /** Ends the chat and stops its agent. */
+  z.object({ type: z.literal("chat_stop") }),
+  z.object({
+    type: z.literal("chat_send"),
+    text: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_LENGTH),
+  }),
+  /** Stops the agent's current answer. */
+  z.object({ type: z.literal("chat_cancel") }),
+  /** Answers the agent's request to use a tool; a null option declines it. */
+  z.object({
+    type: z.literal("chat_answer"),
+    permissionId: z.string().max(64),
+    optionId: z.string().max(200).nullable(),
+  }),
   /** What the user is looking at, so an agent can be told "fix this". */
   z.object({
     type: z.literal("presence"),
@@ -248,7 +265,13 @@ export type ServerMessage =
       clientRef?: string;
     }
   /** Sent once on connect: about the daemon the editor is talking to. */
-  | { type: "hello"; version: string; projectDirectory: string }
+  | {
+      type: "hello";
+      version: string;
+      projectDirectory: string;
+      /** This daemon can run an agent chat. */
+      chat: boolean;
+    }
   | { type: "settings"; settings: Settings }
   | { type: "agent_status"; status: AgentStatusReport }
   | {
@@ -262,6 +285,7 @@ export type ServerMessage =
   | { type: "exported"; lines: string[] }
   /** A file this client asked to open replaced the document. The new snapshot arrives just before it. */
   | { type: "opened"; name: string; warnings: string[] }
+  | { type: "chat"; event: ChatEvent }
   /** The submission was valid but changed nothing. */
   | { type: "ignored"; clientRef: string }
   | { type: "rejected"; clientRef?: string; code: string; message: string };

@@ -7,6 +7,7 @@
     "motif": "./src/main.ts"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@motif/codecs": "workspace:*",
     "@motif/core": "workspace:*",

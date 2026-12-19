@@ -1,10 +1,13 @@
 import { agentBrand, type TransactionSummary } from "@motif/session";
 import { Bot, RotateCcw, User } from "lucide-react";
+import type { ReactNode } from "react";
 import { AgentIcon } from "./agent-icon";
 
 interface ActivityPanelProps {
   history: TransactionSummary[];
   onRevert(transactionId: string): void;
+  /** A panel switcher shown in place of the title. */
+  tabs?: ReactNode;
 }
 
 function describe(entry: TransactionSummary): string {
@@ -25,7 +28,7 @@ function describe(entry: TransactionSummary): string {
 }
 
 /** Everything that happened to the document, newest first, with who did it. */
-export function ActivityPanel({ history, onRevert }: ActivityPanelProps) {
+export function ActivityPanel({ history, onRevert, tabs }: ActivityPanelProps) {
   const edits = history.filter((entry) => entry.kind === "edit").reverse();
   const agentEdits = edits.filter(
     (entry) => entry.actor.kind === "agent",
@@ -33,7 +36,7 @@ export function ActivityPanel({ history, onRevert }: ActivityPanelProps) {
   return (
     <section className="panel activity">
       <header className="panel-header">
-        <h2>Activity</h2>
+        {tabs ?? <h2>Activity</h2>}
         {edits.length > 0 && (
           <span className="panel-meta">
             {edits.length} {edits.length === 1 ? "edit" : "edits"} ·{" "}
