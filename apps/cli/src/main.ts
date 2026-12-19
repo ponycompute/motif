@@ -11,6 +11,11 @@ import { ensureDaemon, findDaemon } from "./mcp-proxy/find-daemon";
 import { runStdioProxy } from "./mcp-proxy/stdio-proxy";
 import { createProjectFileAccess } from "./project/project-file-access";
 import { createProjectFiles } from "./project/project-files";
+import {
+  describeRestore,
+  parseSize,
+  restoreImage,
+} from "./project/restore-image";
 import { runExports } from "./project/run-exports";
 import { DEFAULT_PORT, serve } from "./serve/serve";
 
@@ -23,6 +28,12 @@ Usage: motif <command> [--project <dir>]
   mcp                  MCP server over stdio for coding agents. Starts the daemon if needed.
   export [<path>...]   Write the document's remembered exports (or only those paths).
                        Needs no daemon, so it works in build scripts and CI.
+  restore <in.png> [<out>]
+                       Bring pixel art drawn larger than its pixels (an AI-generated
+                       image, an upscaled screenshot) back to one pixel per art pixel.
+                       Writes <out> (.png, .aseprite or .ase), or else the project's
+                       document. Options: --pixel-size <n>, --size <w>x<h>,
+                       --max-colors <n>, --json. Exits with 3 when the grid was faint.
   stop                 Stop this project's daemon.
 
 The project is the current directory unless --project or MOTIF_PROJECT says otherwise.
@@ -125,6 +136,59 @@ async function main(argv: string[]): Promise<number> {
         log(`Wrote ${line}`);
       }
       return 0;
+    }
+    case "restore": {
+      const pixelSizeOption = takeOption(rest, "--pixel-size");
+      const sizeOption = takeOption(rest, "--size");
+      const maxColorsOption = takeOption(rest, "--max-colors");
+      const jsonIndex = rest.indexOf("--json");
+      const json = jsonIndex >= 0;
+      if (json) {
+        rest.splice(jsonIndex, 1);
+      }
+      const [input, output, ...extra] = rest;
+      if (!input || extra.length > 0) {
+        log(
+          "Usage: motif restore <in.png> [<out.png|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--json]",
+        );
+        return 2;
+      }
+      const size = sizeOption === undefined ? undefined : parseSize(sizeOption);
+      const number = (name: string, value: string | undefined) => {
+        if (value === undefined) {
+          return undefined;
+        }
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed)) {
+          throw new Error(`${name} needs a number; got "${value}".`);
+        }
+        return parsed;
+      };
+      const { report, exitCode } = await restoreImage(
+        {
+          input,
+          output,
+          options: {
+            pixelSize: number("--pixel-size", pixelSizeOption),
+            targetWidth: size?.width,
+            targetHeight: size?.height,
+            maxColors: number("--max-colors", maxColorsOption),
+          },
+        },
+        {
+          workingDirectory: process.cwd(),
+          files,
+          daemonRunning: (await findDaemon(files)) !== null,
+        },
+      );
+      if (json) {
+        process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      } else {
+        for (const line of describeRestore(report)) {
+          log(line);
+        }
+      }
+      return exitCode;
     }
     case "stop": {
       const running = await findDaemon(files);

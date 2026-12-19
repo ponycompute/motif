@@ -1,5 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  DEFAULT_RESTORE_MAX_COLORS,
+  type GridRestoreOptions,
+  type ImportResult,
   importFile,
   looksLikeFrameData,
   type SheetSlicing,
@@ -73,6 +76,42 @@ async function sheetSlicing(
     : undefined;
 }
 
+interface RestoreArguments {
+  restoreGrid?: boolean;
+  pixelSize?: number;
+  targetWidth?: number;
+  targetHeight?: number;
+  maxColors?: number;
+}
+
+/** The grid restore asked for, or undefined; its options make sense only with restoreGrid. */
+function restoreOptions({
+  restoreGrid,
+  ...options
+}: RestoreArguments): GridRestoreOptions | undefined {
+  const given = Object.entries(options)
+    .filter(([, value]) => value !== undefined)
+    .map(([name]) => name);
+  if (!restoreGrid) {
+    if (given.length > 0) {
+      throw new MotifError(
+        "invalid_argument",
+        `${given.join(", ")} ${given.length === 1 ? "goes" : "go"} with restoreGrid: true.`,
+      );
+    }
+    return undefined;
+  }
+  return options;
+}
+
+function restoredLine(path: string, result: ImportResult): string {
+  const { sprite, restored } = result;
+  if (!restored) {
+    return "";
+  }
+  return `Restored the pixel grid of ${path}: ${restored.sourceWidth}x${restored.sourceHeight} screen pixels became ${sprite.width}x${sprite.height} art pixels, ${restored.pixelSize.toFixed(1)} screen pixels each (confidence ${restored.confidence.toFixed(2)}). Look at a screenshot to check it.`;
+}
+
 export function registerImportTools(
   server: McpServer,
   options: MotifMcpOptions & { files: ProjectFileAccess },
@@ -87,6 +126,7 @@ export function registerImportTools(
         "Replaces the document with a sprite read from a file in the project. The current drawing and its history are discarded, so confirm with the user first if they have unsaved work. Anything that could not be carried over exactly is listed in the reply.",
         ".aseprite, .ase and .pxo files bring their layers, frames, durations, tags and palette.",
         "A .png is one image on one layer. To open it as a sprite sheet, with one frame per cell, give frameWidth and frameHeight. A sheet with a .json of frame data beside it (as Aseprite, Motif's own export and most packers write) is cut by that data without being asked, which also brings frame durations and tags; frameData names such a file kept elsewhere.",
+        "restoreGrid: true is for a PNG that shows pixel art drawn larger than its pixels, such as an AI-generated image or an upscaled screenshot, where each art pixel is a blurry, uneven block of screen pixels. Motif finds the grid and opens the art at one pixel per art pixel, with similar colours merged. If you know the art's size, give pixelSize or targetWidth and targetHeight; otherwise it is found.",
       ].join(" "),
       inputSchema: {
         path: z
@@ -126,16 +166,84 @@ export function registerImportTools(
           .describe(
             'PNG sprite sheet: path of its frame data .json, when that is not beside the image under the same name. Such as "assets/hero-frames.json".',
           ),
+        restoreGrid: z
+          .boolean()
+          .optional()
+          .describe(
+            "PNG of pixel art drawn larger than its pixels (AI-generated, upscaled): restore it to one pixel per art pixel.",
+          ),
+        pixelSize: z
+          .number()
+          .positive()
+          .optional()
+          .describe(
+            "With restoreGrid: screen pixels per art pixel, when known. May be fractional, such as 12.5.",
+          ),
+        targetWidth: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SPRITE_SIZE)
+          .optional()
+          .describe(
+            "With restoreGrid: the art's width in art pixels, when known. Needs targetHeight; wins over pixelSize.",
+          ),
+        targetHeight: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SPRITE_SIZE)
+          .optional()
+          .describe("With restoreGrid: the art's height in art pixels."),
+        maxColors: z
+          .number()
+          .int()
+          .min(1)
+          .max(255)
+          .optional()
+          .describe(
+            `With restoreGrid: most colours to keep. Defaults to ${DEFAULT_RESTORE_MAX_COLORS}.`,
+          ),
       },
       annotations: { destructiveHint: true },
     },
-    ({ path, ...sheet }) =>
+    ({
+      path,
+      restoreGrid,
+      pixelSize,
+      targetWidth,
+      targetHeight,
+      maxColors,
+      ...sheet
+    }) =>
       respond(async () => {
+        const restore = restoreOptions({
+          restoreGrid,
+          pixelSize,
+          targetWidth,
+          targetHeight,
+          maxColors,
+        });
+        if (
+          restore &&
+          Object.values(sheet).some((value) => value !== undefined)
+        ) {
+          throw new MotifError(
+            "invalid_argument",
+            "Restoring the pixel grid of a sprite sheet is not supported yet; restore one image at a time.",
+          );
+        }
         const bytes = await files.read(path);
-        const cut = await sheetSlicing(files, path, sheet);
-        const { sprite, warnings } = importFile(path, bytes, cut?.slicing);
+        // A restored image is one picture; a .json beside it is not its frame data.
+        const cut = restore
+          ? undefined
+          : await sheetSlicing(files, path, sheet);
+        const result = importFile(path, bytes, cut?.slicing, restore);
+        const { sprite, warnings } = result;
         session.reset(sprite);
+        const restoredText = restoredLine(path, result);
         const lines = [
+          ...(restoredText ? [restoredText] : []),
           `Opened ${path}${cut ? `, cut into frames by ${cut.from}` : ""}: ${sprite.width}x${sprite.height}, ${sprite.layers.length} layers, ${sprite.frames.length} frames, ${sprite.tags.length} tags, ${sprite.palette.colors.length - 1} colours. Call get_document for the details.`,
         ];
         if (warnings.length > 0) {

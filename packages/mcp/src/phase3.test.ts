@@ -352,3 +352,87 @@ test("an aseprite export holds the whole sprite and opens again as it was", asyn
     expect(flattenFrame(after, frame.id)).toEqual(pictures[index]);
   });
 });
+
+/** 8x8 pixel art drawn at 12 screen pixels a pixel, with a little noise, as a generator would. */
+function blownUpArt(): { png: Uint8Array; art: number[] } {
+  const colors = [
+    [30, 30, 60],
+    [220, 60, 60],
+    [250, 220, 90],
+  ];
+  const art = Array.from({ length: 64 }, (_, pixel) => {
+    const x = pixel % 8;
+    const y = Math.floor(pixel / 8);
+    return (x * 3 + y * 5 + ((x * y) % 3)) % 3;
+  });
+  const size = 96;
+  const rgba = new Uint8Array(size * size * 4);
+  let state = 7;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const color = colors[art[Math.floor(y / 12) * 8 + Math.floor(x / 12)]];
+      state = (state * 1103515245 + 12345) >>> 0;
+      const noise = (state % 13) - 6;
+      rgba.set(
+        [color[0] + noise, color[1] + noise, color[2] + noise, 255],
+        (y * size + x) * 4,
+      );
+    }
+  }
+  return { png: encodePng(rgba, size, size), art };
+}
+
+test("open_file restores the pixel grid of pixel art drawn larger", async () => {
+  const { call, files, session } = await connect();
+  const { png, art } = blownUpArt();
+  files.set("art/generated.png", png);
+
+  const result = await call("open_file", {
+    path: "art/generated.png",
+    restoreGrid: true,
+  });
+  expect(result.isError).toBe(false);
+  expect(result.text).toContain(
+    "Restored the pixel grid of art/generated.png: 96x96 screen pixels became 8x8 art pixels, 12.0 screen pixels each",
+  );
+  expect(result.text).toContain("8x8, 1 layers, 1 frames, 0 tags, 3 colours");
+  const sprite = session.getSprite();
+  const pixels = [...(sprite.cels.get("L1:F1")?.pixels ?? [])];
+  // Same picture, whatever palette order the import chose.
+  const mapping = new Map<number, number>();
+  pixels.forEach((index, pixel) => {
+    mapping.set(art[pixel], mapping.get(art[pixel]) ?? index);
+    expect(index).toBe(mapping.get(art[pixel]) ?? -1);
+  });
+  expect(new Set(mapping.values()).size).toBe(3);
+
+  const sized = await call("open_file", {
+    path: "art/generated.png",
+    restoreGrid: true,
+    targetWidth: 8,
+    targetHeight: 8,
+    maxColors: 2,
+  });
+  expect(sized.text).toContain("8x8, 1 layers, 1 frames, 0 tags, 2 colours");
+});
+
+test("open_file says which restore arguments need restoreGrid", async () => {
+  const { call, files } = await connect();
+  files.set("art/generated.png", blownUpArt().png);
+  const open = async (args: Record<string, unknown>) =>
+    (await call("open_file", { path: "art/generated.png", ...args })).text;
+  expect(await open({ pixelSize: 12 })).toContain(
+    "pixelSize goes with restoreGrid: true.",
+  );
+  expect(await open({ targetWidth: 8, targetHeight: 8 })).toContain(
+    "targetWidth, targetHeight go with restoreGrid: true.",
+  );
+  expect(
+    await open({ restoreGrid: true, frameWidth: 12, frameHeight: 12 }),
+  ).toContain(
+    "Restoring the pixel grid of a sprite sheet is not supported yet",
+  );
+  expect(await open({ restoreGrid: true, targetWidth: 8 })).toContain(
+    "Give both targetWidth and targetHeight, or neither.",
+  );
+});
