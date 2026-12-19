@@ -251,6 +251,19 @@ async function startApp(): Promise<void> {
     window: BrowserWindow | undefined,
   ): Promise<void> => {
     const project = windows.projectFor(window);
+    // Claude Code and Codex are connected user-wide, so they need no open project.
+    if (agent === "claude" || agent === "codex") {
+      try {
+        await connectAgent(
+          agent,
+          project?.projectDirectory ?? homedir(),
+          project?.window,
+        );
+      } catch (error) {
+        showError(`Motif could not connect ${AGENT_LABELS[agent]}`, error);
+      }
+      return;
+    }
     if (!project) {
       await dialog.showMessageBox({
         type: "info",

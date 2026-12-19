@@ -21,15 +21,21 @@ async function withDirectories(
   }
 }
 
+/** The fake home folder sits beside the fake Codex home. */
+const homeFor = (codexHome: string): string =>
+  path.join(path.dirname(codexHome), "home");
+
 const options = (projectDirectory: string, codexHome: string) => ({
   projectDirectory,
+  homeDirectory: homeFor(codexHome),
   codexHome,
   launcher: npxLauncher("motif-cli"),
 });
 
-test("claude: project .mcp.json and the skill, keeping other servers", () =>
+test("claude: user-wide ~/.claude.json and skill, keeping the rest", () =>
   withDirectories(async (project, codexHome) => {
-    const config = path.join(project, ".mcp.json");
+    const home = homeFor(codexHome);
+    const config = path.join(home, ".claude.json");
     await Bun.write(
       config,
       JSON.stringify({ mcpServers: { other: { command: "x" } }, extra: 1 }),
@@ -37,7 +43,7 @@ test("claude: project .mcp.json and the skill, keeping other servers", () =>
     const first = await installAgent("claude", options(project, codexHome));
     expect(first.changed).toEqual([
       config,
-      path.join(project, ".claude/skills/motif/SKILL.md"),
+      path.join(home, ".claude/skills/motif/SKILL.md"),
     ]);
     expect(JSON.parse(await readFile(config, "utf8"))).toEqual({
       mcpServers: {
@@ -47,7 +53,7 @@ test("claude: project .mcp.json and the skill, keeping other servers", () =>
       extra: 1,
     });
     const skill = await readFile(
-      path.join(project, ".claude/skills/motif/SKILL.md"),
+      path.join(home, ".claude/skills/motif/SKILL.md"),
       "utf8",
     );
     expect(skill).toStartWith("---\nname: motif\n");
@@ -104,7 +110,7 @@ test("codex appends one table to config.toml and leaves the rest alone", () =>
 
 test("a broken JSON config is left untouched with a way forward", () =>
   withDirectories(async (project, codexHome) => {
-    const config = path.join(project, ".mcp.json");
+    const config = path.join(homeFor(codexHome), ".claude.json");
     await Bun.write(config, "{ not json");
     await expect(
       installAgent("claude", options(project, codexHome)),
@@ -116,19 +122,19 @@ test("a broken JSON config is left untouched with a way forward", () =>
 test("an installed motif is written as the motif command", () =>
   withDirectories(async (project, codexHome) => {
     await installAgent("claude", {
-      projectDirectory: project,
-      codexHome,
+      ...options(project, codexHome),
       launcher: INSTALLED_LAUNCHER,
     });
+    const home = homeFor(codexHome);
     const config = JSON.parse(
-      await readFile(path.join(project, ".mcp.json"), "utf8"),
+      await readFile(path.join(home, ".claude.json"), "utf8"),
     );
     expect(config.mcpServers.motif).toEqual({
       command: "motif",
       args: ["mcp"],
     });
     const skill = await readFile(
-      path.join(project, ".claude/skills/motif/SKILL.md"),
+      path.join(home, ".claude/skills/motif/SKILL.md"),
       "utf8",
     );
     expect(skill).toContain("`motif export`");
@@ -136,7 +142,11 @@ test("an installed motif is written as the motif command", () =>
 
 test("configuredCommand reads back what each agent's config starts", () =>
   withDirectories(async (project, codexHome) => {
-    const locations = { projectDirectory: project, codexHome };
+    const locations = {
+      projectDirectory: project,
+      homeDirectory: homeFor(codexHome),
+      codexHome,
+    };
     expect(await configuredCommand("claude", locations)).toBeNull();
     await installAgent("claude", options(project, codexHome));
     await installAgent("cursor", {
@@ -177,8 +187,7 @@ test("codex: reconnecting rewrites only Motif's table", () =>
       ].join("\n"),
     );
     const result = await installAgent("codex", {
-      projectDirectory: project,
-      codexHome,
+      ...options(project, codexHome),
       launcher: INSTALLED_LAUNCHER,
     });
     expect(result.changed).toEqual([config]);
@@ -193,8 +202,7 @@ test("codex: reconnecting rewrites only Motif's table", () =>
     expect(parsed.mcp_servers.motif.env).toEqual({ A: "1" });
     expect(parsed.tui.x).toBe(1);
     const again = await installAgent("codex", {
-      projectDirectory: project,
-      codexHome,
+      ...options(project, codexHome),
       launcher: INSTALLED_LAUNCHER,
     });
     expect(again.changed).toEqual([]);

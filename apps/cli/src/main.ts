@@ -110,6 +110,7 @@ async function main(argv: string[]): Promise<number> {
       }
       const result = await installAgent(agent, {
         projectDirectory,
+        homeDirectory: homedir(),
         codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
         launcher: launcherFor({
           scriptPath: process.argv[1] ?? "",
