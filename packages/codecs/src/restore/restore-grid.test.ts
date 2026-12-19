@@ -208,4 +208,51 @@ describe("restorePixelGrid", () => {
     expect(agreement(art, result.image)).toBeGreaterThan(0.98);
     expect(elapsed).toBeLessThan(3000);
   });
+
+  test("makes the background transparent, keeping the same colour inside the art", () => {
+    // A white field with a dark ring around a white centre, 10x10 art at 12 px a pixel.
+    const size = 10;
+    const art = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const ring = x >= 3 && x <= 6 && y >= 3 && y <= 6;
+        const centre = x >= 4 && x <= 5 && y >= 4 && y <= 5;
+        art.set(
+          ring && !centre ? [30, 30, 60, 255] : [250, 250, 250, 255],
+          (y * size + x) * 4,
+        );
+      }
+    }
+    const image = render(
+      { width: size, height: size, rgba: art },
+      12,
+      0,
+      21,
+      6,
+      0,
+    );
+    const result = restorePixelGrid(image, { transparentBackground: true });
+    expect(result.background).toMatch(/^#f/);
+    // Trimmed to the ring: 4x4, its centre still white, its outside cut away.
+    expect([result.image.width, result.image.height]).toEqual([4, 4]);
+    const at = (x: number, y: number) => result.image.rgba[(y * 4 + x) * 4 + 3];
+    expect(at(0, 0)).toBe(255);
+    expect(at(1, 1)).toBe(255);
+    expect(result.image.rgba[(1 * 4 + 1) * 4]).toBeGreaterThan(200);
+
+    const kept = restorePixelGrid(image, {
+      transparentBackground: true,
+      trim: false,
+    });
+    expect([kept.image.width, kept.image.height]).toEqual([10, 10]);
+    expect(kept.image.rgba[3]).toBe(0);
+  });
+
+  test("keeps the background when no colour fills the edge", () => {
+    const art = makeArt(24, 24, 22);
+    const result = restorePixelGrid(render(art, 10, 0, 23), {
+      transparentBackground: true,
+    });
+    expect(result.background).toBeUndefined();
+  });
 });

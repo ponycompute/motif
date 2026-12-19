@@ -80,6 +80,9 @@ export function importPng(
       sourceHeight: image.height,
       pixelSize: result.pixelSize,
       confidence: result.confidence,
+      ...(result.background === undefined
+        ? {}
+        : { background: result.background }),
     };
     if (result.confidence < LOW_RESTORE_CONFIDENCE) {
       warnings.add(

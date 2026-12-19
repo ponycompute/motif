@@ -32,6 +32,7 @@ export {
   type ClientMessage,
   clientMessageSchema,
   clientOpSchema,
+  type GridRestoreChoice,
   MAX_FRAME_DATA_LENGTH,
   MAX_OPEN_FILE_BYTES,
   type ServerMessage,

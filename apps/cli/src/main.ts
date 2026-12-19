@@ -33,7 +33,8 @@ Usage: motif <command> [--project <dir>]
                        image, an upscaled screenshot) back to one pixel per art pixel.
                        Writes <out> (.png, .aseprite or .ase), or else the project's
                        document. Options: --pixel-size <n>, --size <w>x<h>,
-                       --max-colors <n>, --json. Exits with 3 when the grid was faint.
+                       --max-colors <n>, --transparent (clear the background), --json.
+                       Exits with 3 when the grid was faint.
   stop                 Stop this project's daemon.
 
 The project is the current directory unless --project or MOTIF_PROJECT says otherwise.
@@ -141,15 +142,19 @@ async function main(argv: string[]): Promise<number> {
       const pixelSizeOption = takeOption(rest, "--pixel-size");
       const sizeOption = takeOption(rest, "--size");
       const maxColorsOption = takeOption(rest, "--max-colors");
-      const jsonIndex = rest.indexOf("--json");
-      const json = jsonIndex >= 0;
-      if (json) {
-        rest.splice(jsonIndex, 1);
-      }
+      const takeFlag = (name: string): boolean => {
+        const index = rest.indexOf(name);
+        if (index >= 0) {
+          rest.splice(index, 1);
+        }
+        return index >= 0;
+      };
+      const json = takeFlag("--json");
+      const transparentBackground = takeFlag("--transparent");
       const [input, output, ...extra] = rest;
       if (!input || extra.length > 0) {
         log(
-          "Usage: motif restore <in.png> [<out.png|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--json]",
+          "Usage: motif restore <in.png> [<out.png|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--transparent] [--json]",
         );
         return 2;
       }
@@ -173,6 +178,7 @@ async function main(argv: string[]): Promise<number> {
             targetWidth: size?.width,
             targetHeight: size?.height,
             maxColors: number("--max-colors", maxColorsOption),
+            transparentBackground,
           },
         },
         {

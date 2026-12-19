@@ -59,6 +59,17 @@ const sheetSlicing = z.union([
 ]);
 export type SheetSlicing = z.infer<typeof sheetSlicing>;
 
+/**
+ * For a PNG of pixel art drawn larger than its pixels: restore it to one pixel per art pixel.
+ * The fields match the codecs' GridRestoreOptions.
+ */
+const gridRestore = z.object({
+  pixelSize: z.number().positive().max(1024).optional(),
+  maxColors: z.number().int().min(1).max(255).optional(),
+  transparentBackground: z.boolean().optional(),
+});
+export type GridRestoreChoice = z.infer<typeof gridRestore>;
+
 /** The ops an editor client may send. Agents go through MCP instead. */
 export const clientOpSchema = z.discriminatedUnion("type", [
   z.object({
@@ -150,6 +161,8 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     data: z.string().max(MAX_OPEN_FILE_BASE64),
     /** For a PNG that is a sprite sheet. Without it a PNG is one image. */
     sheet: sheetSlicing.optional(),
+    /** For a PNG that is pixel art drawn larger, such as an AI-generated image. */
+    restore: gridRestore.optional(),
   }),
   /** Replaces the document with an empty sprite, after the user agreed to lose the current one. */
   z.object({

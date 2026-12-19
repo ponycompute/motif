@@ -82,6 +82,7 @@ interface RestoreArguments {
   targetWidth?: number;
   targetHeight?: number;
   maxColors?: number;
+  transparentBackground?: boolean;
 }
 
 /** The grid restore asked for, or undefined; its options make sense only with restoreGrid. */
@@ -109,7 +110,10 @@ function restoredLine(path: string, result: ImportResult): string {
   if (!restored) {
     return "";
   }
-  return `Restored the pixel grid of ${path}: ${restored.sourceWidth}x${restored.sourceHeight} screen pixels became ${sprite.width}x${sprite.height} art pixels, ${restored.pixelSize.toFixed(1)} screen pixels each (confidence ${restored.confidence.toFixed(2)}). Look at a screenshot to check it.`;
+  const background = restored.background
+    ? ` The background (${restored.background}) was made transparent.`
+    : "";
+  return `Restored the pixel grid of ${path}: ${restored.sourceWidth}x${restored.sourceHeight} screen pixels became ${sprite.width}x${sprite.height} art pixels, ${restored.pixelSize.toFixed(1)} screen pixels each (confidence ${restored.confidence.toFixed(2)}).${background} Look at a screenshot to check it.`;
 }
 
 export function registerImportTools(
@@ -204,6 +208,12 @@ export function registerImportTools(
           .describe(
             `With restoreGrid: most colours to keep. Defaults to ${DEFAULT_RESTORE_MAX_COLORS}.`,
           ),
+        transparentBackground: z
+          .boolean()
+          .optional()
+          .describe(
+            "With restoreGrid: make the background see-through, as generated images usually have a solid one. The colour filling most of the edge is cleared from the edge inwards; the same colour inside the art stays. Empty edges are trimmed either way, unless a resolution is given.",
+          ),
       },
       annotations: { destructiveHint: true },
     },
@@ -214,6 +224,7 @@ export function registerImportTools(
       targetWidth,
       targetHeight,
       maxColors,
+      transparentBackground,
       ...sheet
     }) =>
       respond(async () => {
@@ -223,6 +234,7 @@ export function registerImportTools(
           targetWidth,
           targetHeight,
           maxColors,
+          transparentBackground,
         });
         if (
           restore &&

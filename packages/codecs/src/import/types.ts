@@ -17,6 +17,8 @@ export interface RestoreReport {
   pixelSize: number;
   /** 0 to 1: how sharply the grid stood out. */
   confidence: number;
+  /** The background colour made transparent, as #rrggbb, when one was. */
+  background?: string;
 }
 
 export interface ImportOptions {

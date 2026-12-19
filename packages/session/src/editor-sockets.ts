@@ -12,6 +12,7 @@ import {
   type AgentName,
   type AgentStatusReport,
   clientMessageSchema,
+  type GridRestoreChoice,
   type ServerMessage,
   type SheetSlicing,
   summarizeTransaction,
@@ -62,6 +63,7 @@ export interface EditorContext {
     name: string,
     bytes: Uint8Array,
     sheet?: SheetSlicing,
+    restore?: GridRestoreChoice,
   ): { sprite: Sprite; warnings: string[] };
   /** The agent chat, where this daemon can run agents. */
   chat?: ChatController;
@@ -173,6 +175,7 @@ export function createEditorSockets(
             message.name,
             base64ToBytes(message.data),
             message.sheet,
+            message.restore,
           );
           session.reset(sprite);
           send(socket, { type: "opened", name: message.name, warnings });

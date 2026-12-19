@@ -34,6 +34,16 @@ export interface GridRestoreOptions {
   targetHeight?: number;
   /** Most colours to keep after similar ones are merged. */
   maxColors?: number;
+  /**
+   * Makes the background see-through: the colour that fills most of the art's edge, wherever it
+   * reaches the edge. The same colour enclosed inside the art (the whites of an eye) stays.
+   */
+  transparentBackground?: boolean;
+  /**
+   * Cuts off rows and columns at the edges that are wholly transparent. On unless the art's
+   * resolution is given, which is then kept exactly.
+   */
+  trim?: boolean;
 }
 
 export interface GridRestoreResult {
@@ -47,6 +57,8 @@ export interface GridRestoreResult {
   confidence: number;
   /** Distinct opaque colours in the result. */
   colors: number;
+  /** The background colour made transparent, as #rrggbb, when there was one. */
+  background?: string;
 }
 
 export const DEFAULT_RESTORE_MAX_COLORS = 32;
@@ -669,25 +681,144 @@ export function restorePixelGrid(
   }
 
   const mapping = mergeColors(counts, maxColors);
-  const output = new Uint8Array(outWidth * outHeight * 4);
+  const merged = cells.map((color) =>
+    color === undefined ? undefined : (mapping.get(color) ?? color),
+  );
+  const background = options.transparentBackground
+    ? clearBackground(merged, outWidth, outHeight)
+    : undefined;
+  const trim =
+    options.trim ?? (targetWidth === undefined && targetHeight === undefined);
+  const bounds = trim
+    ? opaqueBounds(merged, outWidth, outHeight)
+    : { left: 0, top: 0, right: outWidth, bottom: outHeight };
+  const finalWidth = Math.max(1, bounds.right - bounds.left);
+  const finalHeight = Math.max(1, bounds.bottom - bounds.top);
+  const output = new Uint8Array(finalWidth * finalHeight * 4);
   const used = new Set<ColorKey>();
-  cells.forEach((color, index) => {
-    if (color === undefined) {
-      return;
+  for (let row = 0; row < finalHeight; row++) {
+    for (let column = 0; column < finalWidth; column++) {
+      const color =
+        merged[(row + bounds.top) * outWidth + column + bounds.left];
+      if (color === undefined) {
+        continue;
+      }
+      used.add(color);
+      const offset = (row * finalWidth + column) * 4;
+      for (let part = 0; part < 4; part++) {
+        output[offset + part] = channel(color, part);
+      }
     }
-    const merged = mapping.get(color) ?? color;
-    used.add(merged);
-    for (let part = 0; part < 4; part++) {
-      output[index * 4 + part] = channel(merged, part);
-    }
-  });
+  }
 
   const spanX = columnLines[outWidth] - columnLines[0];
   const spanY = rowLines[outHeight] - rowLines[0];
   return {
-    image: { width: outWidth, height: outHeight, rgba: output },
+    image: { width: finalWidth, height: finalHeight, rgba: output },
     pixelSize: (spanX / outWidth + spanY / outHeight) / 2,
     confidence,
     colors: used.size,
+    ...(background === undefined ? {} : { background: toHex(background) }),
   };
+}
+
+function toHex(color: ColorKey): string {
+  return `#${[0, 1, 2]
+    .map((index) => channel(color, index).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/**
+ * Cells this close to the background colour (Euclidean, in RGB) are cleared with it: generated
+ * images fringe their backgrounds with near-misses where the art's edge was blended in.
+ */
+const BACKGROUND_DISTANCE = 40;
+/** A background must fill at least this share of the edge's cells. */
+const BACKGROUND_EDGE_SHARE = 0.4;
+
+/**
+ * Clears the commonest colour on the edge, from the edge inwards through cells of that colour or
+ * close to it (four-way). Returns the colour cleared, or undefined when no colour fills enough of the edge.
+ */
+function clearBackground(
+  cells: (ColorKey | undefined)[],
+  width: number,
+  height: number,
+): ColorKey | undefined {
+  const edge: number[] = [];
+  for (let column = 0; column < width; column++) {
+    edge.push(column, (height - 1) * width + column);
+  }
+  for (let row = 1; row < height - 1; row++) {
+    edge.push(row * width, row * width + width - 1);
+  }
+  const counts = new Map<ColorKey, number>();
+  for (const index of edge) {
+    const color = cells[index];
+    if (color !== undefined) {
+      counts.set(color, (counts.get(color) ?? 0) + 1);
+    }
+  }
+  let background: ColorKey | undefined;
+  let most = 0;
+  for (const [color, count] of counts) {
+    if (
+      count > most ||
+      (count === most && background !== undefined && color < background)
+    ) {
+      background = color;
+      most = count;
+    }
+  }
+  if (background === undefined || most < edge.length * BACKGROUND_EDGE_SHARE) {
+    return undefined;
+  }
+  const limit = BACKGROUND_DISTANCE * BACKGROUND_DISTANCE;
+  const isBackground = (index: number): boolean => {
+    const color = cells[index];
+    return (
+      color !== undefined &&
+      distanceSquared(color, background as ColorKey) <= limit
+    );
+  };
+  const stack = edge.filter(isBackground);
+  while (stack.length > 0) {
+    const index = stack.pop() as number;
+    if (!isBackground(index)) {
+      continue;
+    }
+    cells[index] = undefined;
+    const row = Math.floor(index / width);
+    const column = index % width;
+    if (column > 0) stack.push(index - 1);
+    if (column < width - 1) stack.push(index + 1);
+    if (row > 0) stack.push(index - width);
+    if (row < height - 1) stack.push(index + width);
+  }
+  return background;
+}
+
+/** The smallest box holding every opaque cell; the whole grid when none is. */
+function opaqueBounds(
+  cells: (ColorKey | undefined)[],
+  width: number,
+  height: number,
+): { left: number; top: number; right: number; bottom: number } {
+  let left = width;
+  let top = height;
+  let right = 0;
+  let bottom = 0;
+  for (let row = 0; row < height; row++) {
+    for (let column = 0; column < width; column++) {
+      if (cells[row * width + column] !== undefined) {
+        left = Math.min(left, column);
+        right = Math.max(right, column + 1);
+        top = Math.min(top, row);
+        bottom = Math.max(bottom, row + 1);
+      }
+    }
+  }
+  return right > left
+    ? { left, top, right, bottom }
+    : { left: 0, top: 0, right: width, bottom: height };
 }
