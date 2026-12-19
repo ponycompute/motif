@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { decodeAseprite, encodePng } from "@motif/codecs";
+import { decodeAseprite, decodePng, encodeGif, encodePng } from "@motif/codecs";
 import { type Actor, createSprite, flattenFrame } from "@motif/core";
 import { createSession } from "@motif/session";
 import { createMotifMcpServer } from "./server";
@@ -210,7 +210,7 @@ test("open_file refuses formats it cannot read", async () => {
   const result = await call("open_file", { path: "art/hero.txt" });
   expect(result.isError).toBe(true);
   expect(result.text).toContain(
-    'Motif opens .aseprite, .ase, .pxo and .png files; "hero.txt" is none of those.',
+    'Motif opens .aseprite, .ase, .pxo, .png and .gif files; "hero.txt" is none of those.',
   );
 });
 
@@ -414,6 +414,42 @@ test("open_file restores the pixel grid of pixel art drawn larger", async () => 
     maxColors: 2,
   });
   expect(sized.text).toContain("8x8, 1 layers, 1 frames, 0 tags, 2 colours");
+});
+
+test("open_file opens a GIF as an animation, restored on one grid", async () => {
+  const { call, files, session } = await connect();
+  const still = decodePng(blownUpArt().png);
+  // The second frame is the first upside down.
+  const flipped = new Uint8ClampedArray(still.rgba.length);
+  const stride = still.width * 4;
+  for (let row = 0; row < still.height; row++) {
+    flipped.set(
+      still.rgba.subarray(row * stride, (row + 1) * stride),
+      (still.height - 1 - row) * stride,
+    );
+  }
+  files.set(
+    "art/walk.gif",
+    encodeGif(
+      [
+        { rgba: new Uint8ClampedArray(still.rgba), durationMs: 70 },
+        { rgba: flipped, durationMs: 70 },
+      ],
+      still.width,
+      still.height,
+    ),
+  );
+  const plain = await call("open_file", { path: "art/walk.gif" });
+  expect(plain.text).toContain("96x96, 1 layers, 2 frames");
+  const result = await call("open_file", {
+    path: "art/walk.gif",
+    restoreGrid: true,
+  });
+  expect(result.text).toContain("became 8x8 art pixels");
+  expect(result.text).toContain("8x8, 1 layers, 2 frames");
+  expect(session.getSprite().frames.map((frame) => frame.durationMs)).toEqual([
+    70, 70,
+  ]);
 });
 
 test("open_file says which restore arguments need restoreGrid", async () => {

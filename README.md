@@ -37,7 +37,7 @@ If you prefer your agent's own command: `claude mcp add motif -- npx -y motif-cl
 - **Stay undoable.** Every change is a labelled step in the activity list, attributed to you or to the agent. Revert any of them without losing what you painted afterwards.
 - **Ship assets.** It exports PNGs, sprite sheets with Aseprite-style JSON, and GIFs into your project. Remembered exports re-run with `npx motif-cli export`, in a build script or CI too.
 - **Open what you have.** It imports `.aseprite`, `.ase` and Pixelorama `.pxo` files with their layers, frames and tags, and PNGs: a single image, or a sprite sheet cut into frames by its `.json` frame data or by a frame size.
-- **Clean up generated art.** An AI-generated or upscaled image of pixel art opens at its true resolution: Motif finds the uneven pixel grid, gives each cell one colour and merges noisy shades. `motif restore in.png out.png` does the same from a script.
+- **Clean up generated art.** An AI-generated or upscaled image of pixel art opens at its true resolution: Motif finds the uneven pixel grid, gives each cell one colour and merges noisy shades. A solid or painted-checkerboard background can be made transparent, and a generated GIF or animated PNG keeps its frames on one shared grid and palette. `motif restore in.png out.png` does the same from a script.
 - **Take it elsewhere.** It exports `.aseprite` files with every layer, frame, tag and the palette, to keep working in Aseprite or anything that opens its files.
 
 ## Commands
@@ -47,7 +47,7 @@ motif install <claude|cursor|codex|gemini>   Connect an agent to Motif
 motif serve [--port <n>]                     Run the editor for this project
 motif mcp                                    MCP server over stdio (what agents run)
 motif export [<path>...]                     Write remembered exports, no editor needed
-motif restore <in.png> [<out>]               Restore pixel art drawn larger to 1 pixel per pixel
+motif restore <in.png|.gif> [<out>]          Restore pixel art drawn larger to 1 pixel per pixel
 motif stop                                   Stop this project's background editor
 ```
 

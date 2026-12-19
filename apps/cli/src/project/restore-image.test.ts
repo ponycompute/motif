@@ -2,7 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { decodeAseprite, decodePng, encodePng } from "@motif/codecs";
+import {
+  decodeAseprite,
+  decodeGif,
+  decodePng,
+  encodeGif,
+  encodePng,
+} from "@motif/codecs";
 import { createProjectFiles } from "./project-files";
 import {
   describeRestore,
@@ -159,14 +165,14 @@ test("refuses inputs and outputs it cannot handle", () =>
       daemonRunning: false,
     };
     await expect(
-      restoreImage({ input: "art.gif", options: {} }, context),
-    ).rejects.toThrow(/reads a \.png/);
+      restoreImage({ input: "art.bmp", options: {} }, context),
+    ).rejects.toThrow(/reads a \.png or \.gif/);
     await expect(
       restoreImage(
-        { input: "art.png", output: "art.gif", options: {} },
+        { input: "art.png", output: "art.jpg", options: {} },
         context,
       ),
-    ).rejects.toThrow(/writes a \.png, \.aseprite or \.ase/);
+    ).rejects.toThrow(/writes a \.png, \.gif, \.aseprite or \.ase/);
     expect(parseSize("64x48")).toEqual({ width: 64, height: 48 });
     expect(() => parseSize("64")).toThrow(/--size/);
   }));
@@ -195,4 +201,38 @@ test("restores a sheet's frames and writes them back as a sheet", () =>
     expect(describeRestore(report)[0]).toContain(
       "became 2 frames of 3x4 art pixels",
     );
+  }));
+
+test("restores a GIF's frames and writes them back as a GIF", () =>
+  withProject(async (directory) => {
+    const picture = decodePng(blownUp());
+    const shifted = new Uint8ClampedArray(picture.rgba);
+    // The second frame swaps the two colours.
+    for (let offset = 0; offset < shifted.length; offset += 4) {
+      const dark = picture.rgba[offset] < 128;
+      shifted.set(dark ? [230, 200, 90, 255] : [40, 40, 80, 255], offset);
+    }
+    const gif = encodeGif(
+      [
+        { rgba: new Uint8ClampedArray(picture.rgba), durationMs: 80 },
+        { rgba: shifted, durationMs: 120 },
+      ],
+      picture.width,
+      picture.height,
+    );
+    await writeFile(path.join(directory, "walk.gif"), gif);
+    const { report } = await restoreImage(
+      { input: "walk.gif", output: "walk-art.gif", options: {} },
+      {
+        workingDirectory: directory,
+        files: createProjectFiles(directory),
+        daemonRunning: false,
+      },
+    );
+    expect(report).toMatchObject({ frames: 2, width: 6, height: 4 });
+    const written = decodeGif(
+      new Uint8Array(await readFile(path.join(directory, "walk-art.gif"))),
+    );
+    expect([written.width, written.height]).toEqual([6, 4]);
+    expect(written.frames.map((frame) => frame.durationMs)).toEqual([80, 120]);
   }));

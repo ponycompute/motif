@@ -166,8 +166,53 @@ function hex(r: number, g: number, b: number, a: number): string {
   return `#${pair(r)}${pair(g)}${pair(b)}${a === 255 ? "" : pair(a)}`;
 }
 
-/** Decodes a PNG of any colour type, bit depth and interlacing into 8-bit RGBA. */
-export function decodePng(bytes: Uint8Array): DecodedPng {
+/** One frame of an animated PNG, from its fcTL chunk. */
+interface FrameControl {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  durationMs: number;
+  /** 0 leave, 1 clear to transparent, 2 restore what was there before. */
+  dispose: number;
+  /** 0 replace, 1 draw over. */
+  blend: number;
+}
+
+interface ParsedPng {
+  header: Header;
+  paletteBytes: Uint8Array | undefined;
+  transparency: Uint8Array | undefined;
+  animated: boolean;
+  /** The IDAT data: the still image. */
+  imageData: Uint8Array[];
+  /** Animation frames with their data (IDAT for a first frame that is the still image). */
+  frames: { control: FrameControl; data: Uint8Array[] }[];
+}
+
+/** A frame shown for 0 ms is shown for this long, as browsers do. */
+const ZERO_DELAY_MS = 100;
+
+function readFrameControl(data: Uint8Array): FrameControl {
+  if (data.length < 26) {
+    throw damaged();
+  }
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const numerator = view.getUint16(20);
+  const denominator = view.getUint16(22) || 100;
+  const durationMs = Math.round((numerator * 1000) / denominator);
+  return {
+    width: view.getUint32(4),
+    height: view.getUint32(8),
+    x: view.getUint32(12),
+    y: view.getUint32(16),
+    durationMs: durationMs > 0 ? durationMs : ZERO_DELAY_MS,
+    dispose: data[24],
+    blend: data[25],
+  };
+}
+
+function parsePng(bytes: Uint8Array): ParsedPng {
   if (
     bytes.length < SIGNATURE.length ||
     SIGNATURE.some((value, index) => bytes[index] !== value)
@@ -181,6 +226,7 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   let animated = false;
   let ended = false;
   const imageData: Uint8Array[] = [];
+  const frames: ParsedPng["frames"] = [];
   for (let offset = SIGNATURE.length; offset + 8 <= bytes.length && !ended; ) {
     const length = view.getUint32(offset);
     const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
@@ -201,8 +247,19 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
       case "acTL":
         animated = true;
         break;
+      case "fcTL":
+        frames.push({ control: readFrameControl(data), data: [] });
+        break;
       case "IDAT":
         imageData.push(data);
+        // The still image is the first frame when a frame control came before it.
+        if (frames.length === 1) {
+          frames[0].data.push(data);
+        }
+        break;
+      case "fdAT":
+        // A sequence number, then the same compressed data as IDAT.
+        frames.at(-1)?.data.push(data.subarray(4));
         break;
       case "IEND":
         ended = true;
@@ -216,8 +273,29 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   if (!header || imageData.length === 0) {
     throw damaged();
   }
+  return {
+    header,
+    paletteBytes,
+    transparency,
+    animated,
+    imageData,
+    frames: frames.filter((frame) => frame.data.length > 0),
+  };
+}
 
-  const { width, height, bitDepth, colorType, interlaced } = header;
+/**
+ * Turns compressed image data into 8-bit RGBA of the given size, in the file's colour type,
+ * bit depth and interlacing. Sets `state.reducedDepth` when 16-bit samples lost detail.
+ */
+function rasterize(
+  png: ParsedPng,
+  parts: Uint8Array[],
+  width: number,
+  height: number,
+  state: { reducedDepth: boolean },
+): { rgba: Uint8Array; palette: [number, number, number, number][] } {
+  const { bitDepth, colorType, interlaced } = png.header;
+  const { paletteBytes, transparency } = png;
   const channels = CHANNELS[colorType];
   const bitsPerPixel = channels * bitDepth;
   const bytesPerPixel = Math.max(1, bitsPerPixel / 8);
@@ -235,10 +313,10 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   );
 
   const compressed = new Uint8Array(
-    imageData.reduce((total, part) => total + part.length, 0),
+    parts.reduce((total, part) => total + part.length, 0),
   );
   let at = 0;
-  for (const part of imageData) {
+  for (const part of parts) {
     compressed.set(part, at);
     at += part.length;
   }
@@ -285,13 +363,12 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
 
   const rgba = new Uint8Array(width * height * 4);
   const samples = new Array<number>(channels).fill(0);
-  let reducedDepth = false;
   const toByte = (value: number): number => {
     if (bitDepth === 8) {
       return value;
     }
     if (bitDepth === 16) {
-      reducedDepth ||= (value >> 8) * 257 !== value;
+      state.reducedDepth ||= (value >> 8) * 257 !== value;
       return value >> 8;
     }
     return Math.round((value * 255) / maxSample);
@@ -343,12 +420,111 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
     offset = next;
   }
 
+  return { rgba, palette };
+}
+
+/** Decodes a PNG of any colour type, bit depth and interlacing into 8-bit RGBA. */
+export function decodePng(bytes: Uint8Array): DecodedPng {
+  const png = parsePng(bytes);
+  const { width, height } = png.header;
+  const state = { reducedDepth: false };
+  const { rgba, palette } = rasterize(png, png.imageData, width, height, state);
   return {
     width,
     height,
     rgba,
     palette: palette.map(([r, g, b, a]) => hex(r, g, b, a)),
-    reducedDepth,
-    animated,
+    reducedDepth: state.reducedDepth,
+    animated: png.animated,
   };
+}
+
+export interface DecodedAnimation {
+  width: number;
+  height: number;
+  /** Each frame as shown, straight-alpha RGBA over the whole canvas. */
+  frames: { rgba: Uint8Array; durationMs: number }[];
+  /** 16-bit samples were rounded to 8 bits. */
+  reducedDepth: boolean;
+}
+
+/**
+ * Decodes an animated PNG into its frames as a viewer shows them, each drawn over what the
+ * frames before it left. A PNG that is not animated comes back as one frame.
+ */
+export function decodeAnimatedPng(bytes: Uint8Array): DecodedAnimation {
+  const png = parsePng(bytes);
+  const { width, height } = png.header;
+  const state = { reducedDepth: false };
+  if (!png.animated || png.frames.length === 0) {
+    const { rgba } = rasterize(png, png.imageData, width, height, state);
+    return {
+      width,
+      height,
+      frames: [{ rgba, durationMs: ZERO_DELAY_MS }],
+      reducedDepth: state.reducedDepth,
+    };
+  }
+  const canvas = new Uint8Array(width * height * 4);
+  const frames: DecodedAnimation["frames"] = [];
+  for (const { control, data } of png.frames) {
+    const { x, y } = control;
+    if (
+      control.width < 1 ||
+      control.height < 1 ||
+      x + control.width > width ||
+      y + control.height > height
+    ) {
+      throw damaged();
+    }
+    const { rgba } = rasterize(png, data, control.width, control.height, state);
+    const before = control.dispose === 2 ? canvas.slice() : undefined;
+    for (let row = 0; row < control.height; row++) {
+      for (let column = 0; column < control.width; column++) {
+        const source = (row * control.width + column) * 4;
+        const target = ((y + row) * width + x + column) * 4;
+        const alpha = rgba[source + 3];
+        if (control.blend === 0 || alpha === 255) {
+          canvas.set(rgba.subarray(source, source + 4), target);
+        } else if (alpha > 0) {
+          blendOver(canvas, target, rgba, source);
+        }
+      }
+    }
+    frames.push({ rgba: canvas.slice(), durationMs: control.durationMs });
+    if (control.dispose === 1) {
+      for (let row = 0; row < control.height; row++) {
+        const start = ((y + row) * width + x) * 4;
+        canvas.fill(0, start, start + control.width * 4);
+      }
+    } else if (before) {
+      canvas.set(before);
+    }
+  }
+  return { width, height, frames, reducedDepth: state.reducedDepth };
+}
+
+/** Straight-alpha "over": the source pixel drawn on top of the canvas pixel. */
+function blendOver(
+  canvas: Uint8Array,
+  target: number,
+  source: Uint8Array,
+  from: number,
+): void {
+  const sourceAlpha = source[from + 3] / 255;
+  const below = canvas[target + 3] / 255;
+  const alpha = sourceAlpha + below * (1 - sourceAlpha);
+  for (let channel = 0; channel < 3; channel++) {
+    const value =
+      (source[from + channel] * sourceAlpha +
+        canvas[target + channel] * below * (1 - sourceAlpha)) /
+      alpha;
+    canvas[target + channel] = Math.round(value);
+  }
+  canvas[target + 3] = Math.round(alpha * 255);
+}
+
+/** Whether a PNG is animated (has an acTL chunk), without decoding its pixels. */
+export function isAnimatedPng(bytes: Uint8Array): boolean {
+  return parsePng(bytes).animated;
 }
