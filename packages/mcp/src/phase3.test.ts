@@ -428,11 +428,24 @@ test("open_file says which restore arguments need restoreGrid", async () => {
     "targetWidth, targetHeight go with restoreGrid: true.",
   );
   expect(
-    await open({ restoreGrid: true, frameWidth: 12, frameHeight: 12 }),
-  ).toContain(
-    "Restoring the pixel grid of a sprite sheet is not supported yet",
-  );
+    await open({ restoreGrid: true, frameData: "art/generated.json" }),
+  ).toContain("is cut by a frame size, not by frame data");
   expect(await open({ restoreGrid: true, targetWidth: 8 })).toContain(
     "Give both targetWidth and targetHeight, or neither.",
   );
+});
+
+test("open_file restores a sheet's frames on one grid", async () => {
+  const { call, files, session } = await connect();
+  // The 8x8 art drawn at 12 px is 96 px wide: as a sheet of two 48 px frames, each 4 art pixels.
+  files.set("art/generated.png", blownUpArt().png);
+  const result = await call("open_file", {
+    path: "art/generated.png",
+    restoreGrid: true,
+    frameWidth: 48,
+    frameHeight: 96,
+  });
+  expect(result.isError).toBe(false);
+  expect(result.text).toContain("4x8, 1 layers, 2 frames");
+  expect(session.getSprite().frames).toHaveLength(2);
 });

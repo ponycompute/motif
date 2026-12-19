@@ -2,6 +2,7 @@ import { MotifError } from "@motif/core";
 import { decodeAseprite } from "../aseprite/decode";
 import { importPng } from "../png/import";
 import { decodePxo } from "../pxo/decode";
+import { importRestoredSheet } from "../restore/import-restored-sheet";
 import type { GridRestoreOptions } from "../restore/restore-grid";
 import {
   importSpriteSheet,
@@ -15,7 +16,8 @@ export const OPENABLE_EXTENSIONS = [".aseprite", ".ase", ".pxo", ".png"];
 /**
  * Reads a file into a sprite, picking the importer by the file's extension. `slicing` cuts
  * a PNG into frames as a sprite sheet; without it a PNG is one image. `restore` brings a PNG
- * of pixel art drawn larger than its pixels back to one pixel per art pixel.
+ * of pixel art drawn larger than its pixels back to one pixel per art pixel; with both, the
+ * sheet's frames share one grid and palette.
  */
 export function importFile(
   path: string,
@@ -40,10 +42,13 @@ export function importFile(
     );
   }
   if (restore && slicing) {
-    throw new MotifError(
-      "invalid_argument",
-      "Restoring the pixel grid of a sprite sheet is not supported yet; open the sheet's frames as separate images, or restore one image.",
-    );
+    if ("frameData" in slicing) {
+      throw new MotifError(
+        "invalid_argument",
+        "A sheet whose pixel grid is restored is cut by a frame size, not by frame data: give frameWidth and frameHeight in the image's own pixels.",
+      );
+    }
+    return importRestoredSheet(bytes, slicing, restore, options);
   }
   switch (extension) {
     case "aseprite":

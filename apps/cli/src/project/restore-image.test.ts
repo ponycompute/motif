@@ -170,3 +170,29 @@ test("refuses inputs and outputs it cannot handle", () =>
     expect(parseSize("64x48")).toEqual({ width: 64, height: 48 });
     expect(() => parseSize("64")).toThrow(/--size/);
   }));
+
+test("restores a sheet's frames and writes them back as a sheet", () =>
+  withProject(async (directory) => {
+    await writeFile(path.join(directory, "generated.png"), blownUp());
+    const { report } = await restoreImage(
+      {
+        input: "generated.png",
+        output: "frames.png",
+        options: {},
+        sheet: { frameWidth: 30, frameHeight: 40 },
+      },
+      {
+        workingDirectory: directory,
+        files: createProjectFiles(directory),
+        daemonRunning: false,
+      },
+    );
+    expect(report).toMatchObject({ frames: 2, width: 3, height: 4 });
+    const written = decodePng(
+      new Uint8Array(await readFile(path.join(directory, "frames.png"))),
+    );
+    expect([written.width, written.height]).toEqual([6, 4]);
+    expect(describeRestore(report)[0]).toContain(
+      "became 2 frames of 3x4 art pixels",
+    );
+  }));

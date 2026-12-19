@@ -33,7 +33,9 @@ Usage: motif <command> [--project <dir>]
                        image, an upscaled screenshot) back to one pixel per art pixel.
                        Writes <out> (.png, .aseprite or .ase), or else the project's
                        document. Options: --pixel-size <n>, --size <w>x<h>,
-                       --max-colors <n>, --transparent (clear the background), --json.
+                       --max-colors <n>, --transparent (clear the background),
+                       --sheet <w>x<h> (frame size in the image, for animations;
+                       every frame shares one grid and palette), --frames <n>, --json.
                        Exits with 3 when the grid was faint.
   stop                 Stop this project's daemon.
 
@@ -142,6 +144,8 @@ async function main(argv: string[]): Promise<number> {
       const pixelSizeOption = takeOption(rest, "--pixel-size");
       const sizeOption = takeOption(rest, "--size");
       const maxColorsOption = takeOption(rest, "--max-colors");
+      const sheetOption = takeOption(rest, "--sheet");
+      const framesOption = takeOption(rest, "--frames");
       const takeFlag = (name: string): boolean => {
         const index = rest.indexOf(name);
         if (index >= 0) {
@@ -154,11 +158,16 @@ async function main(argv: string[]): Promise<number> {
       const [input, output, ...extra] = rest;
       if (!input || extra.length > 0) {
         log(
-          "Usage: motif restore <in.png> [<out.png|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--transparent] [--json]",
+          "Usage: motif restore <in.png> [<out.png|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--transparent] [--sheet <w>x<h> [--frames <n>]] [--json]",
         );
         return 2;
       }
-      const size = sizeOption === undefined ? undefined : parseSize(sizeOption);
+      const size =
+        sizeOption === undefined ? undefined : parseSize(sizeOption, "--size");
+      const frame =
+        sheetOption === undefined
+          ? undefined
+          : parseSize(sheetOption, "--sheet");
       const number = (name: string, value: string | undefined) => {
         if (value === undefined) {
           return undefined;
@@ -179,6 +188,11 @@ async function main(argv: string[]): Promise<number> {
             targetHeight: size?.height,
             maxColors: number("--max-colors", maxColorsOption),
             transparentBackground,
+          },
+          sheet: frame && {
+            frameWidth: frame.width,
+            frameHeight: frame.height,
+            frameCount: number("--frames", framesOption),
           },
         },
         {
