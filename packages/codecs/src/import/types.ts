@@ -17,7 +17,7 @@ export interface RestoreReport {
   pixelSize: number;
   /** 0 to 1: how sharply the grid stood out. */
   confidence: number;
-  /** The background colour made transparent, as #rrggbb, when one was. */
+  /** The background made transparent, when one was: #rrggbb, or "checkerboard". */
   background?: string;
 }
 

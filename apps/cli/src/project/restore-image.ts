@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   buildSpriteSheet,
   encodeAseprite,
+  encodeGif,
   encodePng,
   type GridRestoreOptions,
   importFile,
@@ -17,9 +18,9 @@ export const LOW_CONFIDENCE = 0.4;
 export const LOW_CONFIDENCE_EXIT = 3;
 
 export interface RestoreRequest {
-  /** The PNG to restore, absolute or relative to `workingDirectory`. */
+  /** The PNG or GIF to restore, absolute or relative to `workingDirectory`. */
   input: string;
-  /** .png, .aseprite or .ase to write; without it, the project's document. */
+  /** .png, .gif, .aseprite or .ase to write; without it, the project's document. */
   output?: string;
   options: GridRestoreOptions;
   /**
@@ -42,7 +43,7 @@ export interface RestoreReport {
   pixelSize: number;
   confidence: number;
   colors: number;
-  /** The background colour made transparent, when one was. */
+  /** The background made transparent, when one was: #rrggbb, or "checkerboard". */
   background?: string;
   warnings: string[];
 }
@@ -53,7 +54,7 @@ export interface RestoreOutcome {
 }
 
 /**
- * Restores the pixel grid of a PNG and writes the art at one pixel per art pixel, with no
+ * Restores the pixel grid of a PNG or GIF (each of its frames, for a GIF or animated PNG) and writes the art at one pixel per art pixel, with no
  * editor or daemon. `daemonRunning` guards the project's document: a running daemon owns it
  * and would overwrite a change made behind its back.
  */
@@ -66,9 +67,9 @@ export async function restoreImage(
   },
 ): Promise<RestoreOutcome> {
   const inputPath = path.resolve(context.workingDirectory, request.input);
-  if (path.extname(inputPath).toLowerCase() !== ".png") {
+  if (![".png", ".gif"].includes(path.extname(inputPath).toLowerCase())) {
     throw new Error(
-      `motif restore reads a .png; "${request.input}" is not one.`,
+      `motif restore reads a .png or .gif; "${request.input}" is neither.`,
     );
   }
   const outputPath =
@@ -78,9 +79,9 @@ export async function restoreImage(
   const outputKind = outputPath
     ? path.extname(outputPath).toLowerCase()
     : "document";
-  if (![".png", ".aseprite", ".ase", "document"].includes(outputKind)) {
+  if (![".png", ".gif", ".aseprite", ".ase", "document"].includes(outputKind)) {
     throw new Error(
-      `motif restore writes a .png, .aseprite or .ase file; "${request.output}" is none of those.`,
+      `motif restore writes a .png, .gif, .aseprite or .ase file; "${request.output}" is none of those.`,
     );
   }
   if (!outputPath && context.daemonRunning) {
@@ -102,6 +103,12 @@ export async function restoreImage(
 
   if (!outputPath) {
     await context.files.saveDocument(serializeSprite(sprite));
+  } else if (outputKind === ".gif") {
+    const frames = sprite.frames.map((frame) => ({
+      rgba: new Uint8ClampedArray(flattenFrame(sprite, frame.id)),
+      durationMs: frame.durationMs,
+    }));
+    await writeFile(outputPath, encodeGif(frames, sprite.width, sprite.height));
   } else if (outputKind === ".png" && sprite.frames.length > 1) {
     const columns = request.sheet
       ? Math.max(1, Math.floor(restored.sourceWidth / request.sheet.frameWidth))
@@ -148,7 +155,7 @@ export function describeRestore(report: RestoreReport): string[] {
       ? "the project's document"
       : `${report.output}`;
   const lines = [
-    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.frames > 1 ? `${report.frames} frames of ` : ""}${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours.${report.background ? ` Made the background (${report.background}) transparent.` : ""} Wrote ${where}.`,
+    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.frames > 1 ? `${report.frames} frames of ` : ""}${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours.${report.background === "checkerboard" ? " Made the painted checkerboard background transparent." : report.background ? ` Made the background (${report.background}) transparent.` : ""} Wrote ${where}.`,
   ];
   for (const warning of report.warnings) {
     lines.push(`Note: ${warning}`);

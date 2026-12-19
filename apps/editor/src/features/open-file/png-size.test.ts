@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { guessFrameSize, pngSize } from "./png-size";
+import { guessFrameSize, imageInfo, pngSize } from "./png-size";
 
 test("pngSize reads the size from a PNG header and refuses anything else", () => {
   const header = Uint8Array.from([
@@ -33,4 +33,69 @@ test("guessFrameSize proposes square frames for a strip, and 32 px otherwise", (
     frameWidth: 1024,
     frameHeight: 1024,
   });
+});
+
+test("imageInfo reads GIFs too, and tells animated PNGs from still ones", () => {
+  const gif = new Uint8Array([
+    ...new TextEncoder().encode("GIF89a"),
+    40,
+    1,
+    30,
+    0,
+  ]);
+  expect(imageInfo(gif)).toEqual({ width: 296, height: 30, animated: true });
+  const chunk = (type: string, length: number) => [
+    0,
+    0,
+    0,
+    length,
+    ...new TextEncoder().encode(type),
+    ...new Array(length + 4).fill(0),
+  ];
+  const png = (chunks: number[][]) =>
+    new Uint8Array([
+      137,
+      80,
+      78,
+      71,
+      13,
+      10,
+      26,
+      10,
+      0,
+      0,
+      0,
+      13,
+      73,
+      72,
+      68,
+      82,
+      0,
+      0,
+      0,
+      8,
+      0,
+      0,
+      0,
+      4,
+      8,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      ...chunks.flat(),
+    ]);
+  expect(imageInfo(png([chunk("acTL", 8), chunk("IDAT", 2)]))).toEqual({
+    width: 8,
+    height: 4,
+    animated: true,
+  });
+  expect(imageInfo(png([chunk("IDAT", 2), chunk("acTL", 8)]))?.animated).toBe(
+    false,
+  );
+  expect(imageInfo(new Uint8Array(12))).toBeNull();
 });

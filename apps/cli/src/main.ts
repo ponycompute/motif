@@ -28,12 +28,13 @@ Usage: motif <command> [--project <dir>]
   mcp                  MCP server over stdio for coding agents. Starts the daemon if needed.
   export [<path>...]   Write the document's remembered exports (or only those paths).
                        Needs no daemon, so it works in build scripts and CI.
-  restore <in.png> [<out>]
+  restore <in.png|.gif> [<out>]
                        Bring pixel art drawn larger than its pixels (an AI-generated
                        image, an upscaled screenshot) back to one pixel per art pixel.
-                       Writes <out> (.png, .aseprite or .ase), or else the project's
+                       A GIF or animated PNG keeps its frames, on one grid and palette.
+                       Writes <out> (.png, .gif, .aseprite or .ase), or else the project's
                        document. Options: --pixel-size <n>, --size <w>x<h>,
-                       --max-colors <n>, --transparent (clear the background),
+                       --max-colors <n>, --transparent (clear a solid or checkerboard background),
                        --sheet <w>x<h> (frame size in the image, for animations;
                        every frame shares one grid and palette), --frames <n>, --json.
                        Exits with 3 when the grid was faint.
@@ -158,7 +159,7 @@ async function main(argv: string[]): Promise<number> {
       const [input, output, ...extra] = rest;
       if (!input || extra.length > 0) {
         log(
-          "Usage: motif restore <in.png> [<out.png|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--transparent] [--sheet <w>x<h> [--frames <n>]] [--json]",
+          "Usage: motif restore <in.png|.gif> [<out.png|.gif|.aseprite>] [--pixel-size <n>] [--size <w>x<h>] [--max-colors <n>] [--transparent] [--sheet <w>x<h> [--frames <n>]] [--json]",
         );
         return 2;
       }

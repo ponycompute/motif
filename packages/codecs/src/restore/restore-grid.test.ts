@@ -1,123 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { type RgbaImage, restorePixelGrid } from "./restore-grid";
-
-const PALETTE: [number, number, number][] = [
-  [20, 24, 46],
-  [190, 40, 52],
-  [240, 200, 80],
-  [60, 140, 220],
-  [90, 180, 90],
-  [245, 245, 240],
-];
-
-/** A deterministic pseudo-random sequence, so failures reproduce. */
-function random(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 2 ** 32;
-  };
-}
-
-/** Pixel art of blobs and runs, so neighbouring pixels often share a colour as real art does. */
-function makeArt(width: number, height: number, seed: number): RgbaImage {
-  const next = random(seed);
-  const rgba = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const offset = (y * width + x) * 4;
-      const left = x > 0 ? offset - 4 : -1;
-      const up = y > 0 ? offset - width * 4 : -1;
-      const roll = next();
-      let source = -1;
-      if (roll < 0.35 && left >= 0) source = left;
-      else if (roll < 0.6 && up >= 0) source = up;
-      if (source >= 0) {
-        rgba.set(rgba.subarray(source, source + 4), offset);
-      } else if (next() < 0.15) {
-        // transparent
-      } else {
-        const [r, g, b] = PALETTE[Math.floor(next() * PALETTE.length)];
-        rgba.set([r, g, b, 255], offset);
-      }
-    }
-  }
-  return { width, height, rgba };
-}
-
-/**
- * Draws art the way a generator would: `scale` screen pixels per art pixel (not a whole number),
- * shifted by `offset`, with every line wobbling a little and noise on every pixel.
- */
-function render(
-  art: RgbaImage,
-  scale: number,
-  offset: number,
-  seed: number,
-  noise = 10,
-  wobble = 0.15,
-): RgbaImage {
-  const next = random(seed);
-  const width = Math.round(art.width * scale + offset * 2);
-  const height = Math.round(art.height * scale + offset * 2);
-  const wobbleX = Array.from(
-    { length: art.width + 1 },
-    () => (next() - 0.5) * 2 * wobble * scale,
-  );
-  const wobbleY = Array.from(
-    { length: art.height + 1 },
-    () => (next() - 0.5) * 2 * wobble * scale,
-  );
-  const lineX = wobbleX.map((w, index) => offset + index * scale + w);
-  const lineY = wobbleY.map((w, index) => offset + index * scale + w);
-  const find = (lines: number[], position: number) => {
-    for (let index = 0; index < lines.length - 1; index++) {
-      if (position < lines[index + 1]) return position < lines[0] ? -1 : index;
-    }
-    return -1;
-  };
-  const rgba = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    const artY = find(lineY, y + 0.5);
-    for (let x = 0; x < width; x++) {
-      const artX = find(lineX, x + 0.5);
-      const target = (y * width + x) * 4;
-      if (artX < 0 || artY < 0) {
-        continue;
-      }
-      const source = (artY * art.width + artX) * 4;
-      if (art.rgba[source + 3] === 0) {
-        continue;
-      }
-      for (let part = 0; part < 3; part++) {
-        const value = art.rgba[source + part] + (next() - 0.5) * 2 * noise;
-        rgba[target + part] = Math.max(0, Math.min(255, Math.round(value)));
-      }
-      rgba[target + 3] = 255;
-    }
-  }
-  return { width, height, rgba };
-}
-
-/** Share of pixels that match within a small tolerance, transparency included. */
-function agreement(expected: RgbaImage, actual: RgbaImage): number {
-  let same = 0;
-  for (let pixel = 0; pixel < expected.width * expected.height; pixel++) {
-    const offset = pixel * 4;
-    const a = expected.rgba;
-    const b = actual.rgba;
-    if (a[offset + 3] === 0 || b[offset + 3] === 0) {
-      if (a[offset + 3] === b[offset + 3]) same++;
-      continue;
-    }
-    const close =
-      Math.abs(a[offset] - b[offset]) <= 16 &&
-      Math.abs(a[offset + 1] - b[offset + 1]) <= 16 &&
-      Math.abs(a[offset + 2] - b[offset + 2]) <= 16;
-    if (close) same++;
-  }
-  return same / (expected.width * expected.height);
-}
+import {
+  type RgbaImage,
+  restorePixelGrid,
+  restorePixelGrids,
+} from "./restore-grid";
+import { agreement, makeArt, PALETTE, random, render } from "./test-art";
 
 describe("restorePixelGrid", () => {
   test("recovers art drawn at a whole-number scale", () => {
@@ -255,4 +142,109 @@ describe("restorePixelGrid", () => {
     });
     expect(result.background).toBeUndefined();
   });
+
+  test("clears a painted checkerboard and the grid it would draw", () => {
+    // Opaque art, without the near-white that a board would swallow, inside a transparent margin.
+    const inner = makeArt(20, 16, 31);
+    for (let offset = 0; offset < inner.rgba.length; offset += 4) {
+      if (inner.rgba[offset + 3] === 0 || inner.rgba[offset] > 230) {
+        inner.rgba.set([...PALETTE[1], 255], offset);
+      }
+    }
+    const art = pad(inner, 4);
+    const image = render(art, 9, 0, 32);
+    // Squares of 12 screen pixels, which do not line up with the art's 9.
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        const offset = (y * image.width + x) * 4;
+        if (image.rgba[offset + 3] === 0) {
+          const light = (Math.floor(x / 12) + Math.floor(y / 12)) % 2 === 0;
+          image.rgba.set(
+            light ? [255, 255, 255, 255] : [204, 204, 204, 255],
+            offset,
+          );
+        }
+      }
+    }
+    const result = restorePixelGrid(image, { transparentBackground: true });
+    expect(result.background).toBe("checkerboard");
+    expect([result.image.width, result.image.height]).toEqual([20, 16]);
+    expect(agreement(inner, result.image)).toBeGreaterThan(0.97);
+  });
+
+  test("does not take a solid background for a checkerboard", () => {
+    const image = render(pad(makeArt(16, 16, 33), 3), 8, 0, 34);
+    for (let offset = 0; offset < image.rgba.length; offset += 4) {
+      if (image.rgba[offset + 3] === 0) {
+        image.rgba.set([250, 250, 250, 255], offset);
+      }
+    }
+    const result = restorePixelGrid(image, { transparentBackground: true });
+    expect(result.background).toBe("#fafafa");
+  });
 });
+
+describe("restorePixelGrids", () => {
+  test("restores frames on one grid, one palette and one trim", () => {
+    const arts = [0, 1, 2].map((index) => makeArt(24, 20, 40 + index));
+    // The same seed draws the same wobbling lines in every frame, as a generator's animation would.
+    const frames = arts.map((art) => render(art, 6.5, 3, 50));
+    const result = restorePixelGrids(frames);
+    expect(result.images).toHaveLength(3);
+    result.images.forEach((image, index) => {
+      expect([image.width, image.height]).toEqual([24, 20]);
+      expect(agreement(arts[index], image)).toBeGreaterThan(0.97);
+    });
+    expect(result.colors).toBeLessThanOrEqual(PALETTE.length);
+  });
+
+  test("trims to the box that holds every frame's art", () => {
+    const left = pad(makeArt(8, 8, 60), 0);
+    const a = place(left, 20, 12, 0, 2);
+    const b = place(left, 20, 12, 12, 4);
+    const result = restorePixelGrids([
+      render(a, 8, 0, 61, 4, 0),
+      render(b, 8, 0, 61, 4, 0),
+    ]);
+    expect(result.images.map((image) => [image.width, image.height])).toEqual([
+      [20, 10],
+      [20, 10],
+    ]);
+  });
+
+  test("rejects frames of different sizes", () => {
+    const art = makeArt(8, 8, 70);
+    expect(() =>
+      restorePixelGrids([render(art, 8, 0, 71), render(art, 9, 0, 71)]),
+    ).toThrow("Every frame must be");
+  });
+});
+
+/** The art with `margin` transparent pixels around it. */
+function pad(art: RgbaImage, margin: number): RgbaImage {
+  return place(
+    art,
+    art.width + margin * 2,
+    art.height + margin * 2,
+    margin,
+    margin,
+  );
+}
+
+/** The art drawn at (`x`, `y`) on a transparent canvas. */
+function place(
+  art: RgbaImage,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+): RgbaImage {
+  const rgba = new Uint8Array(width * height * 4);
+  for (let row = 0; row < art.height; row++) {
+    rgba.set(
+      art.rgba.subarray(row * art.width * 4, (row + 1) * art.width * 4),
+      ((row + y) * width + x) * 4,
+    );
+  }
+  return { width, height, rgba };
+}

@@ -40,7 +40,7 @@ test("the importer is chosen by the file's extension, and the sprite is named af
 
 test("other files are refused with the kinds Motif opens", () => {
   expect(() => importFile("notes.txt", twoByOne)).toThrow(
-    'Motif opens .aseprite, .ase, .pxo and .png files; "notes.txt" is none of those.',
+    'Motif opens .aseprite, .ase, .pxo, .png and .gif files; "notes.txt" is none of those.',
   );
   expect(() =>
     importFile("hero.aseprite", twoByOne, { frameWidth: 1, frameHeight: 1 }),

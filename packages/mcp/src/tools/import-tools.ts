@@ -110,9 +110,12 @@ function restoredLine(path: string, result: ImportResult): string {
   if (!restored) {
     return "";
   }
-  const background = restored.background
-    ? ` The background (${restored.background}) was made transparent.`
-    : "";
+  const background =
+    restored.background === "checkerboard"
+      ? " The painted checkerboard background was made transparent."
+      : restored.background
+        ? ` The background (${restored.background}) was made transparent.`
+        : "";
   return `Restored the pixel grid of ${path}: ${restored.sourceWidth}x${restored.sourceHeight} screen pixels became ${sprite.width}x${sprite.height} art pixels, ${restored.pixelSize.toFixed(1)} screen pixels each (confidence ${restored.confidence.toFixed(2)}).${background} Look at a screenshot to check it.`;
 }
 
@@ -125,12 +128,12 @@ export function registerImportTools(
   server.registerTool(
     "open_file",
     {
-      title: "Open an Aseprite, Pixelorama or PNG file",
+      title: "Open an Aseprite, Pixelorama, PNG or GIF file",
       description: [
         "Replaces the document with a sprite read from a file in the project. The current drawing and its history are discarded, so confirm with the user first if they have unsaved work. Anything that could not be carried over exactly is listed in the reply.",
         ".aseprite, .ase and .pxo files bring their layers, frames, durations, tags and palette.",
-        "A .png is one image on one layer. To open it as a sprite sheet, with one frame per cell, give frameWidth and frameHeight. A sheet with a .json of frame data beside it (as Aseprite, Motif's own export and most packers write) is cut by that data without being asked, which also brings frame durations and tags; frameData names such a file kept elsewhere.",
-        "restoreGrid: true is for a PNG that shows pixel art drawn larger than its pixels, such as an AI-generated image or an upscaled screenshot, where each art pixel is a blurry, uneven block of screen pixels. Motif finds the grid and opens the art at one pixel per art pixel, with similar colours merged. If you know the art's size, give pixelSize or targetWidth and targetHeight; otherwise it is found. For an animation laid out as a sheet, also give frameWidth and frameHeight in the image's own pixels: every frame then shares one grid and palette, and targetWidth and targetHeight mean one frame's size.",
+        "A .png is one image on one layer. To open it as a sprite sheet, with one frame per cell, give frameWidth and frameHeight. A sheet with a .json of frame data beside it (as Aseprite, Motif's own export and most packers write) is cut by that data without being asked, which also brings frame durations and tags; frameData names such a file kept elsewhere. A .gif, or an animated .png, opens as an animation: one layer, one frame per frame of the file, with its durations.",
+        "restoreGrid: true is for a PNG or GIF that shows pixel art drawn larger than its pixels, such as an AI-generated image or an upscaled screenshot, where each art pixel is a blurry, uneven block of screen pixels. Motif finds the grid and opens the art at one pixel per art pixel, with similar colours merged. If you know the art's size, give pixelSize or targetWidth and targetHeight; otherwise it is found. For an animation laid out as a sheet, also give frameWidth and frameHeight in the image's own pixels: every frame then shares one grid and palette, and targetWidth and targetHeight mean one frame's size. A GIF or animated PNG is restored the same way, its frames sharing one grid and palette, with no frame size needed.",
       ].join(" "),
       inputSchema: {
         path: z
@@ -174,7 +177,7 @@ export function registerImportTools(
           .boolean()
           .optional()
           .describe(
-            "PNG of pixel art drawn larger than its pixels (AI-generated, upscaled): restore it to one pixel per art pixel.",
+            "PNG or GIF of pixel art drawn larger than its pixels (AI-generated, upscaled): restore it to one pixel per art pixel.",
           ),
         pixelSize: z
           .number()
@@ -212,7 +215,7 @@ export function registerImportTools(
           .boolean()
           .optional()
           .describe(
-            "With restoreGrid: make the background see-through, as generated images usually have a solid one. The colour filling most of the edge is cleared from the edge inwards; the same colour inside the art stays. Empty edges are trimmed either way, unless a resolution is given.",
+            "With restoreGrid: make the background see-through, as generated images usually have a solid one. The colour filling most of the edge is cleared from the edge inwards; the same colour inside the art stays. A grey checkerboard painted where transparency should be is cleared the same way. Empty edges are trimmed either way, unless a resolution is given.",
           ),
       },
       annotations: { destructiveHint: true },

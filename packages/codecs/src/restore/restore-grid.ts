@@ -36,7 +36,8 @@ export interface GridRestoreOptions {
   maxColors?: number;
   /**
    * Makes the background see-through: the colour that fills most of the art's edge, wherever it
-   * reaches the edge. The same colour enclosed inside the art (the whites of an eye) stays.
+   * reaches the edge. The same colour enclosed inside the art (the whites of an eye) stays. A
+   * painted grey checkerboard (a fake "transparent" background) is cleared too.
    */
   transparentBackground?: boolean;
   /**
@@ -57,7 +58,10 @@ export interface GridRestoreResult {
   confidence: number;
   /** Distinct opaque colours in the result. */
   colors: number;
-  /** The background colour made transparent, as #rrggbb, when there was one. */
+  /**
+   * The background made transparent, when there was one: its colour as #rrggbb, or
+   * "checkerboard" for a painted transparency checkerboard.
+   */
   background?: string;
 }
 
@@ -593,16 +597,49 @@ function checkSize(
   }
 }
 
+export interface GridRestoreFramesResult {
+  /** The frames restored, in order, all the same size. */
+  images: RgbaImage[];
+  pixelSize: number;
+  confidence: number;
+  colors: number;
+  background?: string;
+}
+
 /** Finds the image's pixel grid and redraws it with one pixel per cell. */
 export function restorePixelGrid(
   image: RgbaImage,
   options: GridRestoreOptions = {},
 ): GridRestoreResult {
-  const { width, height } = image;
-  if (image.rgba.length !== width * height * 4) {
-    throw new RangeError(
-      `A ${width}x${height} image needs ${width * height * 4} bytes; got ${image.rgba.length}.`,
-    );
+  const { images, ...rest } = restorePixelGrids([image], options);
+  return { image: images[0], ...rest };
+}
+
+/**
+ * Restores frames of one animation, all the same size, on one shared grid and palette: the grid
+ * is found from every frame's boundaries at once, colours are merged across all frames, and the
+ * trim keeps the box that holds every frame's art.
+ */
+export function restorePixelGrids(
+  frames: RgbaImage[],
+  options: GridRestoreOptions = {},
+): GridRestoreFramesResult {
+  if (frames.length === 0) {
+    throw new MotifError("invalid_argument", "There are no frames to restore.");
+  }
+  const { width, height } = frames[0];
+  for (const image of frames) {
+    if (image.width !== width || image.height !== height) {
+      throw new MotifError(
+        "invalid_argument",
+        `Every frame must be ${width}x${height}; one is ${image.width}x${image.height}.`,
+      );
+    }
+    if (image.rgba.length !== width * height * 4) {
+      throw new RangeError(
+        `A ${width}x${height} image needs ${width * height * 4} bytes; got ${image.rgba.length}.`,
+      );
+    }
   }
   if (width < 4 || height < 4) {
     throw new MotifError(
@@ -628,8 +665,21 @@ export function restorePixelGrid(
     );
   }
 
-  const rgba = binarizeAlpha(image);
-  const { columns, rows } = boundaryProfiles(rgba, width, height);
+  const pixels = frames.map((image) => binarizeAlpha(image));
+  const checkerboard = options.transparentBackground
+    ? clearCheckerboard(pixels, width, height)
+    : false;
+  const columns = new Float64Array(width + 1);
+  const rows = new Float64Array(height + 1);
+  for (const rgba of pixels) {
+    const profiles = boundaryProfiles(rgba, width, height);
+    for (let index = 0; index <= width; index++) {
+      columns[index] += profiles.columns[index];
+    }
+    for (let index = 0; index <= height; index++) {
+      rows[index] += profiles.rows[index];
+    }
+  }
 
   let columnLines: number[];
   let rowLines: number[];
@@ -661,32 +711,43 @@ export function restorePixelGrid(
 
   const outWidth = columnLines.length - 1;
   const outHeight = rowLines.length - 1;
-  const cells: (ColorKey | undefined)[] = new Array(outWidth * outHeight);
   const counts = new Map<ColorKey, number>();
-  for (let row = 0; row < outHeight; row++) {
-    for (let column = 0; column < outWidth; column++) {
-      const color = cellColor(
-        rgba,
-        width,
-        columnLines[column],
-        rowLines[row],
-        columnLines[column + 1],
-        rowLines[row + 1],
-      );
-      cells[row * outWidth + column] = color;
-      if (color !== undefined) {
-        counts.set(color, (counts.get(color) ?? 0) + 1);
+  const cellFrames = pixels.map((rgba) => {
+    const cells: (ColorKey | undefined)[] = new Array(outWidth * outHeight);
+    for (let row = 0; row < outHeight; row++) {
+      for (let column = 0; column < outWidth; column++) {
+        const color = cellColor(
+          rgba,
+          width,
+          columnLines[column],
+          rowLines[row],
+          columnLines[column + 1],
+          rowLines[row + 1],
+        );
+        cells[row * outWidth + column] = color;
+        if (color !== undefined) {
+          counts.set(color, (counts.get(color) ?? 0) + 1);
+        }
       }
     }
-  }
+    return cells;
+  });
 
   const mapping = mergeColors(counts, maxColors);
-  const merged = cells.map((color) =>
-    color === undefined ? undefined : (mapping.get(color) ?? color),
+  const merged = cellFrames.map((cells) =>
+    cells.map((color) =>
+      color === undefined ? undefined : (mapping.get(color) ?? color),
+    ),
   );
-  const background = options.transparentBackground
-    ? clearBackground(merged, outWidth, outHeight)
-    : undefined;
+  const background =
+    options.transparentBackground && !checkerboard
+      ? pickBackground(merged, outWidth, outHeight)
+      : undefined;
+  if (background !== undefined) {
+    for (const cells of merged) {
+      floodBackground(cells, outWidth, outHeight, background);
+    }
+  }
   const trim =
     options.trim ?? (targetWidth === undefined && targetHeight === undefined);
   const bounds = trim
@@ -694,31 +755,39 @@ export function restorePixelGrid(
     : { left: 0, top: 0, right: outWidth, bottom: outHeight };
   const finalWidth = Math.max(1, bounds.right - bounds.left);
   const finalHeight = Math.max(1, bounds.bottom - bounds.top);
-  const output = new Uint8Array(finalWidth * finalHeight * 4);
   const used = new Set<ColorKey>();
-  for (let row = 0; row < finalHeight; row++) {
-    for (let column = 0; column < finalWidth; column++) {
-      const color =
-        merged[(row + bounds.top) * outWidth + column + bounds.left];
-      if (color === undefined) {
-        continue;
-      }
-      used.add(color);
-      const offset = (row * finalWidth + column) * 4;
-      for (let part = 0; part < 4; part++) {
-        output[offset + part] = channel(color, part);
+  const images = merged.map((cells) => {
+    const output = new Uint8Array(finalWidth * finalHeight * 4);
+    for (let row = 0; row < finalHeight; row++) {
+      for (let column = 0; column < finalWidth; column++) {
+        const color =
+          cells[(row + bounds.top) * outWidth + column + bounds.left];
+        if (color === undefined) {
+          continue;
+        }
+        used.add(color);
+        const offset = (row * finalWidth + column) * 4;
+        for (let part = 0; part < 4; part++) {
+          output[offset + part] = channel(color, part);
+        }
       }
     }
-  }
+    return { width: finalWidth, height: finalHeight, rgba: output };
+  });
 
   const spanX = columnLines[outWidth] - columnLines[0];
   const spanY = rowLines[outHeight] - rowLines[0];
+  const cleared = checkerboard
+    ? "checkerboard"
+    : background === undefined
+      ? undefined
+      : toHex(background);
   return {
-    image: { width: finalWidth, height: finalHeight, rgba: output },
+    images,
     pixelSize: (spanX / outWidth + spanY / outHeight) / 2,
     confidence,
     colors: used.size,
-    ...(background === undefined ? {} : { background: toHex(background) }),
+    ...(cleared === undefined ? {} : { background: cleared }),
   };
 }
 
@@ -736,27 +805,41 @@ const BACKGROUND_DISTANCE = 40;
 /** A background must fill at least this share of the edge's cells. */
 const BACKGROUND_EDGE_SHARE = 0.4;
 
+/** The indices of a grid's edge cells, each once. */
+function edgeIndices(width: number, height: number): number[] {
+  const edge: number[] = [];
+  for (let column = 0; column < width; column++) {
+    edge.push(column);
+    if (height > 1) {
+      edge.push((height - 1) * width + column);
+    }
+  }
+  for (let row = 1; row < height - 1; row++) {
+    edge.push(row * width);
+    if (width > 1) {
+      edge.push(row * width + width - 1);
+    }
+  }
+  return edge;
+}
+
 /**
- * Clears the commonest colour on the edge, from the edge inwards through cells of that colour or
- * close to it (four-way). Returns the colour cleared, or undefined when no colour fills enough of the edge.
+ * The commonest colour on the edge of every frame, or undefined when no colour fills enough of
+ * the edge to be a background.
  */
-function clearBackground(
-  cells: (ColorKey | undefined)[],
+function pickBackground(
+  frames: (ColorKey | undefined)[][],
   width: number,
   height: number,
 ): ColorKey | undefined {
-  const edge: number[] = [];
-  for (let column = 0; column < width; column++) {
-    edge.push(column, (height - 1) * width + column);
-  }
-  for (let row = 1; row < height - 1; row++) {
-    edge.push(row * width, row * width + width - 1);
-  }
+  const edge = edgeIndices(width, height);
   const counts = new Map<ColorKey, number>();
-  for (const index of edge) {
-    const color = cells[index];
-    if (color !== undefined) {
-      counts.set(color, (counts.get(color) ?? 0) + 1);
+  for (const cells of frames) {
+    for (const index of edge) {
+      const color = cells[index];
+      if (color !== undefined) {
+        counts.set(color, (counts.get(color) ?? 0) + 1);
+      }
     }
   }
   let background: ColorKey | undefined;
@@ -770,18 +853,31 @@ function clearBackground(
       most = count;
     }
   }
-  if (background === undefined || most < edge.length * BACKGROUND_EDGE_SHARE) {
+  if (
+    background === undefined ||
+    most < edge.length * frames.length * BACKGROUND_EDGE_SHARE
+  ) {
     return undefined;
   }
+  return background;
+}
+
+/**
+ * Clears the background colour from the edge inwards through cells of that colour or close to
+ * it (four-way).
+ */
+function floodBackground(
+  cells: (ColorKey | undefined)[],
+  width: number,
+  height: number,
+  background: ColorKey,
+): void {
   const limit = BACKGROUND_DISTANCE * BACKGROUND_DISTANCE;
   const isBackground = (index: number): boolean => {
     const color = cells[index];
-    return (
-      color !== undefined &&
-      distanceSquared(color, background as ColorKey) <= limit
-    );
+    return color !== undefined && distanceSquared(color, background) <= limit;
   };
-  const stack = edge.filter(isBackground);
+  const stack = edgeIndices(width, height).filter(isBackground);
   while (stack.length > 0) {
     const index = stack.pop() as number;
     if (!isBackground(index)) {
@@ -795,12 +891,124 @@ function clearBackground(
     if (row > 0) stack.push(index - width);
     if (row < height - 1) stack.push(index + width);
   }
-  return background;
 }
 
-/** The smallest box holding every opaque cell; the whole grid when none is. */
+/** A checkerboard's two colours must fill at least this share of the image's border. */
+const CHECKER_EDGE_SHARE = 0.6;
+/** And the rarer of the two at least this share, so a solid background is not taken for one. */
+const CHECKER_MINOR_SHARE = 0.15;
+/** Its colours are greys: no channel strays further than this from the others. */
+const CHECKER_GREY_SPREAD = 24;
+/** Screen pixels this close (Euclidean, in RGB) to either colour are part of the board. */
+const CHECKER_DISTANCE = 30;
+
+/**
+ * Generated images often paint the "transparent" checkerboard that image editors show instead of
+ * leaving the background empty. When the border of every frame is mostly two greys, both well
+ * represented, clears every screen pixel near either grey that the border reaches (four-way),
+ * before the grid is looked for: the board's squares would otherwise draw a grid of their own.
+ * Returns whether a board was found.
+ */
+function clearCheckerboard(
+  frames: Uint8Array[],
+  width: number,
+  height: number,
+): boolean {
+  const edge = edgeIndices(width, height);
+  const bins = new Map<number, { count: number; sum: number[] }>();
+  let total = 0;
+  for (const rgba of frames) {
+    for (const index of edge) {
+      const offset = index * 4;
+      if (rgba[offset + 3] === 0) {
+        continue;
+      }
+      total++;
+      const red = rgba[offset];
+      const green = rgba[offset + 1];
+      const blue = rgba[offset + 2];
+      const key = ((red >> 4) << 8) | ((green >> 4) << 4) | (blue >> 4);
+      let bin = bins.get(key);
+      if (bin === undefined) {
+        bin = { count: 0, sum: [0, 0, 0] };
+        bins.set(key, bin);
+      }
+      bin.count++;
+      bin.sum[0] += red;
+      bin.sum[1] += green;
+      bin.sum[2] += blue;
+    }
+  }
+  if (total === 0) {
+    return false;
+  }
+  const ranked = [...bins.values()].sort((a, b) => b.count - a.count);
+  const means = ranked.map((bin) => bin.sum.map((sum) => sum / bin.count));
+  // Bins split a colour that sits on a boundary; fold near neighbours into the two leaders.
+  const leaders: { color: number[]; count: number }[] = [];
+  for (let index = 0; index < ranked.length; index++) {
+    const color = means[index];
+    const near = leaders.find(
+      (leader) => distance(leader.color, color) <= CHECKER_DISTANCE / 2,
+    );
+    if (near) {
+      near.count += ranked[index].count;
+    } else if (leaders.length < 2) {
+      leaders.push({ color, count: ranked[index].count });
+    }
+  }
+  if (leaders.length < 2) {
+    return false;
+  }
+  const [first, second] = leaders;
+  const grey = (color: number[]): boolean =>
+    Math.max(...color) - Math.min(...color) <= CHECKER_GREY_SPREAD;
+  if (
+    !grey(first.color) ||
+    !grey(second.color) ||
+    first.count + second.count < total * CHECKER_EDGE_SHARE ||
+    Math.min(first.count, second.count) < total * CHECKER_MINOR_SHARE ||
+    distance(first.color, second.color) < 8
+  ) {
+    return false;
+  }
+  for (const rgba of frames) {
+    const isBoard = (index: number): boolean => {
+      const offset = index * 4;
+      if (rgba[offset + 3] === 0) {
+        return false;
+      }
+      const color = [rgba[offset], rgba[offset + 1], rgba[offset + 2]];
+      return (
+        distance(color, first.color) <= CHECKER_DISTANCE ||
+        distance(color, second.color) <= CHECKER_DISTANCE
+      );
+    };
+    const stack = edge.filter(isBoard);
+    while (stack.length > 0) {
+      const index = stack.pop() as number;
+      if (!isBoard(index)) {
+        continue;
+      }
+      rgba.fill(0, index * 4, index * 4 + 4);
+      const row = Math.floor(index / width);
+      const column = index % width;
+      if (column > 0) stack.push(index - 1);
+      if (column < width - 1) stack.push(index + 1);
+      if (row > 0) stack.push(index - width);
+      if (row < height - 1) stack.push(index + width);
+    }
+  }
+  return true;
+}
+
+function distance(left: number[], right: number[]): number {
+  return Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
+}
+
+/** The smallest box holding every opaque cell of every frame; the whole grid when none is. */
 function opaqueBounds(
-  cells: (ColorKey | undefined)[],
+  frames: (ColorKey | undefined)[][],
   width: number,
   height: number,
 ): { left: number; top: number; right: number; bottom: number } {
@@ -810,7 +1018,7 @@ function opaqueBounds(
   let bottom = 0;
   for (let row = 0; row < height; row++) {
     for (let column = 0; column < width; column++) {
-      if (cells[row * width + column] !== undefined) {
+      if (frames.some((cells) => cells[row * width + column] !== undefined)) {
         left = Math.min(left, column);
         right = Math.max(right, column + 1);
         top = Math.min(top, row);

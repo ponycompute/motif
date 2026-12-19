@@ -3,12 +3,18 @@ import { FolderOpen } from "lucide-react";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
 import { OpenImageDialog } from "./open-image-dialog";
-import { pngSize } from "./png-size";
+import { imageInfo } from "./png-size";
 
-export const OPENABLE_EXTENSIONS = [".aseprite", ".ase", ".pxo", ".png"];
+export const OPENABLE_EXTENSIONS = [
+  ".aseprite",
+  ".ase",
+  ".pxo",
+  ".png",
+  ".gif",
+];
 /** A sprite sheet's frame data, picked or dropped together with its image. */
 const FRAME_DATA_EXTENSION = ".json";
-const OPENS = "Motif opens .aseprite, .ase, .pxo and .png files";
+const OPENS = "Motif opens .aseprite, .ase, .pxo, .png and .gif files";
 
 const hasExtension = (name: string, extension: string): boolean =>
   name.toLowerCase().endsWith(extension);
@@ -17,24 +23,27 @@ export function isOpenable(name: string): boolean {
   return OPENABLE_EXTENSIONS.some((extension) => hasExtension(name, extension));
 }
 
-/** A PNG waiting for the user to say whether it is one image or a sheet. */
+/** A PNG or GIF waiting for the user to say how to open it. */
 interface PendingImage {
   name: string;
   bytes: Uint8Array;
   width: number;
   height: number;
+  /** A GIF or animated PNG, whose frames come from the file. */
+  animated: boolean;
 }
 
 export interface FileOpener {
   /** Opens what the user picked or dropped: one file, or a PNG sheet with its frame data. */
   open(files: File[]): void;
-  /** The question a PNG raises, to render while it is being asked. */
+  /** The question a PNG or GIF raises, to render while it is being asked. */
   dialog: ReactNode;
 }
 
 /**
  * Reads files and asks the server to open them, after the user agrees to lose the current
- * drawing. A PNG alone is asked about first, since it may be one image or a sheet of frames.
+ * drawing. A PNG or GIF alone is asked about first, since it may be one image, a sheet of
+ * frames or an AI-generated image to restore.
  */
 export function useFileOpener(
   client: DocumentClient,
@@ -57,7 +66,8 @@ export function useFileOpener(
       return;
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (!hasExtension(file.name, ".png")) {
+    const isGif = hasExtension(file.name, ".gif");
+    if (!hasExtension(file.name, ".png") && !isGif) {
       if (agreesToReplace(file.name)) {
         client.openFile(file.name, bytes);
       }
@@ -66,7 +76,7 @@ export function useFileOpener(
     const frameData = files.find((candidate) =>
       hasExtension(candidate.name, FRAME_DATA_EXTENSION),
     );
-    if (frameData) {
+    if (frameData && !isGif) {
       if (frameData.size > MAX_FRAME_DATA_LENGTH) {
         window.alert(`${frameData.name} is too large to be frame data.`);
         return;
@@ -77,11 +87,11 @@ export function useFileOpener(
       }
       return;
     }
-    const size = pngSize(bytes);
-    if (size) {
-      setPending({ name: file.name, bytes, ...size });
+    const info = imageInfo(bytes);
+    if (info) {
+      setPending({ name: file.name, bytes, ...info });
     } else if (agreesToReplace(file.name)) {
-      // Not a PNG inside; the server says so in the same words as for any other file.
+      // Not a PNG or GIF inside; the server says so in the same words as for any other file.
       client.openFile(file.name, bytes);
     }
   };
@@ -93,6 +103,7 @@ export function useFileOpener(
         name={pending.name}
         width={pending.width}
         height={pending.height}
+        animated={pending.animated}
         hasWork={hasWork}
         onOpen={(sheet, restore) =>
           client.openFile(pending.name, pending.bytes, sheet, restore)
@@ -111,7 +122,7 @@ export function OpenFileButton({ opener }: { opener: FileOpener }) {
         type="button"
         className="text-button"
         onClick={() => input.current?.click()}
-        title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file, or a PNG image or sprite sheet. Pick a sheet together with its .json to use its frame data. You can also drop files on the window."
+        title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file, a PNG image or sprite sheet, or a GIF or animated PNG. Pick a sheet together with its .json to use its frame data. You can also drop files on the window."
       >
         <FolderOpen size={15} strokeWidth={1.75} aria-hidden />
         Open…

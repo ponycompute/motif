@@ -8,6 +8,8 @@ interface OpenImageDialogProps {
   name: string;
   width: number;
   height: number;
+  /** A GIF or animated PNG: its frames come from the file, so it is never cut as a sheet. */
+  animated: boolean;
   /** Something has been drawn, so opening the image loses it. */
   hasWork: boolean;
   /**
@@ -22,12 +24,14 @@ type OpenAs = "image" | "sheet" | "restore";
 
 /**
  * Asks whether a PNG is one image, a sheet of frames (and how big a frame is), or pixel art drawn
- * larger than its pixels, such as an AI-generated image, to restore to its true resolution.
+ * larger than its pixels, such as an AI-generated image, to restore to its true resolution. An
+ * animation (a GIF or animated PNG) opens as it is or restored, its frames sharing one grid.
  */
 export function OpenImageDialog({
   name,
   width,
   height,
+  animated,
   hasWork,
   onOpen,
   onClose,
@@ -35,12 +39,15 @@ export function OpenImageDialog({
   // An image larger than a sprite can be is only openable as a sheet.
   const fitsAsOne = width <= MAX_SPRITE_SIZE && height <= MAX_SPRITE_SIZE;
   const guess = guessFrameSize(width, height, MAX_SPRITE_SIZE);
-  const [openAs, setOpenAs] = useState<OpenAs>(fitsAsOne ? "image" : "sheet");
+  const [openAs, setOpenAs] = useState<OpenAs>(
+    fitsAsOne ? "image" : animated ? "restore" : "sheet",
+  );
   const asSheet = openAs === "sheet";
   const [clearBackground, setClearBackground] = useState(true);
   const [pixelSizeText, setPixelSizeText] = useState("");
   /** Restoring a sheet of frames, which then share one grid and palette. */
-  const [restoreSheet, setRestoreSheet] = useState(false);
+  const [restoreSheetChoice, setRestoreSheet] = useState(false);
+  const restoreSheet = restoreSheetChoice && !animated;
   const pixelSize =
     pixelSizeText.trim() === "" ? undefined : Number(pixelSizeText);
   const pixelSizeValid =
@@ -86,7 +93,7 @@ export function OpenImageDialog({
         }}
       >
         <p className="dialog-note">
-          The image is {width}×{height} px.
+          {animated ? "The animation" : "The image"} is {width}×{height} px.
         </p>
         <fieldset className="presets">
           <legend>Open as</legend>
@@ -96,22 +103,24 @@ export function OpenImageDialog({
             disabled={!fitsAsOne}
             onClick={() => setOpenAs("image")}
           >
-            One image
+            {animated ? "As it is" : "One image"}
           </button>
-          <button
-            type="button"
-            aria-pressed={asSheet}
-            onClick={() => setOpenAs("sheet")}
-          >
-            Sprite sheet
-          </button>
+          {!animated && (
+            <button
+              type="button"
+              aria-pressed={asSheet}
+              onClick={() => setOpenAs("sheet")}
+            >
+              Sprite sheet
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={openAs === "restore"}
             onClick={() => setOpenAs("restore")}
             title="For an AI-generated or upscaled image of pixel art: find its pixel grid and open it at one pixel per art pixel."
           >
-            AI image
+            {animated ? "AI animation" : "AI image"}
           </button>
         </fieldset>
         {openAs === "restore" && (
@@ -119,7 +128,7 @@ export function OpenImageDialog({
             <p className="dialog-note">
               Motif finds the pixel grid, gives each cell one colour and merges
               noisy shades,{" "}
-              {restoreSheet
+              {restoreSheet || animated
                 ? "with one grid and palette for every frame."
                 : "then trims empty edges."}
             </p>
@@ -129,16 +138,19 @@ export function OpenImageDialog({
                 checked={clearBackground}
                 onChange={(event) => setClearBackground(event.target.checked)}
               />
-              Make the background transparent
+              Make the background transparent (a solid colour, or a painted
+              checkerboard)
             </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={restoreSheet}
-                onChange={(event) => setRestoreSheet(event.target.checked)}
-              />
-              It is a sheet of animation frames
-            </label>
+            {!animated && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={restoreSheet}
+                  onChange={(event) => setRestoreSheet(event.target.checked)}
+                />
+                It is a sheet of animation frames
+              </label>
+            )}
             <label className="field">
               <span>Pixel size</span>
               <input
@@ -194,8 +206,10 @@ export function OpenImageDialog({
         )}
         {!fitsAsOne && openAs !== "restore" && (
           <p className="dialog-note">
-            A sprite is at most {MAX_SPRITE_SIZE}×{MAX_SPRITE_SIZE} px, so an
-            image this large opens only as a sheet.
+            A sprite is at most {MAX_SPRITE_SIZE}×{MAX_SPRITE_SIZE} px, so{" "}
+            {animated
+              ? "an animation this large opens only as an AI animation."
+              : "an image this large opens only as a sheet."}
           </p>
         )}
         {hasWork && (
