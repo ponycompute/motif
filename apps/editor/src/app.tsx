@@ -1,4 +1,4 @@
-import type { Rect } from "@motif/core";
+import { celKey, type PixelGrid, type Rect } from "@motif/core";
 import {
   FilePlus,
   Grid3x3,
@@ -23,11 +23,29 @@ import {
 } from "./features/open-file/open-file";
 import { PalettePanel } from "./features/palette/palette-panel";
 import { PreviewPanel } from "./features/preview/preview-panel";
+import {
+  clearWrites,
+  clipToCanvas,
+  type Floating,
+  floatingBounds,
+  floatingWrites,
+  isGridEmpty,
+  liftGrid,
+  TRANSFORM_LABELS,
+  type Transform,
+  transformFloating,
+} from "./features/selection/floating";
 import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
 import { Timeline } from "./features/timeline/timeline";
 import { usePlayback } from "./features/timeline/use-playback";
+import {
+  type BrushOptions,
+  clampBrushSize,
+  DEFAULT_BRUSH,
+} from "./features/tools/brush";
+import { ToolOptions } from "./features/tools/tool-options";
 import { ToolRail } from "./features/tools/tool-rail";
 import { type Tool, toolForKey } from "./features/tools/tools";
 import { IconButton } from "./features/ui/icon-button";
@@ -65,6 +83,10 @@ export function App({
   const [selectedFrame, setSelectedFrame] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [selection, setSelection] = useState<Rect | null>(null);
+  const [floating, setFloatingState] = useState<Floating | null>(null);
+  const [brush, setBrush] = useState<BrushOptions>(DEFAULT_BRUSH);
+  /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
+  const clipboardRef = useRef<PixelGrid | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [dialog, setDialog] = useState<"new" | "size" | "settings" | null>(
     null,
@@ -112,6 +134,230 @@ export function App({
     }
   }, [client, activeLayer, activeFrame, primary, selectionKey]);
 
+  const target = { layer: activeLayer, frame: activeFrame };
+  const activeCel = sprite?.cels.get(celKey(target));
+
+  /** Floating pixels move the selection with them, so the agent sees where they are. */
+  const setFloating = (next: Floating | null): void => {
+    setFloatingState(next);
+    if (next && sprite) {
+      setSelection(
+        clipToCanvas(floatingBounds(next), sprite.width, sprite.height),
+      );
+    }
+  };
+
+  /** Places floating pixels as one edit, keeping the selection around where they landed. */
+  const commitFloating = (): void => {
+    setFloatingState(null);
+    if (!floating || !sprite) {
+      return;
+    }
+    const cel = sprite.cels.get(celKey(floating.target));
+    if (!cel) {
+      return;
+    }
+    const writes = floatingWrites(
+      floating,
+      cel.pixels,
+      sprite.width,
+      sprite.height,
+    );
+    if (writes.length > 0) {
+      client.submitStroke(floating.label, floating.target, writes);
+    }
+    setSelection(
+      clipToCanvas(floatingBounds(floating), sprite.width, sprite.height),
+    );
+  };
+
+  const cancelFloating = (): void => {
+    setFloatingState(null);
+    setSelection(floating?.source ?? null);
+  };
+
+  const changeTool = (next: Tool): void => {
+    if (floating && next !== "select" && next !== "hand") {
+      commitFloating();
+    }
+    setTool(next);
+  };
+
+  const edit = {
+    copy(): boolean {
+      if (floating) {
+        clipboardRef.current = floating.grid;
+        return true;
+      }
+      if (!sprite || !activeCel) {
+        return false;
+      }
+      const rect = selection ?? {
+        x: 0,
+        y: 0,
+        width: sprite.width,
+        height: sprite.height,
+      };
+      clipboardRef.current = liftGrid(activeCel.pixels, sprite.width, rect);
+      return true;
+    },
+    /** Erases the selection, or the floating pixels and the place they came from. */
+    erase(label: string): void {
+      if (!sprite) {
+        return;
+      }
+      if (floating) {
+        setFloatingState(null);
+        const cel = sprite.cels.get(celKey(floating.target));
+        const source =
+          floating.source &&
+          clipToCanvas(floating.source, sprite.width, sprite.height);
+        if (cel && source) {
+          const writes = clearWrites(cel.pixels, sprite.width, source);
+          if (writes.length > 0) {
+            client.submitStroke(label, floating.target, writes);
+          }
+        }
+        return;
+      }
+      if (selection && activeCel) {
+        const writes = clearWrites(activeCel.pixels, sprite.width, selection);
+        if (writes.length > 0) {
+          client.submitStroke(label, target, writes);
+        }
+      }
+    },
+    cut(): void {
+      if ((floating || selection) && edit.copy()) {
+        edit.erase("Cut");
+      }
+    },
+    paste(): void {
+      const grid = clipboardRef.current;
+      if (!grid || !sprite || isGridEmpty(grid)) {
+        return;
+      }
+      if (floating) {
+        commitFloating();
+      }
+      const at = selection ?? {
+        x: Math.floor((sprite.width - grid.width) / 2),
+        y: Math.floor((sprite.height - grid.height) / 2),
+      };
+      setFloating({
+        target,
+        grid,
+        x: at.x,
+        y: at.y,
+        source: null,
+        label: "Paste",
+      });
+      setTool("select");
+    },
+    /** Flips or rotates the floating pixels, the selection, or else the whole cel, in place. */
+    transform(transform: Transform): void {
+      if (floating) {
+        setFloating(transformFloating(floating, transform));
+        return;
+      }
+      if (!sprite || !activeCel) {
+        return;
+      }
+      const rect = selection ?? {
+        x: 0,
+        y: 0,
+        width: sprite.width,
+        height: sprite.height,
+      };
+      const turned = transformFloating(
+        {
+          target,
+          grid: liftGrid(activeCel.pixels, sprite.width, rect),
+          x: rect.x,
+          y: rect.y,
+          source: rect,
+          label: TRANSFORM_LABELS[transform],
+        },
+        transform,
+      );
+      const writes = floatingWrites(
+        turned,
+        activeCel.pixels,
+        sprite.width,
+        sprite.height,
+      );
+      if (writes.length > 0) {
+        client.submitStroke(turned.label, target, writes);
+      }
+      if (selection) {
+        setSelection(
+          clipToCanvas(floatingBounds(turned), sprite.width, sprite.height),
+        );
+      }
+    },
+    /** Arrow keys: moves floating pixels, or lifts the selection's pixels and moves them. */
+    nudge(dx: number, dy: number): boolean {
+      if (floating) {
+        setFloating({ ...floating, x: floating.x + dx, y: floating.y + dy });
+        return true;
+      }
+      if (tool !== "select" || !selection || !sprite || !activeCel) {
+        return false;
+      }
+      setFloating({
+        target,
+        grid: liftGrid(activeCel.pixels, sprite.width, selection),
+        x: selection.x + dx,
+        y: selection.y + dy,
+        source: selection,
+        label: "Move selection",
+      });
+      return true;
+    },
+    selectAll(): void {
+      if (!sprite) {
+        return;
+      }
+      if (floating) {
+        commitFloating();
+      }
+      setSelection({ x: 0, y: 0, width: sprite.width, height: sprite.height });
+    },
+    deselect(): void {
+      if (floating) {
+        commitFloating();
+      }
+      setSelection(null);
+    },
+    commit: commitFloating,
+    cancel: cancelFloating,
+    floating: floating !== null,
+    brushSize(step: number): void {
+      setBrush((current) => ({
+        ...current,
+        size: clampBrushSize(current.size + step),
+      }));
+    },
+    changeTool,
+  };
+  const editRef = useRef(edit);
+  editRef.current = edit;
+
+  // Floating pixels belong to the cel they were lifted from: switching away places them.
+  const floatingKey = floating ? celKey(floating.target) : "";
+  const targetKey = celKey(target);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of cel places the pixels.
+  useEffect(() => {
+    if (floatingKey && floatingKey !== targetKey) {
+      editRef.current.commit();
+    }
+  }, [targetKey]);
+  // A new or opened document has none of the floating pixels' cels.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new document drops them.
+  useEffect(() => {
+    setFloatingState(null);
+  }, [sprite?.id, sprite?.width, sprite?.height]);
+
   // Shortcuts read the latest state through a ref, so the listener is attached once.
   const shortcutState = useRef({
     sprite,
@@ -158,8 +404,13 @@ export function App({
         return;
       }
       const { viewport: view } = shortcutState.current;
+      const actions = editRef.current;
       if (command) {
-        if (key === "z") {
+        if (key === "z" && actions.floating && !event.shiftKey) {
+          // Undoing while pixels float puts them back where they were.
+          event.preventDefault();
+          actions.cancel();
+        } else if (key === "z") {
           event.preventDefault();
           event.shiftKey ? client.redo() : client.undo();
         } else if (key === "y") {
@@ -170,10 +421,58 @@ export function App({
           client.updateSettings({
             editor: { showGrid: !settingsRef.current.editor.showGrid },
           });
+        } else if (key === "c") {
+          event.preventDefault();
+          actions.copy();
+        } else if (key === "x") {
+          event.preventDefault();
+          actions.cut();
+        } else if (key === "v") {
+          event.preventDefault();
+          actions.paste();
+        } else if (key === "a") {
+          event.preventDefault();
+          actions.selectAll();
+        } else if (key === "d") {
+          event.preventDefault();
+          actions.deselect();
         }
         return;
       }
       if (event.altKey) {
+        return;
+      }
+      const arrows: Record<string, [number, number]> = {
+        arrowleft: [-1, 0],
+        arrowright: [1, 0],
+        arrowup: [0, -1],
+        arrowdown: [0, 1],
+      };
+      const arrow = arrows[key];
+      if (arrow) {
+        const step = event.shiftKey ? 8 : 1;
+        if (actions.nudge(arrow[0] * step, arrow[1] * step)) {
+          event.preventDefault();
+        }
+        return;
+      }
+      if (event.shiftKey && (key === "h" || key === "v" || key === "r")) {
+        actions.transform(
+          key === "h"
+            ? "flip_horizontal"
+            : key === "v"
+              ? "flip_vertical"
+              : "rotate_cw",
+        );
+        return;
+      }
+      if (key === "delete" || key === "backspace") {
+        event.preventDefault();
+        actions.erase("Delete");
+        return;
+      }
+      if (key === "[" || key === "]") {
+        actions.brushSize(key === "[" ? -1 : 1);
         return;
       }
       if (key === " ") {
@@ -183,13 +482,17 @@ export function App({
       }
       const toolKey = toolForKey(key);
       if (toolKey) {
-        setTool(toolKey);
+        actions.changeTool(toolKey);
       } else if (key === "x") {
         const { primary: first, secondary: second } = shortcutState.current;
         setPrimary(second);
         setSecondary(first);
       } else if (key === "escape") {
-        setSelection(null);
+        if (actions.floating) {
+          actions.cancel();
+        } else {
+          setSelection(null);
+        }
       } else if (key === "+" || key === "=") {
         view.zoom(1);
       } else if (key === "-") {
@@ -201,7 +504,11 @@ export function App({
       } else if (key === ".") {
         stepFrame(1);
       } else if (key === "enter") {
-        setPlaying((value) => !value);
+        if (actions.floating) {
+          actions.commit();
+        } else {
+          setPlaying((value) => !value);
+        }
       }
     };
     const onKeyUp = (event: KeyboardEvent): void => {
@@ -226,7 +533,7 @@ export function App({
     } else {
       setPrimary(index);
       if (tool === "eraser" || tool === "eyedropper") {
-        setTool("pencil");
+        changeTool("pencil");
       }
     }
   };
@@ -374,7 +681,7 @@ export function App({
 
       <ToolRail
         tool={tool}
-        onToolChange={setTool}
+        onToolChange={changeTool}
         palette={sprite?.palette ?? null}
         primary={primary}
         secondary={secondary}
@@ -384,12 +691,24 @@ export function App({
         }}
       />
 
+      <ToolOptions
+        tool={tool}
+        brush={brush}
+        onBrushChange={(change) =>
+          setBrush((current) => ({ ...current, ...change }))
+        }
+        transformScope={
+          floating ? "floating" : selection ? "selection" : "layer"
+        }
+        onTransform={edit.transform}
+      />
+
       {sprite ? (
         <CanvasView
           client={client}
           state={state}
           sprite={sprite}
-          target={{ layer: activeLayer, frame: activeFrame }}
+          target={target}
           playingFrame={playingFrame}
           tool={tool}
           panning={spaceHeld}
@@ -397,6 +716,10 @@ export function App({
           secondary={secondary}
           selection={selection}
           onSelectionChange={setSelection}
+          brush={brush}
+          floating={floating}
+          onFloatingChange={setFloating}
+          onCommitFloating={commitFloating}
           onPick={pick}
           onHover={setHover}
           viewport={viewport}

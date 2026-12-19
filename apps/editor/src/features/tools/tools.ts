@@ -1,4 +1,5 @@
 import {
+  Circle,
   Eraser,
   Hand,
   type LucideIcon,
@@ -16,6 +17,7 @@ export type Tool =
   | "fill"
   | "line"
   | "rect"
+  | "ellipse"
   | "eyedropper"
   | "select"
   | "hand";
@@ -23,7 +25,7 @@ export type Tool =
 export interface ToolInfo {
   id: Tool;
   label: string;
-  /** The single-letter shortcut, as Aseprite assigns it where Aseprite has the tool. */
+  /** The single-letter shortcut. */
   key: string;
   icon: LucideIcon;
   hint: string;
@@ -63,7 +65,14 @@ export const TOOLS: ToolInfo[] = [
     label: "Rectangle",
     key: "U",
     icon: Square,
-    hint: "Drag to draw a rectangle outline.",
+    hint: "Drag to draw a rectangle. Shift keeps it square. Turn on Fill in the tool bar for a solid one.",
+  },
+  {
+    id: "ellipse",
+    label: "Ellipse",
+    key: "O",
+    icon: Circle,
+    hint: "Drag to draw an ellipse. Shift keeps it a circle. Turn on Fill in the tool bar for a solid one.",
   },
   {
     id: "eyedropper",
@@ -77,7 +86,7 @@ export const TOOLS: ToolInfo[] = [
     label: "Select",
     key: "M",
     icon: SquareDashed,
-    hint: "Marks a region to point your agent at. Esc clears it.",
+    hint: "Drag to select a region, which also points your agent at it. Drag inside the selection to move its pixels, Alt-drag to move a copy. Enter places them, Esc cancels.",
   },
   {
     id: "hand",

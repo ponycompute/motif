@@ -25,7 +25,32 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: "X", action: "Swap primary and secondary colours" },
       { keys: "Alt + click", action: "Pick the colour under the cursor" },
       { keys: "Shift + click", action: "Line from the last point drawn" },
-      { keys: "Esc", action: "Clear the selection" },
+      {
+        keys: "Shift + drag",
+        action: "Square or circle, with Rectangle or Ellipse",
+      },
+      { keys: "[  /  ]", action: "Smaller / bigger brush" },
+    ],
+  },
+  {
+    group: "Selection",
+    items: [
+      { keys: "Drag inside", action: "Move the selected pixels (Select tool)" },
+      {
+        keys: "Alt + drag inside",
+        action: "Move a copy of the selected pixels",
+      },
+      {
+        keys: "Arrow keys",
+        action: "Nudge the selected pixels by 1 (Shift: 8)",
+      },
+      { keys: "Enter", action: "Place moved or pasted pixels" },
+      { keys: "Esc", action: "Cancel a move, or clear the selection" },
+      { keys: `${MOD}C  /  ${MOD}X  /  ${MOD}V`, action: "Copy / cut / paste" },
+      { keys: "Delete", action: "Erase the selected pixels" },
+      { keys: `${MOD}A  /  ${MOD}D`, action: "Select all / deselect" },
+      { keys: "⇧H  /  ⇧V", action: "Flip horizontally / vertically" },
+      { keys: "⇧R", action: "Rotate 90° clockwise" },
     ],
   },
   {
@@ -41,7 +66,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     group: "Animation",
     items: [
       { keys: ",  /  .", action: "Previous / next frame" },
-      { keys: "Enter", action: "Play or pause" },
+      { keys: "Enter", action: "Play or pause (when nothing is being moved)" },
     ],
   },
   {
