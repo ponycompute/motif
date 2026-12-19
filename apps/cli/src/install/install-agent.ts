@@ -21,6 +21,8 @@ export const CURSOR_WORKSPACE_FOLDER = "${workspaceFolder}";
 
 export interface AgentLocations {
   projectDirectory: string;
+  /** The user's home folder, where Claude Code keeps its user-wide config and skills. */
+  homeDirectory: string;
   /** Where Codex keeps its config. Defaults to ~/.codex, or $CODEX_HOME. */
   codexHome: string;
 }
@@ -41,15 +43,15 @@ export interface InstallResult {
 
 type McpServerEntry = Launcher;
 
-/** The file holding Motif's entry for an agent: in the project, except for Codex. */
+/** The file holding Motif's entry for an agent: in the project, except for Claude Code and Codex. */
 export function agentConfigFile(
   agent: AgentName,
   locations: AgentLocations,
 ): string {
-  const { projectDirectory, codexHome } = locations;
+  const { projectDirectory, homeDirectory, codexHome } = locations;
   switch (agent) {
     case "claude":
-      return path.join(projectDirectory, ".mcp.json");
+      return path.join(homeDirectory, ".claude.json");
     case "cursor":
       return path.join(projectDirectory, ".cursor", "mcp.json");
     case "gemini":
@@ -197,15 +199,15 @@ async function writeIfDifferent(
 }
 
 /**
- * Connects a coding agent to Motif. Project-scoped config where the agent has it, so the
- * setting travels with the repository; Codex only has a user-wide config, which works for
- * every project because Codex starts MCP servers in the directory it was started in.
+ * Connects a coding agent to Motif. Claude Code and Codex get it user-wide, which works for
+ * every project because they start MCP servers in the folder they run in. Cursor and Gemini
+ * CLI get it in the project.
  */
 export async function installAgent(
   agent: AgentName,
   options: InstallOptions,
 ): Promise<InstallResult> {
-  const { projectDirectory, launcher } = options;
+  const { homeDirectory, launcher } = options;
   const result: InstallResult = { changed: [], unchanged: [], next: "" };
   switch (agent) {
     case "claude":
@@ -215,12 +217,12 @@ export async function installAgent(
         result,
       );
       await writeIfDifferent(
-        path.join(projectDirectory, ".claude", "skills", "motif", "SKILL.md"),
+        path.join(homeDirectory, ".claude", "skills", "motif", "SKILL.md"),
         skillMarkdown(commandLine(launcher, "export")),
         result,
       );
       result.next =
-        'Start Claude Code in this folder and approve the "motif" MCP server when it asks. Then ask for a sprite, such as "draw a 16x16 slime and animate it idling".';
+        'Start Claude Code in any project folder; Motif uses the folder Claude Code runs in. Then ask for a sprite, such as "draw a 16x16 slime and animate it idling".';
       break;
     case "cursor":
       await mergeMcpJson(

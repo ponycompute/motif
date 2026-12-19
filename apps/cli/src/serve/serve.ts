@@ -138,6 +138,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     });
   const locations = {
     projectDirectory,
+    homeDirectory: homedir(),
     codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
   };
   const usesMotifCommand = launcher.command === INSTALLED_LAUNCHER.command;

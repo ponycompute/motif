@@ -19,6 +19,7 @@ export async function connectAgent(
     projectDirectory,
     // An app opened from the Dock does not see shell variables, so CODEX_HOME applies only
     // when Motif was started from a terminal.
+    homeDirectory: homedir(),
     codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
     // The agent, not this app, runs the command, from its own shell with the user's PATH.
     // Until Motif is published, the motif command comes from a local install.

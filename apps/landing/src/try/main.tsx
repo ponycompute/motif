@@ -43,7 +43,9 @@ const context: EditorContext = {
       file:
         agent === "codex"
           ? "~/.codex/config.toml"
-          : `${PROJECT}/${agent === "claude" ? ".mcp.json" : agent === "cursor" ? ".cursor/mcp.json" : ".gemini/settings.json"}`,
+          : agent === "claude"
+            ? "~/.claude.json"
+            : `${PROJECT}/${agent === "cursor" ? ".cursor/mcp.json" : ".gemini/settings.json"}`,
       command: null,
       expected: "motif mcp",
     })),

@@ -31,7 +31,7 @@ const STEPS = [
           <span className="select-none text-faint">$ </span>
           {installCommand("claude")}
         </span>
-        {"\n"}Wrote .mcp.json{"\n"}Wrote .claude/skills/motif/SKILL.md
+        {"\n"}Wrote ~/.claude.json{"\n"}Wrote ~/.claude/skills/motif/SKILL.md
       </pre>
     ),
   },
