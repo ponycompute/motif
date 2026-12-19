@@ -17,6 +17,10 @@ export { encodePng } from "./png/encode";
 export { importPng } from "./png/import";
 export { decodePxo } from "./pxo/decode";
 export {
+  importRestoredSheet,
+  type RestoredSheetSlicing,
+} from "./restore/import-restored-sheet";
+export {
   DEFAULT_RESTORE_MAX_COLORS,
   type GridRestoreOptions,
   type GridRestoreResult,

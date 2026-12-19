@@ -1,10 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  buildSpriteSheet,
   encodeAseprite,
   encodePng,
   type GridRestoreOptions,
-  importPng,
+  importFile,
+  type RestoredSheetSlicing,
 } from "@motif/codecs";
 import { flattenFrame, serializeSprite } from "@motif/core";
 import type { ProjectFiles } from "./project-files";
@@ -20,6 +22,11 @@ export interface RestoreRequest {
   /** .png, .aseprite or .ase to write; without it, the project's document. */
   output?: string;
   options: GridRestoreOptions;
+  /**
+   * For an animation laid out as a sheet: one frame's size in the image's own pixels. Every
+   * frame then shares one grid and palette, and a .png output is a sheet in the same layout.
+   */
+  sheet?: RestoredSheetSlicing;
 }
 
 export interface RestoreReport {
@@ -28,8 +35,10 @@ export interface RestoreReport {
   output: string;
   sourceWidth: number;
   sourceHeight: number;
+  /** One frame's size, in art pixels. */
   width: number;
   height: number;
+  frames: number;
   pixelSize: number;
   confidence: number;
   colors: number;
@@ -81,10 +90,10 @@ export async function restoreImage(
   }
 
   const bytes = new Uint8Array(await readFile(inputPath));
-  const name = path.basename(inputPath, path.extname(inputPath)) || "Restored";
-  const { sprite, warnings, restored } = importPng(
+  const { sprite, warnings, restored } = importFile(
+    inputPath,
     bytes,
-    { id: crypto.randomUUID(), name },
+    request.sheet,
     request.options,
   );
   if (!restored) {
@@ -93,6 +102,18 @@ export async function restoreImage(
 
   if (!outputPath) {
     await context.files.saveDocument(serializeSprite(sprite));
+  } else if (outputKind === ".png" && sprite.frames.length > 1) {
+    const columns = request.sheet
+      ? Math.max(1, Math.floor(restored.sourceWidth / request.sheet.frameWidth))
+      : sprite.frames.length;
+    const sheet = buildSpriteSheet(sprite, {
+      imageName: path.basename(outputPath),
+      columns: Math.min(columns, sprite.frames.length),
+    });
+    await writeFile(
+      outputPath,
+      encodePng(sheet.rgba, sheet.width, sheet.height),
+    );
   } else if (outputKind === ".png") {
     const rgba = flattenFrame(sprite, sprite.frames[0].id);
     await writeFile(outputPath, encodePng(rgba, sprite.width, sprite.height));
@@ -107,6 +128,7 @@ export async function restoreImage(
     sourceHeight: restored.sourceHeight,
     width: sprite.width,
     height: sprite.height,
+    frames: sprite.frames.length,
     pixelSize: restored.pixelSize,
     confidence: restored.confidence,
     colors: sprite.palette.colors.length - 1,
@@ -126,7 +148,7 @@ export function describeRestore(report: RestoreReport): string[] {
       ? "the project's document"
       : `${report.output}`;
   const lines = [
-    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours.${report.background ? ` Made the background (${report.background}) transparent.` : ""} Wrote ${where}.`,
+    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.frames > 1 ? `${report.frames} frames of ` : ""}${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours.${report.background ? ` Made the background (${report.background}) transparent.` : ""} Wrote ${where}.`,
   ];
   for (const warning of report.warnings) {
     lines.push(`Note: ${warning}`);
@@ -135,11 +157,14 @@ export function describeRestore(report: RestoreReport): string[] {
 }
 
 /** Reads "64x48" into a width and height. */
-export function parseSize(value: string): { width: number; height: number } {
+export function parseSize(
+  value: string,
+  option = "--size",
+): { width: number; height: number } {
   const match = /^(\d+)x(\d+)$/i.exec(value.trim());
   if (!match) {
     throw new Error(
-      `--size takes a width and height such as 64x64; got "${value}".`,
+      `${option} takes a width and height such as 64x64; got "${value}".`,
     );
   }
   return { width: Number(match[1]), height: Number(match[2]) };

@@ -130,7 +130,7 @@ export function registerImportTools(
         "Replaces the document with a sprite read from a file in the project. The current drawing and its history are discarded, so confirm with the user first if they have unsaved work. Anything that could not be carried over exactly is listed in the reply.",
         ".aseprite, .ase and .pxo files bring their layers, frames, durations, tags and palette.",
         "A .png is one image on one layer. To open it as a sprite sheet, with one frame per cell, give frameWidth and frameHeight. A sheet with a .json of frame data beside it (as Aseprite, Motif's own export and most packers write) is cut by that data without being asked, which also brings frame durations and tags; frameData names such a file kept elsewhere.",
-        "restoreGrid: true is for a PNG that shows pixel art drawn larger than its pixels, such as an AI-generated image or an upscaled screenshot, where each art pixel is a blurry, uneven block of screen pixels. Motif finds the grid and opens the art at one pixel per art pixel, with similar colours merged. If you know the art's size, give pixelSize or targetWidth and targetHeight; otherwise it is found.",
+        "restoreGrid: true is for a PNG that shows pixel art drawn larger than its pixels, such as an AI-generated image or an upscaled screenshot, where each art pixel is a blurry, uneven block of screen pixels. Motif finds the grid and opens the art at one pixel per art pixel, with similar colours merged. If you know the art's size, give pixelSize or targetWidth and targetHeight; otherwise it is found. For an animation laid out as a sheet, also give frameWidth and frameHeight in the image's own pixels: every frame then shares one grid and palette, and targetWidth and targetHeight mean one frame's size.",
       ].join(" "),
       inputSchema: {
         path: z
@@ -236,20 +236,19 @@ export function registerImportTools(
           maxColors,
           transparentBackground,
         });
-        if (
-          restore &&
-          Object.values(sheet).some((value) => value !== undefined)
-        ) {
+        if (restore && sheet.frameData !== undefined) {
           throw new MotifError(
             "invalid_argument",
-            "Restoring the pixel grid of a sprite sheet is not supported yet; restore one image at a time.",
+            "A sheet whose pixel grid is restored is cut by a frame size, not by frame data: give frameWidth and frameHeight in the image's own pixels.",
           );
         }
         const bytes = await files.read(path);
-        // A restored image is one picture; a .json beside it is not its frame data.
-        const cut = restore
-          ? undefined
-          : await sheetSlicing(files, path, sheet);
+        // A restored sheet is cut by a frame size only; a .json beside it describes the image
+        // as it is, not the restored art.
+        const cut =
+          restore && sheet.frameWidth === undefined
+            ? undefined
+            : await sheetSlicing(files, path, sheet);
         const result = importFile(path, bytes, cut?.slicing, restore);
         const { sprite, warnings } = result;
         session.reset(sprite);

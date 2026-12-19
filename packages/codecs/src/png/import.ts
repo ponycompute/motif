@@ -59,6 +59,18 @@ export function readPngSource(
 /** Below this confidence a restored grid is reported as a guess worth checking. */
 const LOW_RESTORE_CONFIDENCE = 0.4;
 
+/** Notes a faint grid, whose size may be wrong. */
+export function addRestoreWarnings(
+  confidence: number,
+  warnings: ImportWarnings,
+): void {
+  if (confidence < LOW_RESTORE_CONFIDENCE) {
+    warnings.add(
+      `The pixel grid was faint (confidence ${confidence.toFixed(2)}), so the size found may be wrong. If the art looks off, give the size of one art pixel or the art's resolution.`,
+    );
+  }
+}
+
 /**
  * Reads a PNG as a sprite of one layer and one frame. With `restore`, the image is taken to be
  * pixel art drawn larger than its pixels (an AI-generated picture, an upscaled screenshot), and
@@ -84,11 +96,7 @@ export function importPng(
         ? {}
         : { background: result.background }),
     };
-    if (result.confidence < LOW_RESTORE_CONFIDENCE) {
-      warnings.add(
-        `The pixel grid was faint (confidence ${result.confidence.toFixed(2)}), so the size found may be wrong. If the art looks off, give the size of one art pixel or the art's resolution.`,
-      );
-    }
+    addRestoreWarnings(result.confidence, warnings);
     image = { ...image, ...result.image };
     // The file's own palette held the noisy colours; the restored ones replace it.
     seed = [];

@@ -39,6 +39,8 @@ export function OpenImageDialog({
   const asSheet = openAs === "sheet";
   const [clearBackground, setClearBackground] = useState(true);
   const [pixelSizeText, setPixelSizeText] = useState("");
+  /** Restoring a sheet of frames, which then share one grid and palette. */
+  const [restoreSheet, setRestoreSheet] = useState(false);
   const pixelSize =
     pixelSizeText.trim() === "" ? undefined : Number(pixelSizeText);
   const pixelSizeValid =
@@ -60,7 +62,7 @@ export function OpenImageDialog({
     openAs === "sheet"
       ? sizeValid
       : openAs === "restore"
-        ? pixelSizeValid
+        ? pixelSizeValid && (!restoreSheet || sizeValid)
         : fitsAsOne;
   const leftOver = width % frameWidth !== 0 || height % frameHeight !== 0;
 
@@ -74,7 +76,7 @@ export function OpenImageDialog({
             return;
           }
           if (openAs === "restore") {
-            onOpen(undefined, {
+            onOpen(restoreSheet ? { frameWidth, frameHeight } : undefined, {
               transparentBackground: clearBackground,
               ...(pixelSize === undefined ? {} : { pixelSize }),
             });
@@ -116,7 +118,10 @@ export function OpenImageDialog({
           <>
             <p className="dialog-note">
               Motif finds the pixel grid, gives each cell one colour and merges
-              noisy shades, then trims empty edges.
+              noisy shades,{" "}
+              {restoreSheet
+                ? "with one grid and palette for every frame."
+                : "then trims empty edges."}
             </p>
             <label className="check">
               <input
@@ -125,6 +130,14 @@ export function OpenImageDialog({
                 onChange={(event) => setClearBackground(event.target.checked)}
               />
               Make the background transparent
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={restoreSheet}
+                onChange={(event) => setRestoreSheet(event.target.checked)}
+              />
+              It is a sheet of animation frames
             </label>
             <label className="field">
               <span>Pixel size</span>
@@ -146,7 +159,7 @@ export function OpenImageDialog({
             )}
           </>
         )}
-        {asSheet && (
+        {(asSheet || (openAs === "restore" && restoreSheet)) && (
           <>
             <div className="size-row">
               <SizeField
