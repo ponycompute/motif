@@ -6,6 +6,8 @@ import {
   Eye,
   EyeOff,
   Ghost,
+  Link,
+  Link2,
   Pause,
   Play,
   Plus,
@@ -16,6 +18,7 @@ import {
   StepForward,
   Tag,
   Trash,
+  Unlink,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
@@ -220,6 +223,76 @@ export function Timeline({
     });
   };
 
+  /** Layer and frame positions of the selected cels, or of the active cel. */
+  const selectedCels = (): { layer: number; frame: number }[] => {
+    const block = shownRange ?? {
+      layers: [layerIndex, layerIndex],
+      frames: [activeIndex, activeIndex],
+    };
+    const cels: { layer: number; frame: number }[] = [];
+    for (let layerAt = block.layers[0]; layerAt <= block.layers[1]; layerAt++) {
+      for (
+        let frameAt = block.frames[0];
+        frameAt <= block.frames[1];
+        frameAt++
+      ) {
+        cels.push({ layer: layerAt, frame: frameAt });
+      }
+    }
+    return cels;
+  };
+  const celAt = (layerAt: number, frameAt: number) =>
+    sprite.cels.get(
+      celKey({ layer: sprite.layers[layerAt].id, frame: frames[frameAt].id }),
+    );
+  // A cel object stored under more than one key is linked.
+  const celUses = new Map<unknown, number>();
+  for (const cel of sprite.cels.values()) {
+    celUses.set(cel, (celUses.get(cel) ?? 0) + 1);
+  }
+  const isLinked = (layerAt: number, frameAt: number): boolean => {
+    const cel = celAt(layerAt, frameAt);
+    return cel !== undefined && (celUses.get(cel) ?? 0) > 1;
+  };
+  const canLink =
+    shownRange !== null && shownRange.frames[0] < shownRange.frames[1];
+  const linkRange = (): void => {
+    if (!shownRange) {
+      return;
+    }
+    const linkedFrames = frames
+      .slice(shownRange.frames[0], shownRange.frames[1] + 1)
+      .map((frame) => frame.id);
+    const ops = [];
+    for (
+      let layerAt = shownRange.layers[0];
+      layerAt <= shownRange.layers[1];
+      layerAt++
+    ) {
+      ops.push({
+        type: "link_cels" as const,
+        layer: sprite.layers[layerAt].id,
+        frames: linkedFrames,
+      });
+    }
+    client.submit(`Link ${linkedFrames.length} frames`, ops);
+  };
+  const unlinkTargets = selectedCels().filter(
+    ({ layer: layerAt, frame: frameAt }) => isLinked(layerAt, frameAt),
+  );
+  const unlinkCels = (): void => {
+    client.submit(
+      unlinkTargets.length === 1
+        ? "Unlink cel"
+        : `Unlink ${unlinkTargets.length} cels`,
+      unlinkTargets.map(({ layer: layerAt, frame: frameAt }) => ({
+        type: "unlink_cel" as const,
+        layer: sprite.layers[layerAt].id,
+        frame: frames[frameAt].id,
+      })),
+    );
+  };
+
   const dropPosition = (event: React.DragEvent, index: number): number => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return event.clientX > bounds.left + bounds.width / 2 ? index + 1 : index;
@@ -312,6 +385,32 @@ export function Timeline({
                 },
               ])
             }
+          />
+          <IconButton
+            icon={Link2}
+            label="Duplicate frame with linked cels (they keep showing the same pixels)"
+            onClick={() =>
+              client.submit("Duplicate frame, linked", [
+                {
+                  type: "add_frame",
+                  index: activeIndex + 1,
+                  copyOf: activeFrame,
+                  linked: true,
+                },
+              ])
+            }
+          />
+          <IconButton
+            icon={Link}
+            label="Link the selected cels: each layer shows its first frame's pixels on every selected frame"
+            disabled={!canLink}
+            onClick={linkRange}
+          />
+          <IconButton
+            icon={Unlink}
+            label="Unlink: give the selected cels their own pixels"
+            disabled={unlinkTargets.length === 0}
+            onClick={unlinkCels}
           />
           <IconButton
             icon={Trash}
@@ -591,6 +690,11 @@ export function Timeline({
                   isEmptyCel(pixels) && "empty",
                   !row.visible && "hidden",
                   inRange(range, stackIndex, index) && "in-range",
+                  isLinked(stackIndex, index) && "linked",
+                  index > 0 &&
+                    pixels !== undefined &&
+                    celAt(stackIndex, index - 1)?.pixels === pixels &&
+                    "linked-left",
                 ];
                 return (
                   <button
@@ -598,7 +702,12 @@ export function Timeline({
                     type="button"
                     className={classes.filter(Boolean).join(" ")}
                     style={{ gridRow, gridColumn: index + 2 }}
-                    aria-label={`${row.name}, frame ${index + 1}`}
+                    aria-label={`${row.name}, frame ${index + 1}${isLinked(stackIndex, index) ? ", linked" : ""}`}
+                    title={
+                      isLinked(stackIndex, index)
+                        ? "Linked cel: drawing here changes every cel it is linked to"
+                        : undefined
+                    }
                     onClick={(event) =>
                       pick(event, { layer: stackIndex, frame: index })
                     }

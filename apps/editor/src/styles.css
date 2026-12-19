@@ -2118,3 +2118,29 @@ kbd {
 .dialog-actions .danger {
   color: var(--danger, #f87171);
 }
+
+/* A linked cel: a dot in the corner, and a bar joining it to a linked neighbour. */
+.cel.linked {
+  position: relative;
+}
+
+.cel.linked::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.cel.linked-left::before {
+  top: 50%;
+  right: auto;
+  left: -3px;
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  transform: translateY(-50%);
+}

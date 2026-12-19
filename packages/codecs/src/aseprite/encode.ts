@@ -25,6 +25,7 @@ const INDEXED_DEPTH = 8;
 const HEADER_LAYER_OPACITY_VALID = 1;
 const LAYER_VISIBLE = 1;
 const LAYER_EDITABLE = 2;
+const CEL_LINKED = 1;
 const CEL_COMPRESSED = 2;
 const PROFILE_SRGB = 1;
 /** Aseprite's own grid for a new sprite; it only affects the editor's snapping. */
@@ -113,11 +114,34 @@ function celChunk(
   frameId: string,
 ): Uint8Array[] {
   const { width, height } = sprite;
-  const pixels = sprite.cels.get(
-    celKey({ layer: sprite.layers[layerIndex].id, frame: frameId }),
-  )?.pixels;
-  if (!pixels) {
+  const layerId = sprite.layers[layerIndex].id;
+  const cel = sprite.cels.get(celKey({ layer: layerId, frame: frameId }));
+  if (!cel) {
     return [];
+  }
+  const { pixels } = cel;
+  // A cel linked to one on an earlier frame is written as a link to that frame.
+  const frameIndex = sprite.frames.findIndex((frame) => frame.id === frameId);
+  const linkedFrame = sprite.frames.findIndex(
+    (frame, index) =>
+      index < frameIndex &&
+      sprite.cels.get(celKey({ layer: layerId, frame: frame.id })) === cel,
+  );
+  if (linkedFrame >= 0 && pixels.some((color) => color !== 0)) {
+    return [
+      chunk(
+        CHUNK_CEL,
+        new ByteWriter()
+          .u16(layerIndex)
+          .u16(0)
+          .u16(0)
+          .u8(255)
+          .u16(CEL_LINKED)
+          .u16(0)
+          .zeros(5)
+          .u16(linkedFrame),
+      ),
+    ];
   }
   let left = width;
   let top = height;

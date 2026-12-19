@@ -388,6 +388,9 @@ describe("indexed files", () => {
     });
     expect(warnings).toEqual([]);
     expect(sprite.palette.colors).toEqual(["#00000000", "#ff0000", "#0000ff"]);
+    // Frames 1 and 2 share a palette, so they stay linked; frame 3's colours differ.
+    expect(sprite.cels.get("L1:F2")).toBe(sprite.cels.get("L1:F1"));
+    expect(sprite.cels.get("L1:F3")).not.toBe(sprite.cels.get("L1:F1"));
     const dot = (color: Color) =>
       composite(2, 1, [{ canvas: new Canvas(2, 1).set(1, 0, color) }]);
     expectFrame(sprite, "F1", dot(RED));
@@ -507,16 +510,12 @@ describe("linked cels", () => {
     ],
   };
 
-  test("show the linked image but own separate pixels", () => {
+  test("stay linked: they share one cel, so drawing on one draws on both", () => {
     const { sprite, warnings } = decode(spec);
     const first = sprite.cels.get("L1:F1");
     const second = sprite.cels.get("L1:F2");
     expect([...(second?.pixels ?? [])]).toEqual([0, 0, 0, 1]);
-    expect(second?.pixels).not.toBe(first?.pixels);
-    if (first) {
-      first.pixels[0] = 1;
-    }
-    expect(second?.pixels[0]).toBe(0);
+    expect(second).toBe(first);
     expect([...(sprite.cels.get("L1:F3")?.pixels ?? [])]).toEqual([0, 0, 0, 0]);
     expect(warnings).toEqual([
       'The linked cel on layer "a", frame 3 points at a cel that does not exist, so it was imported empty.',

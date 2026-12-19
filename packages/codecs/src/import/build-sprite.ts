@@ -20,6 +20,7 @@ import type { ImportWarnings } from "./warnings";
 const MIN_DURATION_MS = 1;
 const MAX_DURATION_MS = 60_000;
 
+/** The same DraftCel object on several frames of a layer imports as linked cels. */
 export interface DraftCel {
   patch: RgbaPatch;
   /** 0 to 1. */
@@ -230,9 +231,16 @@ export function buildSprite(
   }));
   const cels = new Map<CelKey, Cel>();
   draftLayers.forEach((draftLayer, layerIndex) => {
+    const built = new Map<DraftCel, Cel>();
     frames.forEach((frame, frameIndex) => {
-      const pixels = new Uint8Array(width * height);
       const cel = draftLayer.cels[frameIndex];
+      const key = celKey({ layer: layers[layerIndex].id, frame: frame.id });
+      const linked = cel && built.get(cel);
+      if (linked) {
+        cels.set(key, linked);
+        return;
+      }
+      const pixels = new Uint8Array(width * height);
       const source = cel && indexed.indices.get(cel.patch);
       if (cel && source) {
         const { x, y, width: patchWidth, height: patchHeight } = cel.patch;
@@ -243,9 +251,11 @@ export function buildSprite(
           );
         }
       }
-      cels.set(celKey({ layer: layers[layerIndex].id, frame: frame.id }), {
-        pixels,
-      });
+      const made = { pixels };
+      if (cel) {
+        built.set(cel, made);
+      }
+      cels.set(key, made);
     });
   });
 

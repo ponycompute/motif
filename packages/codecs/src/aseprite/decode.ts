@@ -763,6 +763,9 @@ function draftCels(
 ): (DraftCel | undefined)[] {
   const layer = file.layers[layerIndex];
   let reordered = false;
+  // Cels linked to the same cel get the same draft, so they import linked, unless a palette
+  // change in between gives them different colours.
+  const drafts = new Map<AseCel, Map<Palette, DraftCel | undefined>>();
   const cels = file.frames.map((frame, frameIndex) => {
     const where = `on layer "${layerName}", frame ${frameIndex + 1}`;
     const own = frame.cels.get(layerIndex);
@@ -783,8 +786,16 @@ function draftCels(
       return undefined;
     }
     reordered ||= own.zIndex !== 0;
+    const byPalette =
+      drafts.get(cel) ?? new Map<Palette, DraftCel | undefined>();
+    drafts.set(cel, byPalette);
+    if (byPalette.has(frame.palette)) {
+      return byPalette.get(frame.palette);
+    }
     const patch = decoder.patch(cel, layer, frame.palette, where);
-    return patch && { patch, opacity: cel.opacity / 255 };
+    const draft = patch && { patch, opacity: cel.opacity / 255 };
+    byPalette.set(frame.palette, draft);
+    return draft;
   });
   if (reordered) {
     warnings.add(

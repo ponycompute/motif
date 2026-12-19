@@ -47,6 +47,13 @@ export {
   serializeSprite,
 } from "./serialize/sprite-json";
 export {
+  linkedKeys,
+  linkRoot,
+  linkTarget,
+  type RestorableCel,
+  restoreCels,
+} from "./sprite/cel-links";
+export {
   anchorOffset,
   CANVAS_ANCHORS,
   type CanvasAnchor,

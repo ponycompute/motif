@@ -7,6 +7,7 @@ import {
   MAX_SPRITE_SIZE,
   type Patch,
   type Rect,
+  restoreCels,
   restoreStructure,
   type Sprite,
   type SpriteJson,
@@ -124,9 +125,20 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     type: z.literal("add_frame"),
     index: coordinate.optional(),
     copyOf: z.string().optional(),
+    linked: z.boolean().optional(),
     durationMs: coordinate.optional(),
   }),
   z.object({ type: z.literal("remove_frame"), frame: z.string() }),
+  z.object({
+    type: z.literal("link_cels"),
+    layer: z.string(),
+    frames: z.array(z.string()).min(2).max(256),
+  }),
+  z.object({
+    type: z.literal("unlink_cel"),
+    layer: z.string(),
+    frame: z.string(),
+  }),
   z.object({
     type: z.literal("update_frame"),
     frame: z.string(),
@@ -273,7 +285,8 @@ export type WirePatch =
   | {
       kind: "structure";
       after: Structure;
-      celsAdded: { key: string; pixels: string }[];
+      /** `linkedTo` marks a linked cel: it shares the pixels of the cel under that key. */
+      celsAdded: { key: string; pixels: string; linkedTo?: string }[];
       celsRemoved: string[];
     };
 
@@ -378,6 +391,7 @@ function toWirePatch(patch: Patch): WirePatch {
         celsAdded: patch.celsAdded.map((cel) => ({
           key: cel.key,
           pixels: bytesToBase64(cel.pixels),
+          ...(cel.linkedTo ? { linkedTo: cel.linkedTo } : {}),
         })),
         celsRemoved: patch.celsRemoved.map((cel) => cel.key),
       };
@@ -418,11 +432,14 @@ export function applyWirePatches(
         for (const key of patch.celsRemoved) {
           sprite.cels.delete(key as CelKey);
         }
-        for (const cel of patch.celsAdded) {
-          sprite.cels.set(cel.key as CelKey, {
+        restoreCels(
+          sprite.cels,
+          patch.celsAdded.map((cel) => ({
+            key: cel.key as CelKey,
             pixels: base64ToBytes(cel.pixels),
-          });
-        }
+            linkedTo: cel.linkedTo as CelKey | undefined,
+          })),
+        );
         restoreStructure(sprite, patch.after);
         break;
     }

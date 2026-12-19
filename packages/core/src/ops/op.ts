@@ -80,9 +80,25 @@ export type StructureOp =
       opacity?: number;
     }
   | { type: "move_layer"; layer: string; index: number }
-  /** `index` defaults to the end. With `copyOf`, every layer's cel is copied from that frame. */
-  | { type: "add_frame"; index?: number; copyOf?: string; durationMs?: number }
+  /**
+   * `index` defaults to the end. With `copyOf`, every layer's cel is copied from that frame;
+   * with `linked` too, the new cels are linked to those instead of copied.
+   */
+  | {
+      type: "add_frame";
+      index?: number;
+      copyOf?: string;
+      linked?: boolean;
+      durationMs?: number;
+    }
   | { type: "remove_frame"; frame: string }
+  /**
+   * Links one layer's cels on these frames: they all show the first frame's pixels, and
+   * drawing on any of them draws on all.
+   */
+  | { type: "link_cels"; layer: string; frames: string[] }
+  /** Gives a linked cel its own copy of its pixels, so it can be drawn on alone. */
+  | { type: "unlink_cel"; layer: string; frame: string }
   | { type: "update_frame"; frame: string; durationMs: number }
   /**
    * Moves a frame, with its cels, to `index` in the timeline. Tags stay over the same
@@ -139,6 +155,8 @@ export interface PalettePatch {
 export interface CelSnapshot {
   key: CelKey;
   pixels: Uint8Array;
+  /** Set when the cel shared its pixels with the cel under this key (a linked cel). */
+  linkedTo?: CelKey;
 }
 
 /** A change to layers, frames or tags, with the cels it created and destroyed. */

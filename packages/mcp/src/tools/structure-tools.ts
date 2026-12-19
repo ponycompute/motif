@@ -67,6 +67,12 @@ const frameAction = z.discriminatedUnion("type", [
       .describe(
         "Start as a copy of this frame instead of blank. The usual way to animate: copy, then change what moves.",
       ),
+    linked: z
+      .boolean()
+      .optional()
+      .describe(
+        "With copyOf: link the new frame's cels to that frame's instead of copying them, so they always show the same pixels (a held pose). Drawing on either changes both.",
+      ),
     index: z
       .number()
       .int()
@@ -76,6 +82,21 @@ const frameAction = z.discriminatedUnion("type", [
     durationMs: z.number().int().min(1).optional(),
   }),
   z.object({ type: z.literal("remove"), frame: frameId }),
+  z.object({
+    type: z.literal("link"),
+    layer: layerId,
+    frames: z
+      .array(frameId)
+      .min(2)
+      .describe(
+        "Frames whose cels on this layer become one linked cel showing the first frame's pixels. Drawing on any of them changes all.",
+      ),
+  }),
+  z.object({
+    type: z.literal("unlink"),
+    layer: layerId,
+    frame: frameId,
+  }),
   z.object({
     type: z.literal("set_duration"),
     frame: frameId,
@@ -132,11 +153,16 @@ function toFrameOp(action: z.infer<typeof frameAction>): Op {
       return {
         type: "add_frame",
         copyOf: action.copyOf,
+        linked: action.linked,
         index: action.index,
         durationMs: action.durationMs,
       };
     case "remove":
       return { type: "remove_frame", frame: action.frame };
+    case "link":
+      return { type: "link_cels", layer: action.layer, frames: action.frames };
+    case "unlink":
+      return { type: "unlink_cel", layer: action.layer, frame: action.frame };
     case "set_duration":
       return {
         type: "update_frame",
@@ -271,7 +297,7 @@ export function registerStructureTools(
     {
       title: "Edit frames and tags",
       description:
-        'Adds, removes or retimes animation frames, and names runs of frames with tags (such as "idle" or "walk"), as one undoable step. A new frame gets the next id (reported back).',
+        'Adds, removes, moves or retimes animation frames, links cels across frames, and names runs of frames with tags (such as "idle" or "walk") that play forward, reverse or pingpong, as one undoable step. A new frame gets the next id (reported back).',
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
         actions: z.array(frameAction).min(1),

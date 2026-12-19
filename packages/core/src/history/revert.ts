@@ -1,6 +1,7 @@
 import { MotifError } from "../errors";
 import type { Patch, PixelPatch, StructurePatch } from "../ops/op";
 import { createPixelWriter } from "../ops/pixel-writer";
+import { linkTarget } from "../sprite/cel-links";
 import type { Sprite } from "../sprite/sprite";
 import { captureStructure, structuresEqual } from "../structure/structure";
 import { forcePatch } from "./force-patch";
@@ -108,10 +109,19 @@ function revertStructure(
 ): StructurePatch {
   // Cels this revert deletes are kept as they are now, so redoing brings back any drawing
   // done on them in the meantime.
-  const celsRemoved = patch.celsAdded.map((cel) => ({
-    key: cel.key,
-    pixels: sprite.cels.get(cel.key)?.pixels.slice() ?? cel.pixels,
-  }));
+  const leaving = new Set(patch.celsAdded.map((cel) => cel.key));
+  const celsRemoved = patch.celsAdded.map((cel) => {
+    const linkedTo = linkTarget(
+      sprite.cels,
+      cel.key,
+      (partner) => !leaving.has(partner),
+    );
+    return {
+      key: cel.key,
+      pixels: sprite.cels.get(cel.key)?.pixels.slice() ?? cel.pixels,
+      ...(linkedTo ? { linkedTo } : {}),
+    };
+  });
   forcePatch(sprite, patch, "before");
   return {
     kind: "structure",

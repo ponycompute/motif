@@ -30,6 +30,8 @@ export function applyOp(
     case "move_layer":
     case "add_frame":
     case "remove_frame":
+    case "link_cels":
+    case "unlink_cel":
     case "update_frame":
     case "move_frame":
     case "set_tag":

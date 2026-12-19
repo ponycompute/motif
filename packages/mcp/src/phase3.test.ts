@@ -485,3 +485,36 @@ test("open_file restores a sheet's frames on one grid", async () => {
   expect(result.text).toContain("4x8, 1 layers, 2 frames");
   expect(session.getSprite().frames).toHaveLength(2);
 });
+
+test("edit_frames moves frames, links cels and sets tag directions", async () => {
+  const { call, session } = await connect();
+  const edited = await call("edit_frames", {
+    actions: [
+      { type: "add", copyOf: "F1", linked: true },
+      { type: "add" },
+      { type: "move", frame: "F3", index: 0 },
+      {
+        type: "set_tag",
+        name: "hop",
+        fromFrame: "F3",
+        toFrame: "F2",
+        direction: "pingpong",
+      },
+    ],
+  });
+  expect(edited.isError).toBe(false);
+  expect(edited.text).toContain(
+    "Frames in order: F3 (100 ms), F1 (100 ms), F2 (100 ms).",
+  );
+  const sprite = session.getSprite();
+  expect(sprite.cels.get("L1:F2")).toBe(sprite.cels.get("L1:F1"));
+  const doc = await call("get_document");
+  expect(doc.text).toContain(
+    "Linked cels on L1 (drawing on one changes the others): F1=F2",
+  );
+  expect(doc.text).toContain('"hop" F3..F2 (pingpong)');
+  await call("edit_frames", {
+    actions: [{ type: "unlink", layer: "L1", frame: "F2" }],
+  });
+  expect(sprite.cels.get("L1:F2")).not.toBe(sprite.cels.get("L1:F1"));
+});
