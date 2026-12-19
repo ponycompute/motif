@@ -37,7 +37,9 @@ export type {
   StructurePatch,
 } from "./ops/op";
 export { normalizeHexColor, parseHexColor, type Rgba } from "./palette/color";
+export { rasterEllipse } from "./raster/ellipse";
 export { rasterLine } from "./raster/line";
+export { rasterRect } from "./raster/rect";
 export { base64ToBytes, bytesToBase64 } from "./serialize/base64";
 export {
   deserializeSprite,

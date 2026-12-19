@@ -1,0 +1,199 @@
+import type {
+  CelTarget,
+  PixelGrid,
+  PixelWrite,
+  Point,
+  Rect,
+} from "@motif/core";
+
+/**
+ * Pixels lifted off a cel, or pasted, that hang over the canvas until they are placed.
+ * Nothing reaches the document until `floatingWrites` is committed as one edit.
+ */
+export interface Floating {
+  target: CelTarget;
+  grid: PixelGrid;
+  /** Where the top-left of `grid` sits on the canvas; it may hang off the edges. */
+  x: number;
+  y: number;
+  /** The region the pixels were cut from, cleared when they are placed. Null for a copy or a paste. */
+  source: Rect | null;
+  /** The history label for placing it. */
+  label: string;
+}
+
+export type Transform =
+  | "flip_horizontal"
+  | "flip_vertical"
+  | "rotate_cw"
+  | "rotate_ccw";
+
+export const TRANSFORM_LABELS: Record<Transform, string> = {
+  flip_horizontal: "Flip horizontally",
+  flip_vertical: "Flip vertically",
+  rotate_cw: "Rotate 90° clockwise",
+  rotate_ccw: "Rotate 90° counter-clockwise",
+};
+
+/** The pixels of `rect` in a cel `width` wide, as a grid. */
+export function liftGrid(
+  pixels: Uint8Array,
+  width: number,
+  rect: Rect,
+): PixelGrid {
+  const grid = new Uint8Array(rect.width * rect.height);
+  for (let row = 0; row < rect.height; row++) {
+    const start = (rect.y + row) * width + rect.x;
+    grid.set(pixels.subarray(start, start + rect.width), row * rect.width);
+  }
+  return { width: rect.width, height: rect.height, pixels: grid };
+}
+
+export function isGridEmpty(grid: PixelGrid): boolean {
+  return grid.pixels.every((color) => color === 0);
+}
+
+export function transformGrid(
+  grid: PixelGrid,
+  transform: Transform,
+): PixelGrid {
+  const { width, height, pixels } = grid;
+  const rotated = transform === "rotate_cw" || transform === "rotate_ccw";
+  const outWidth = rotated ? height : width;
+  const outHeight = rotated ? width : height;
+  const out = new Uint8Array(pixels.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let nx: number;
+      let ny: number;
+      switch (transform) {
+        case "flip_horizontal":
+          nx = width - 1 - x;
+          ny = y;
+          break;
+        case "flip_vertical":
+          nx = x;
+          ny = height - 1 - y;
+          break;
+        case "rotate_cw":
+          nx = height - 1 - y;
+          ny = x;
+          break;
+        case "rotate_ccw":
+          nx = y;
+          ny = width - 1 - x;
+          break;
+      }
+      out[ny * outWidth + nx] = pixels[y * width + x];
+    }
+  }
+  return { width: outWidth, height: outHeight, pixels: out };
+}
+
+/** Transforms floating pixels in place on the canvas: a rotation turns about the same centre. */
+export function transformFloating(
+  floating: Floating,
+  transform: Transform,
+): Floating {
+  const grid = transformGrid(floating.grid, transform);
+  return {
+    ...floating,
+    grid,
+    x: floating.x + Math.floor((floating.grid.width - grid.width) / 2),
+    y: floating.y + Math.floor((floating.grid.height - grid.height) / 2),
+  };
+}
+
+export function floatingBounds(floating: Floating): Rect {
+  return {
+    x: floating.x,
+    y: floating.y,
+    width: floating.grid.width,
+    height: floating.grid.height,
+  };
+}
+
+/** The part of `rect` that lies on a canvas of this size, or null when none does. */
+export function clipToCanvas(
+  rect: Rect,
+  width: number,
+  height: number,
+): Rect | null {
+  const x = Math.max(0, rect.x);
+  const y = Math.max(0, rect.y);
+  const right = Math.min(width, rect.x + rect.width);
+  const bottom = Math.min(height, rect.y + rect.height);
+  return right > x && bottom > y
+    ? { x, y, width: right - x, height: bottom - y }
+    : null;
+}
+
+export function containsPoint(rect: Rect, point: Point): boolean {
+  return (
+    point.x >= rect.x &&
+    point.y >= rect.y &&
+    point.x < rect.x + rect.width &&
+    point.y < rect.y + rect.height
+  );
+}
+
+/**
+ * The pixel writes that place `floating` on a cel holding `pixels`: the source region is
+ * cleared, then the floating pixels land on top. Transparent floating pixels leave what is
+ * under them. Writes that would not change a pixel are left out.
+ */
+export function floatingWrites(
+  floating: Floating,
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+): PixelWrite[] {
+  const next = new Map<number, number>();
+  const source =
+    floating.source && clipToCanvas(floating.source, width, height);
+  if (source) {
+    for (let y = source.y; y < source.y + source.height; y++) {
+      for (let x = source.x; x < source.x + source.width; x++) {
+        next.set(y * width + x, 0);
+      }
+    }
+  }
+  const { grid } = floating;
+  for (let row = 0; row < grid.height; row++) {
+    const y = floating.y + row;
+    if (y < 0 || y >= height) {
+      continue;
+    }
+    for (let column = 0; column < grid.width; column++) {
+      const x = floating.x + column;
+      const color = grid.pixels[row * grid.width + column];
+      if (color !== 0 && x >= 0 && x < width) {
+        next.set(y * width + x, color);
+      }
+    }
+  }
+  const writes: PixelWrite[] = [];
+  for (const [index, color] of next) {
+    if (pixels[index] !== color) {
+      writes.push({ x: index % width, y: Math.floor(index / width), color });
+    }
+  }
+  return writes;
+}
+
+/** Writes that erase every pixel of `rect`, leaving out pixels already transparent. */
+export function clearWrites(
+  pixels: Uint8Array,
+  width: number,
+  rect: Rect,
+): PixelWrite[] {
+  const writes: PixelWrite[] = [];
+  for (let y = rect.y; y < rect.y + rect.height; y++) {
+    for (let x = rect.x; x < rect.x + rect.width; x++) {
+      if (pixels[y * width + x] !== 0) {
+        writes.push({ x, y, color: 0 });
+      }
+    }
+  }
+  return writes;
+}

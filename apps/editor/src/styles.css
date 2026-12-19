@@ -129,6 +129,7 @@ button:disabled {
   display: grid;
   grid-template:
     "top top top" 44px
+    "rail options side" 36px
     "rail canvas side" 1fr
     "rail timeline side" auto
     "status status status" 26px
@@ -415,6 +416,10 @@ button:disabled {
   /* A light dashed line over a dark one stays visible on any artwork. */
   outline: 1px dashed #fff;
   box-shadow: 0 0 0 1px #000;
+}
+
+.selection.floating {
+  outline-color: var(--accent);
 }
 
 .remote-change {
@@ -1980,4 +1985,69 @@ kbd {
   border-radius: 6px;
   background: var(--accent);
   color: #0d1020;
+}
+
+/* The bar over the canvas: brush, mirrors, flips and rotations for the current tool. */
+.tool-options {
+  grid-area: options;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+  overflow-x: auto;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.option-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+  margin-right: 4px;
+  border-right: 1px solid var(--border);
+}
+
+.option-group.transform-group {
+  margin-left: auto;
+  margin-right: 0;
+  padding-right: 0;
+  border-right: none;
+}
+
+.option-label {
+  margin-right: 4px;
+}
+
+.brush-size {
+  width: 44px;
+  height: 24px;
+  padding: 0 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+.option-toggle {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.option-toggle:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.option-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }

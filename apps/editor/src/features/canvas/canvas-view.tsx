@@ -8,12 +8,30 @@ import {
 } from "@motif/core";
 import type { Settings } from "@motif/session";
 import { useEffect, useRef, useState } from "react";
+import {
+  containsPoint,
+  type Floating,
+  floatingBounds,
+  floatingWrites,
+  liftGrid,
+} from "../selection/floating";
 import type {
   DocumentClient,
   DocumentState,
   PendingStroke,
 } from "../session/document-client";
-import { insideCanvas, linePoints, rectOutlinePoints } from "../tools/shapes";
+import {
+  type BrushOptions,
+  brushFootprint,
+  constrainSquare,
+  extendPath,
+  mirrorPoints,
+  pixelPerfect,
+  rectBetween,
+  shapePoints,
+  stampBrush,
+} from "../tools/brush";
+import { insideCanvas, linePoints } from "../tools/shapes";
 import { strokeLabel, type Tool } from "../tools/tools";
 import { composeOnion } from "./onion";
 import type { Viewport } from "./use-viewport";
@@ -38,6 +56,12 @@ interface CanvasViewProps {
   secondary: number;
   selection: Rect | null;
   onSelectionChange(selection: Rect | null): void;
+  brush: BrushOptions;
+  /** Pixels lifted or pasted that hang over the canvas until they are placed. */
+  floating: Floating | null;
+  onFloatingChange(floating: Floating | null): void;
+  /** Places the floating pixels as one edit. */
+  onCommitFloating(): void;
   onPick(color: number, secondary: boolean): void;
   onHover(hover: HoverInfo | null): void;
   viewport: Viewport;
@@ -48,19 +72,24 @@ interface CanvasViewProps {
 
 type Pixel = PendingStroke["pixels"][number];
 
-/** A stroke being drawn: freehand pixels so far, or the current shape of a line or rectangle. */
+/** A stroke being drawn: the freehand path so far, or the current shape of a line, rectangle or ellipse. */
 interface Stroke {
   tool: Tool;
   color: number;
   start: Point;
+  /** The pointer's latest pixel; the far corner of a shape. */
   last: Point;
+  /** Freehand tools: every pixel the pointer passed through, in order. */
+  path: Point[];
+  /** Shapes: Shift is held, so the box stays square. */
+  square: boolean;
   pixels: Pixel[];
-  seen: Set<number>;
 }
 
 type Drag =
   | { kind: "stroke" }
   | { kind: "select"; start: Point }
+  | { kind: "move"; grab: Point; origin: Point }
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean };
 
@@ -103,15 +132,6 @@ function visibleColorAt(
   return 0;
 }
 
-function rectBetween(a: Point, b: Point): Rect {
-  return {
-    x: Math.min(a.x, b.x),
-    y: Math.min(a.y, b.y),
-    width: Math.abs(a.x - b.x) + 1,
-    height: Math.abs(a.y - b.y) + 1,
-  };
-}
-
 function drawFrame(
   canvas: HTMLCanvasElement | null,
   sprite: Sprite,
@@ -142,6 +162,10 @@ export function CanvasView({
   secondary,
   selection,
   onSelectionChange,
+  brush,
+  floating,
+  onFloatingChange,
+  onCommitFloating,
   onPick,
   onHover,
   viewport,
@@ -175,9 +199,16 @@ export function CanvasView({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision and strokeVersion stand for in-place pixel changes that React cannot see.
   useEffect(() => {
+    const floatingCel =
+      floating && celKey(floating.target) === targetKey
+        ? sprite.cels.get(targetKey)
+        : undefined;
     const strokes = [
       ...state.pending.map((stroke) => stroke.pixels),
       strokeRef.current?.pixels ?? [],
+      floating && floatingCel
+        ? floatingWrites(floating, floatingCel.pixels, width, height)
+        : [],
     ];
     drawFrame(
       canvasRef.current,
@@ -191,6 +222,7 @@ export function CanvasView({
     strokeVersion,
     targetKey,
     shownFrame,
+    floating,
   ]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place pixel changes; onion lists its fields.
@@ -277,35 +309,52 @@ export function CanvasView({
   const colorAt = (point: Point): number =>
     visibleColorAt(sprite, shownFrame, point.y * width + point.x);
 
-  const addPixels = (stroke: Stroke, points: Point[]): void => {
-    for (const point of points) {
-      const index = point.y * width + point.x;
-      if (insideCanvas(point, width, height) && !stroke.seen.has(index)) {
-        stroke.seen.add(index);
-        stroke.pixels.push({ x: point.x, y: point.y, color: stroke.color });
+  /** Works out a stroke's pixels from its path or shape, with the brush and mirrors applied. */
+  const strokePixels = (stroke: Stroke): Pixel[] => {
+    let points: Point[];
+    switch (stroke.tool) {
+      case "line":
+        points = linePoints(stroke.start, clampToCanvas(stroke.last));
+        break;
+      case "rect":
+      case "ellipse": {
+        const corner = stroke.square
+          ? constrainSquare(stroke.start, stroke.last)
+          : clampToCanvas(stroke.last);
+        points = shapePoints(stroke.tool, stroke.start, corner, brush.filled);
+        break;
+      }
+      default:
+        points =
+          brush.pixelPerfect && brush.size === 1
+            ? pixelPerfect(stroke.path)
+            : stroke.path;
+    }
+    const stamped = stampBrush(points, brushFootprint(brush.size, brush.shape));
+    const mirrored = mirrorPoints(stamped, width, height, {
+      x: brush.mirrorX,
+      y: brush.mirrorY,
+    });
+    const pixels: Pixel[] = [];
+    for (const point of mirrored) {
+      if (insideCanvas(point, width, height)) {
+        pixels.push({ x: point.x, y: point.y, color: stroke.color });
       }
     }
+    return pixels;
   };
 
-  const continueStroke = (to: Point): void => {
+  const continueStroke = (to: Point, square: boolean): void => {
     const stroke = strokeRef.current;
     if (!stroke) {
       return;
     }
-    if (stroke.tool === "line" || stroke.tool === "rect") {
-      stroke.pixels = [];
-      stroke.seen.clear();
-      const end = clampToCanvas(to);
-      addPixels(
-        stroke,
-        stroke.tool === "line"
-          ? linePoints(stroke.start, end)
-          : rectOutlinePoints(stroke.start, end),
-      );
-    } else {
-      addPixels(stroke, linePoints(stroke.last, to));
+    if (stroke.tool === "pencil" || stroke.tool === "eraser") {
+      extendPath(stroke.path, linePoints(stroke.last, to));
     }
     stroke.last = to;
+    stroke.square = square;
+    stroke.pixels = strokePixels(stroke);
     setStrokeVersion((version) => version + 1);
   };
 
@@ -342,8 +391,28 @@ export function CanvasView({
       state.status === "open" &&
       playingFrame === null &&
       (event.button === 0 || event.button === 2);
+    const floatingBox = floating ? floatingBounds(floating) : null;
+    if (
+      editable &&
+      tool === "select" &&
+      event.button === 0 &&
+      floating &&
+      floatingBox &&
+      containsPoint(floatingBox, at)
+    ) {
+      // Floating pixels can hang off the canvas, and can still be picked up there.
+      startDrag(event, {
+        kind: "move",
+        grab: at,
+        origin: { x: floating.x, y: floating.y },
+      });
+      return;
+    }
     if (!editable || !insideCanvas(at, width, height)) {
       if (tool === "select" && event.button === 0) {
+        if (floating) {
+          onCommitFloating();
+        }
         onSelectionChange(null);
       }
       return;
@@ -360,14 +429,37 @@ export function CanvasView({
       case "fill":
         client.submit("Fill", [{ type: "fill", target, at, color }]);
         return;
-      case "select":
+      case "select": {
         if (useSecondary) {
           return;
+        }
+        const cel = sprite.cels.get(targetKey);
+        if (!floating && selection && cel && containsPoint(selection, at)) {
+          // Dragging inside the selection lifts its pixels; with Alt the original stays put.
+          const copy = event.altKey;
+          onFloatingChange({
+            target,
+            grid: liftGrid(cel.pixels, width, selection),
+            x: selection.x,
+            y: selection.y,
+            source: copy ? null : selection,
+            label: copy ? "Copy selection" : "Move selection",
+          });
+          startDrag(event, {
+            kind: "move",
+            grab: at,
+            origin: { x: selection.x, y: selection.y },
+          });
+          return;
+        }
+        if (floating) {
+          onCommitFloating();
         }
         // A click without a drag clears the selection; dragging replaces it.
         onSelectionChange(null);
         startDrag(event, { kind: "select", start: at });
         return;
+      }
       default: {
         const lineFrom =
           drawing && event.shiftKey ? lastPointRef.current : null;
@@ -376,11 +468,12 @@ export function CanvasView({
           color: tool === "eraser" ? 0 : color,
           start: at,
           last: lineFrom ?? at,
+          path: lineFrom ? [lineFrom] : [],
+          square: event.shiftKey,
           pixels: [],
-          seen: new Set(),
         };
         startDrag(event, { kind: "stroke" });
-        continueStroke(at);
+        continueStroke(at, event.shiftKey);
       }
     }
   };
@@ -403,12 +496,18 @@ export function CanvasView({
       }
     } else if (drag?.kind === "pick" && inside) {
       onPick(colorAt(at), drag.secondary);
+    } else if (drag?.kind === "move" && floating) {
+      const x = drag.origin.x + at.x - drag.grab.x;
+      const y = drag.origin.y + at.y - drag.grab.y;
+      if (x !== floating.x || y !== floating.y) {
+        onFloatingChange({ ...floating, x, y });
+      }
     } else if (drag?.kind === "stroke") {
-      continueStroke(at);
+      continueStroke(at, event.shiftKey);
     }
   };
 
-  const grabbing = dragging === "pan";
+  const grabbing = dragging === "pan" || dragging === "move";
   const grabbable = tool === "hand" || panning;
   const cursorClass = grabbing
     ? "grabbing"
@@ -417,6 +516,15 @@ export function CanvasView({
       : tool === "eyedropper"
         ? "pick"
         : "draw";
+  const brushOffset = -Math.floor(brush.size / 2);
+  const brushTool =
+    tool === "pencil" ||
+    tool === "eraser" ||
+    tool === "line" ||
+    tool === "rect" ||
+    tool === "ellipse";
+  const brushBox = brushTool ? brush.size : 1;
+  const shownSelection = floating ? floatingBounds(floating) : selection;
   const showCursorBox =
     cursor !== null &&
     !grabbable &&
@@ -485,10 +593,24 @@ export function CanvasView({
         {showCursorBox && (
           <div
             className="cursor-box"
-            style={box({ x: cursor.x, y: cursor.y, width: 1, height: 1 })}
+            style={box(
+              brushBox > 1
+                ? {
+                    x: cursor.x + brushOffset,
+                    y: cursor.y + brushOffset,
+                    width: brushBox,
+                    height: brushBox,
+                  }
+                : { x: cursor.x, y: cursor.y, width: 1, height: 1 },
+            )}
           />
         )}
-        {selection && <div className="selection" style={box(selection)} />}
+        {shownSelection && (
+          <div
+            className={floating ? "selection floating" : "selection"}
+            style={box(shownSelection)}
+          />
+        )}
         {flash && (
           <div
             key={flash.seq}
