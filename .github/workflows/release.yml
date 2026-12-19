@@ -19,9 +19,11 @@ jobs:
     name: Signed and notarized DMG
     runs-on: macos-latest
     timeout-minutes: 60
-    env:
-      KEYCHAIN: ${{ runner.temp }}/motif-release.keychain-db
     steps:
+      # The runner context isn't available in job-level env, so the keychain path is set here.
+      - name: Set the keychain path
+        run: echo "KEYCHAIN=$RUNNER_TEMP/motif-release.keychain-db" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v6
 
       - name: Check the tag matches the app version
