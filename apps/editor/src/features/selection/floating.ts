@@ -5,6 +5,7 @@ import type {
   Point,
   Rect,
 } from "@motif/core";
+import type { Selection } from "./mask";
 
 /**
  * Pixels lifted off a cel, or pasted, that hang over the canvas until they are placed.
@@ -20,6 +21,10 @@ export interface Floating {
   source: Rect | null;
   /** The history label for placing it. */
   label: string;
+  /** Lasso and wand selections: which grid pixels are part of it (1), row-major. */
+  mask?: Uint8Array | null;
+  /** The same over `source`: only those pixels are cleared when it is placed. */
+  sourceMask?: Uint8Array | null;
 }
 
 export type Transform =
@@ -47,6 +52,72 @@ export function liftGrid(
     grid.set(pixels.subarray(start, start + rect.width), row * rect.width);
   }
   return { width: rect.width, height: rect.height, pixels: grid };
+}
+
+/** Lifts a selection's pixels: outside its mask they come up transparent. */
+export function liftSelection(
+  pixels: Uint8Array,
+  width: number,
+  selection: Selection,
+): PixelGrid {
+  const grid = liftGrid(pixels, width, selection.rect);
+  const { mask } = selection;
+  if (mask) {
+    for (let index = 0; index < grid.pixels.length; index++) {
+      if (!mask[index]) {
+        grid.pixels[index] = 0;
+      }
+    }
+  }
+  return grid;
+}
+
+/** Floating pixels picked up from a selection; with `copy` the original stays put. */
+export function liftFloating(
+  pixels: Uint8Array,
+  width: number,
+  selection: Selection,
+  target: CelTarget,
+  copy: boolean,
+  label = copy ? "Copy selection" : "Move selection",
+): Floating {
+  return {
+    target,
+    grid: liftSelection(pixels, width, selection),
+    x: selection.rect.x,
+    y: selection.rect.y,
+    source: copy ? null : selection.rect,
+    label,
+    mask: selection.mask,
+    sourceMask: copy ? null : selection.mask,
+  };
+}
+
+/** Where floating pixels cover the canvas, as a selection. */
+export function floatingSelection(
+  floating: Floating,
+  width: number,
+  height: number,
+): Selection | null {
+  const bounds = floatingBounds(floating);
+  const rect = clipToCanvas(bounds, width, height);
+  if (!rect) {
+    return null;
+  }
+  const { mask } = floating;
+  if (!mask) {
+    return { rect, mask: null };
+  }
+  const cropped = new Uint8Array(rect.width * rect.height);
+  for (let row = 0; row < rect.height; row++) {
+    for (let column = 0; column < rect.width; column++) {
+      cropped[row * rect.width + column] =
+        mask[
+          (rect.y - bounds.y + row) * bounds.width + rect.x - bounds.x + column
+        ];
+    }
+  }
+  return { rect, mask: cropped };
 }
 
 export function isGridEmpty(grid: PixelGrid): boolean {
@@ -96,9 +167,14 @@ export function transformFloating(
   transform: Transform,
 ): Floating {
   const grid = transformGrid(floating.grid, transform);
+  const mask =
+    floating.mask &&
+    transformGrid({ ...floating.grid, pixels: floating.mask }, transform)
+      .pixels;
   return {
     ...floating,
     grid,
+    mask,
     x: floating.x + Math.floor((floating.grid.width - grid.width) / 2),
     y: floating.y + Math.floor((floating.grid.height - grid.height) / 2),
   };
@@ -151,10 +227,14 @@ export function floatingWrites(
   const next = new Map<number, number>();
   const source =
     floating.source && clipToCanvas(floating.source, width, height);
-  if (source) {
+  if (source && floating.source) {
+    const { x: left, y: top, width: across } = floating.source;
+    const { sourceMask } = floating;
     for (let y = source.y; y < source.y + source.height; y++) {
       for (let x = source.x; x < source.x + source.width; x++) {
-        next.set(y * width + x, 0);
+        if (!sourceMask || sourceMask[(y - top) * across + x - left]) {
+          next.set(y * width + x, 0);
+        }
       }
     }
   }
@@ -181,16 +261,21 @@ export function floatingWrites(
   return writes;
 }
 
-/** Writes that erase every pixel of `rect`, leaving out pixels already transparent. */
+/**
+ * Writes that erase every pixel of `rect`, or only those in its `mask`, leaving out pixels
+ * already transparent.
+ */
 export function clearWrites(
   pixels: Uint8Array,
   width: number,
   rect: Rect,
+  mask: Uint8Array | null = null,
 ): PixelWrite[] {
   const writes: PixelWrite[] = [];
   for (let y = rect.y; y < rect.y + rect.height; y++) {
     for (let x = rect.x; x < rect.x + rect.width; x++) {
-      if (pixels[y * width + x] !== 0) {
+      const inMask = !mask || mask[(y - rect.y) * rect.width + x - rect.x];
+      if (inMask && pixels[y * width + x] !== 0) {
         writes.push({ x, y, color: 0 });
       }
     }

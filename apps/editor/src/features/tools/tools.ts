@@ -1,7 +1,9 @@
 import {
+  Blend,
   Circle,
   Eraser,
   Hand,
+  Lasso,
   type LucideIcon,
   PaintBucket,
   Pencil,
@@ -9,17 +11,21 @@ import {
   Slash,
   Square,
   SquareDashed,
+  WandSparkles,
 } from "lucide-react";
 
 export type Tool =
   | "pencil"
   | "eraser"
   | "fill"
+  | "gradient"
   | "line"
   | "rect"
   | "ellipse"
   | "eyedropper"
   | "select"
+  | "lasso"
+  | "wand"
   | "hand";
 
 export interface ToolInfo {
@@ -52,6 +58,13 @@ export const TOOLS: ToolInfo[] = [
     key: "G",
     icon: PaintBucket,
     hint: "Fills the connected area of one colour on the active layer.",
+  },
+  {
+    id: "gradient",
+    label: "Gradient",
+    key: "D",
+    icon: Blend,
+    hint: "Drag to fill with a dithered gradient through the palette colours from primary to secondary. It fills the selection when you start inside it, otherwise the area of one colour under the pointer.",
   },
   {
     id: "line",
@@ -89,6 +102,20 @@ export const TOOLS: ToolInfo[] = [
     hint: "Drag to select a region, which also points your agent at it. Drag inside the selection to move its pixels, Alt-drag to move a copy. Enter places them, Esc cancels.",
   },
   {
+    id: "lasso",
+    label: "Lasso",
+    key: "Q",
+    icon: Lasso,
+    hint: "Draw a loop around the pixels to select. Shift adds to the selection. Drag inside the selection to move its pixels.",
+  },
+  {
+    id: "wand",
+    label: "Magic wand",
+    key: "W",
+    icon: WandSparkles,
+    hint: "Click to select the connected area of one colour on the active layer. Shift adds to the selection. Drag inside the selection to move its pixels.",
+  },
+  {
     id: "hand",
     label: "Hand",
     key: "H",
@@ -105,4 +132,9 @@ export function toolForKey(key: string): Tool | undefined {
 /** The history label for a stroke made with a drawing tool. */
 export function strokeLabel(tool: Tool): string {
   return TOOLS.find((info) => info.id === tool)?.label ?? "Draw";
+}
+
+/** Tools that make a selection, and that pick up and move the selected pixels. */
+export function isSelectTool(tool: Tool): boolean {
+  return tool === "select" || tool === "lasso" || tool === "wand";
 }

@@ -66,7 +66,13 @@ export type PixelOp =
 /** Palette indices are stable: colours can be changed or appended, never removed. */
 export type PaletteOp =
   | { type: "set_palette_color"; index: number; color: string }
-  | { type: "add_palette_colors"; colors: string[] };
+  | { type: "add_palette_colors"; colors: string[] }
+  /**
+   * Replaces every colour after index 0 (always transparent), as when loading a palette
+   * file. Pixels keep their indices; a shorter palette is refused while pixels still use
+   * an index it would drop.
+   */
+  | { type: "set_palette"; colors: string[] };
 
 export type StructureOp =
   /** `index` is the position in the stack, 0 being the bottom. Defaults to the top. */

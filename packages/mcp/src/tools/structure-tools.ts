@@ -27,6 +27,16 @@ const paletteAction = z.discriminatedUnion("type", [
       .min(1)
       .describe('"#rrggbb" colours to append; they get the next free indices.'),
   }),
+  z.object({
+    type: z.literal("replace"),
+    colors: z
+      .array(z.string())
+      .min(1)
+      .max(255)
+      .describe(
+        "The whole palette after transparent index 0, in order: colours[0] becomes index 1. Pixels keep their indices, so they take the new colour in that slot. Refused if pixels use an index past the end.",
+      ),
+  }),
 ]);
 
 const layerAction = z.discriminatedUnion("type", [
@@ -206,7 +216,7 @@ export function registerStructureTools(
     {
       title: "Edit palette",
       description:
-        "Recolours a palette index or appends new colours, as one undoable step. Indices never move, so existing pixels keep pointing at the same slot. Colours cannot be removed.",
+        "Recolours a palette index, appends new colours, or replaces the whole palette, as one undoable step. Indices never move, so existing pixels keep pointing at the same slot. A replacement may be shorter only if no pixel uses the slots it drops.",
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
         actions: z.array(paletteAction).min(1),
@@ -222,7 +232,9 @@ export function registerStructureTools(
                   index: action.index,
                   color: action.color,
                 }
-              : { type: "add_palette_colors", colors: action.colors },
+              : action.type === "replace"
+                ? { type: "set_palette", colors: action.colors }
+                : { type: "add_palette_colors", colors: action.colors },
         );
         const transaction = session.submit(actor(), {
           label: label ?? "Edit palette",
