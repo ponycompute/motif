@@ -8,6 +8,10 @@ import { buildSprite } from "../import/build-sprite";
 import { placeRgba } from "../import/rgba-patch";
 import type { ImportOptions, ImportResult } from "../import/types";
 import { ImportWarnings } from "../import/warnings";
+import {
+  type GridRestoreOptions,
+  restorePixelGrid,
+} from "../restore/restore-grid";
 import { type DecodedPng, decodePng } from "./decode";
 
 export interface PngSource {
@@ -52,22 +56,51 @@ export function readPngSource(
   return { image, paletteSeed: paletteSeed(image.palette) };
 }
 
-/** Reads a PNG as a sprite of one layer and one frame. */
+/** Below this confidence a restored grid is reported as a guess worth checking. */
+const LOW_RESTORE_CONFIDENCE = 0.4;
+
+/**
+ * Reads a PNG as a sprite of one layer and one frame. With `restore`, the image is taken to be
+ * pixel art drawn larger than its pixels (an AI-generated picture, an upscaled screenshot), and
+ * is brought back to one pixel per art pixel first.
+ */
 export function importPng(
   bytes: Uint8Array,
   options: ImportOptions,
+  restore?: GridRestoreOptions,
 ): ImportResult {
   const warnings = new ImportWarnings();
-  const { image, paletteSeed: seed } = readPngSource(bytes, warnings);
+  const source = readPngSource(bytes, warnings);
+  let { image, paletteSeed: seed } = source;
+  let restored: ImportResult["restored"];
+  if (restore) {
+    const result = restorePixelGrid(image, restore);
+    restored = {
+      sourceWidth: image.width,
+      sourceHeight: image.height,
+      pixelSize: result.pixelSize,
+      confidence: result.confidence,
+    };
+    if (result.confidence < LOW_RESTORE_CONFIDENCE) {
+      warnings.add(
+        `The pixel grid was faint (confidence ${result.confidence.toFixed(2)}), so the size found may be wrong. If the art looks off, give the size of one art pixel or the art's resolution.`,
+      );
+    }
+    image = { ...image, ...result.image };
+    // The file's own palette held the noisy colours; the restored ones replace it.
+    seed = [];
+  }
   const { width, height } = image;
   if (width > MAX_SPRITE_SIZE || height > MAX_SPRITE_SIZE) {
     throw new MotifError(
       "invalid_argument",
-      `This PNG is ${width}x${height} pixels; Motif sprites can be at most ${MAX_SPRITE_SIZE}x${MAX_SPRITE_SIZE}. If it is a sprite sheet, open it as one by giving the size of a frame.`,
+      restore
+        ? `The restored art is ${width}x${height} pixels; Motif sprites can be at most ${MAX_SPRITE_SIZE}x${MAX_SPRITE_SIZE}. Give a larger pixel size or a smaller resolution.`
+        : `This PNG is ${width}x${height} pixels; Motif sprites can be at most ${MAX_SPRITE_SIZE}x${MAX_SPRITE_SIZE}. If it is a sprite sheet, open it as one by giving the size of a frame. If it is pixel art drawn larger (such as an AI-generated image), restore its pixel grid.`,
     );
   }
   const patch = placeRgba(image.rgba, 0, 0, width, height, width, height);
-  return buildSprite(
+  const result = buildSprite(
     {
       format: "PNG",
       width,
@@ -87,4 +120,5 @@ export function importPng(
     options,
     warnings,
   );
+  return restored ? { ...result, restored } : result;
 }

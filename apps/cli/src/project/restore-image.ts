@@ -1,0 +1,143 @@
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import {
+  encodeAseprite,
+  encodePng,
+  type GridRestoreOptions,
+  importPng,
+} from "@motif/codecs";
+import { flattenFrame, serializeSprite } from "@motif/core";
+import type { ProjectFiles } from "./project-files";
+
+/** Below this, `motif restore` still writes the art but exits with LOW_CONFIDENCE_EXIT. */
+export const LOW_CONFIDENCE = 0.4;
+/** Exit code for a restore that worked but whose grid was faint, so scripts can flag it. */
+export const LOW_CONFIDENCE_EXIT = 3;
+
+export interface RestoreRequest {
+  /** The PNG to restore, absolute or relative to `workingDirectory`. */
+  input: string;
+  /** .png, .aseprite or .ase to write; without it, the project's document. */
+  output?: string;
+  options: GridRestoreOptions;
+}
+
+export interface RestoreReport {
+  input: string;
+  /** Where the art went: a file, or "document" for the project's document. */
+  output: string;
+  sourceWidth: number;
+  sourceHeight: number;
+  width: number;
+  height: number;
+  pixelSize: number;
+  confidence: number;
+  colors: number;
+  warnings: string[];
+}
+
+export interface RestoreOutcome {
+  report: RestoreReport;
+  exitCode: number;
+}
+
+/**
+ * Restores the pixel grid of a PNG and writes the art at one pixel per art pixel, with no
+ * editor or daemon. `daemonRunning` guards the project's document: a running daemon owns it
+ * and would overwrite a change made behind its back.
+ */
+export async function restoreImage(
+  request: RestoreRequest,
+  context: {
+    workingDirectory: string;
+    files: ProjectFiles;
+    daemonRunning: boolean;
+  },
+): Promise<RestoreOutcome> {
+  const inputPath = path.resolve(context.workingDirectory, request.input);
+  if (path.extname(inputPath).toLowerCase() !== ".png") {
+    throw new Error(
+      `motif restore reads a .png; "${request.input}" is not one.`,
+    );
+  }
+  const outputPath =
+    request.output === undefined
+      ? undefined
+      : path.resolve(context.workingDirectory, request.output);
+  const outputKind = outputPath
+    ? path.extname(outputPath).toLowerCase()
+    : "document";
+  if (![".png", ".aseprite", ".ase", "document"].includes(outputKind)) {
+    throw new Error(
+      `motif restore writes a .png, .aseprite or .ase file; "${request.output}" is none of those.`,
+    );
+  }
+  if (!outputPath && context.daemonRunning) {
+    throw new Error(
+      "Motif is running for this project, so the restored art cannot replace its document from here. Give an output file (such as art.png), ask your agent to open the image with restoreGrid, or run `motif stop` first.",
+    );
+  }
+
+  const bytes = new Uint8Array(await readFile(inputPath));
+  const name = path.basename(inputPath, path.extname(inputPath)) || "Restored";
+  const { sprite, warnings, restored } = importPng(
+    bytes,
+    { id: crypto.randomUUID(), name },
+    request.options,
+  );
+  if (!restored) {
+    throw new Error("The image was opened without restoring its grid.");
+  }
+
+  if (!outputPath) {
+    await context.files.saveDocument(serializeSprite(sprite));
+  } else if (outputKind === ".png") {
+    const rgba = flattenFrame(sprite, sprite.frames[0].id);
+    await writeFile(outputPath, encodePng(rgba, sprite.width, sprite.height));
+  } else {
+    await writeFile(outputPath, encodeAseprite(sprite));
+  }
+
+  const report: RestoreReport = {
+    input: request.input,
+    output: request.output ?? "document",
+    sourceWidth: restored.sourceWidth,
+    sourceHeight: restored.sourceHeight,
+    width: sprite.width,
+    height: sprite.height,
+    pixelSize: restored.pixelSize,
+    confidence: restored.confidence,
+    colors: sprite.palette.colors.length - 1,
+    warnings,
+  };
+  return {
+    report,
+    exitCode: restored.confidence < LOW_CONFIDENCE ? LOW_CONFIDENCE_EXIT : 0,
+  };
+}
+
+/** The report in a sentence or two, for the terminal. */
+export function describeRestore(report: RestoreReport): string[] {
+  const where =
+    report.output === "document"
+      ? "the project's document"
+      : `${report.output}`;
+  const lines = [
+    `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours. Wrote ${where}.`,
+  ];
+  for (const warning of report.warnings) {
+    lines.push(`Note: ${warning}`);
+  }
+  return lines;
+}
+
+/** Reads "64x48" into a width and height. */
+export function parseSize(value: string): { width: number; height: number } {
+  const match = /^(\d+)x(\d+)$/i.exec(value.trim());
+  if (!match) {
+    throw new Error(
+      `--size takes a width and height such as 64x64; got "${value}".`,
+    );
+  }
+  return { width: Number(match[1]), height: Number(match[2]) };
+}

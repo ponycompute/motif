@@ -7,11 +7,22 @@ export {
 } from "./export/render-export";
 export { encodeGif, type GifFrame, type GifOptions } from "./gif/encode";
 export { importFile, OPENABLE_EXTENSIONS } from "./import/import-file";
-export type { ImportOptions, ImportResult } from "./import/types";
+export type {
+  ImportOptions,
+  ImportResult,
+  RestoreReport,
+} from "./import/types";
 export { type DecodedPng, decodePng } from "./png/decode";
 export { encodePng } from "./png/encode";
 export { importPng } from "./png/import";
 export { decodePxo } from "./pxo/decode";
+export {
+  DEFAULT_RESTORE_MAX_COLORS,
+  type GridRestoreOptions,
+  type GridRestoreResult,
+  type RgbaImage,
+  restorePixelGrid,
+} from "./restore/restore-grid";
 export {
   importSpriteSheet,
   looksLikeFrameData,
