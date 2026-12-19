@@ -3,6 +3,7 @@ import {
   celKey,
   flattenFrame,
   floodFill,
+  isLayerShown,
   type Point,
   type Rect,
   type Sprite,
@@ -150,10 +151,10 @@ function visibleColorAt(
   index: number,
 ): number {
   for (let layer = sprite.layers.length - 1; layer >= 0; layer--) {
-    const { id, visible, opacity } = sprite.layers[layer];
+    const { id, opacity } = sprite.layers[layer];
     const color = sprite.cels.get(celKey({ layer: id, frame: frameId }))
       ?.pixels[index];
-    if (visible && opacity > 0 && color) {
+    if (isLayerShown(sprite.layers, layer) && opacity > 0 && color) {
       return color;
     }
   }
@@ -458,7 +459,10 @@ export function CanvasView({
       return;
     }
     const at = pixelAt(event);
+    const onGroup =
+      sprite.layers.find((layer) => layer.id === target.layer)?.group === true;
     const editable =
+      !onGroup &&
       state.status === "open" &&
       playingFrame === null &&
       (event.button === 0 || event.button === 2);

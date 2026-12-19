@@ -1,6 +1,7 @@
 import type { Point, Rect } from "../geometry/rect";
 import type { CanvasAnchor } from "../sprite/resize";
 import type {
+  BlendMode,
   CelKey,
   CelTarget,
   ExportTarget,
@@ -75,8 +76,18 @@ export type PaletteOp =
   | { type: "set_palette"; colors: string[] };
 
 export type StructureOp =
-  /** `index` is the position in the stack, 0 being the bottom. Defaults to the top. */
-  | { type: "add_layer"; name?: string; index?: number }
+  /**
+   * `index` is the position in the stack, 0 being the bottom. Defaults to the top, or with
+   * `parent` to the top of that group's contents. `group` makes a group, which holds layers
+   * instead of pixels.
+   */
+  | {
+      type: "add_layer";
+      name?: string;
+      index?: number;
+      group?: boolean;
+      parent?: string;
+    }
   | { type: "remove_layer"; layer: string }
   | {
       type: "update_layer";
@@ -84,8 +95,14 @@ export type StructureOp =
       name?: string;
       visible?: boolean;
       opacity?: number;
+      blendMode?: BlendMode;
     }
-  | { type: "move_layer"; layer: string; index: number }
+  /**
+   * Moves a layer, or a group with everything in it, to `index`: its position in the stack
+   * once it is taken out, 0 being the bottom. `parent` puts it in that group (null: the top
+   * level); left out, it stays in the group it is in.
+   */
+  | { type: "move_layer"; layer: string; index: number; parent?: string | null }
   /**
    * `index` defaults to the end. With `copyOf`, every layer's cel is copied from that frame;
    * with `linked` too, the new cels are linked to those instead of copied.

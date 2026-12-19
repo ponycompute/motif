@@ -1,5 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { CANVAS_ANCHORS, MAX_SPRITE_SIZE, type Op } from "@motif/core";
+import {
+  BLEND_MODES,
+  type BlendMode,
+  CANVAS_ANCHORS,
+  type Layer,
+  MAX_SPRITE_SIZE,
+  type Op,
+} from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
 import { describeCommit, respond, text } from "./shared";
@@ -48,15 +55,33 @@ const layerAction = z.discriminatedUnion("type", [
       .int()
       .min(0)
       .optional()
-      .describe("Position in the stack, 0 = bottom. Defaults to the top."),
+      .describe(
+        "Position in the stack, 0 = bottom. Defaults to the top, or with parent to the top of that group.",
+      ),
+    group: z
+      .boolean()
+      .optional()
+      .describe(
+        "Make a group: it holds layers instead of pixels, and its visibility, opacity and blend mode apply to them together.",
+      ),
+    parent: layerId.optional().describe("Put the new layer in this group."),
   }),
-  z.object({ type: z.literal("remove"), layer: layerId }),
+  z.object({
+    type: z.literal("remove"),
+    layer: layerId.describe("A group is removed with everything in it."),
+  }),
   z.object({
     type: z.literal("update"),
     layer: layerId,
     name: name.optional(),
     visible: z.boolean().optional(),
     opacity: z.number().min(0).max(1).optional(),
+    blendMode: z
+      .enum(BLEND_MODES as [BlendMode, ...BlendMode[]])
+      .optional()
+      .describe(
+        "How the layer's colours mix with the layers under it, as in image editors (multiply darkens, screen lightens, ...).",
+      ),
   }),
   z.object({
     type: z.literal("move"),
@@ -65,7 +90,15 @@ const layerAction = z.discriminatedUnion("type", [
       .number()
       .int()
       .min(0)
-      .describe("New position in the stack, 0 = bottom."),
+      .describe(
+        "New position in the stack once the layer (with a group's contents) is taken out, 0 = bottom.",
+      ),
+    parent: layerId
+      .nullable()
+      .optional()
+      .describe(
+        "Put it in this group, or null for the top level. Left out, it stays in its group. A group's layers must sit together right under it.",
+      ),
   }),
 ]);
 
@@ -141,7 +174,13 @@ const frameAction = z.discriminatedUnion("type", [
 function toLayerOp(action: z.infer<typeof layerAction>): Op {
   switch (action.type) {
     case "add":
-      return { type: "add_layer", name: action.name, index: action.index };
+      return {
+        type: "add_layer",
+        name: action.name,
+        index: action.index,
+        group: action.group,
+        parent: action.parent,
+      };
     case "remove":
       return { type: "remove_layer", layer: action.layer };
     case "update":
@@ -151,9 +190,15 @@ function toLayerOp(action: z.infer<typeof layerAction>): Op {
         name: action.name,
         visible: action.visible,
         opacity: action.opacity,
+        blendMode: action.blendMode,
       };
     case "move":
-      return { type: "move_layer", layer: action.layer, index: action.index };
+      return {
+        type: "move_layer",
+        layer: action.layer,
+        index: action.index,
+        parent: action.parent,
+      };
   }
 }
 
@@ -194,13 +239,11 @@ function toFrameOp(action: z.infer<typeof frameAction>): Op {
   }
 }
 
-function listLayers(
-  layers: { id: string; name: string; visible: boolean; opacity: number }[],
-): string {
+function listLayers(layers: Layer[]): string {
   return layers
     .map(
       (layer) =>
-        `${layer.id} "${layer.name}"${layer.visible ? "" : " (hidden)"}${layer.opacity < 1 ? ` (${Math.round(layer.opacity * 100)}%)` : ""}`,
+        `${layer.id} "${layer.name}"${layer.group ? " (group)" : ""}${layer.parent ? ` in ${layer.parent}` : ""}${layer.visible ? "" : " (hidden)"}${layer.opacity < 1 ? ` (${Math.round(layer.opacity * 100)}%)` : ""}${layer.blendMode && layer.blendMode !== "normal" ? ` (${layer.blendMode})` : ""}`,
     )
     .join(", ");
 }

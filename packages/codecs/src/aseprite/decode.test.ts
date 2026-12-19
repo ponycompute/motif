@@ -571,22 +571,38 @@ describe("groups", () => {
     ],
   };
 
-  test("children become top-level layers that inherit visibility and opacity", () => {
+  test("groups are kept, each above its contents, with their visibility and opacity", () => {
     const { sprite, warnings } = decode(spec);
     expect(sprite.layers).toEqual([
-      { id: "L1", name: "body/arm", visible: true, opacity: 128 / 255 },
-      { id: "L2", name: "body/leg", visible: true, opacity: 128 / 255 },
+      { id: "L1", name: "arm", visible: true, opacity: 1, parent: "L3" },
+      { id: "L2", name: "leg", visible: true, opacity: 1, parent: "L3" },
       {
         id: "L3",
-        name: "hidden group/inner/deep",
+        name: "body",
+        visible: true,
+        opacity: 128 / 255,
+        group: true,
+      },
+      { id: "L4", name: "deep", visible: true, opacity: 1, parent: "L5" },
+      {
+        id: "L5",
+        name: "inner",
+        visible: true,
+        opacity: 1,
+        group: true,
+        parent: "L6",
+      },
+      {
+        id: "L6",
+        name: "hidden group",
         visible: false,
         opacity: 1,
+        group: true,
       },
-      { id: "L4", name: "top", visible: true, opacity: 1 },
+      { id: "L7", name: "top", visible: true, opacity: 1 },
     ]);
-    expect(warnings).toEqual([
-      'Group "body" was at 50% opacity. Motif has no groups, so that opacity was applied to each layer inside it; where those layers overlap, the result can look slightly different.',
-    ]);
+    expect(warnings).toEqual([]);
+    expect(sprite.cels.has("L3:F1")).toBe(false);
     expectFrame(
       sprite,
       "F1",
@@ -606,11 +622,12 @@ describe("groups", () => {
       ),
     };
     const { sprite, warnings } = decode({ ...blended, flags: 1 });
-    expect(sprite.layers.map((layer) => layer.opacity)).toEqual([1, 1, 1, 1]);
+    expect(sprite.layers.map((layer) => layer.opacity)).toEqual([
+      1, 1, 1, 1, 1, 1, 1,
+    ]);
+    expect(sprite.layers[2].blendMode).toBeUndefined();
     expect(warnings).toEqual([]);
-    expect(decode(blended).warnings).toContain(
-      'Group "body" uses the Screen blend mode; Motif only blends normally, so it was imported with normal blending.',
-    );
+    expect(decode(blended).sprite.layers[2].blendMode).toBe("screen");
   });
 });
 
@@ -757,7 +774,7 @@ test("cel opacity folds into the layer when it is the same on every cel", () => 
   ]);
 });
 
-test("blend modes, z-index, reference layers and odd pixel ratios are reported", () => {
+test("blend modes are kept; z-index, reference layers and odd pixel ratios are reported", () => {
   const { sprite, warnings } = decode({
     width: 1,
     height: 1,
@@ -782,9 +799,9 @@ test("blend modes, z-index, reference layers and odd pixel ratios are reported",
     ],
   });
   expect(sprite.layers.map((layer) => layer.name)).toEqual(["mult", "z"]);
+  expect(sprite.layers[0].blendMode).toBe("multiply");
   expect(warnings).toEqual([
     "The file uses 2:1 pixels; Motif pixels are square, so the sprite will look stretched or squashed.",
-    'Layer "mult" uses the Multiply blend mode; Motif only blends normally, so it was imported with normal blending.',
     'Reference layer "ref" was left out; reference layers are not part of the artwork.',
     'Layer "z" has cels that move above or below other layers on some frames (z-index). Motif keeps each layer at one depth, so they were imported in the layer\'s usual place.',
   ]);

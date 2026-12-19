@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { applyOps, celKey, createSprite, type Sprite } from "@motif/core";
+import {
+  applyOps,
+  celKey,
+  createSprite,
+  flattenFrame,
+  type Sprite,
+} from "@motif/core";
 import { unzlibSync } from "fflate";
 import { renderExport } from "../export/render-export";
 import { decodeAseprite } from "./decode";
@@ -125,7 +131,7 @@ test("the file is laid out as the Aseprite format describes", () => {
   expect(view.getUint16(6, true)).toBe(3); // frames
   expect([view.getUint16(8, true), view.getUint16(10, true)]).toEqual([6, 4]);
   expect(view.getUint16(12, true)).toBe(8); // indexed colour
-  expect(view.getUint32(14, true)).toBe(1); // layer opacity is meaningful
+  expect(view.getUint32(14, true)).toBe(3); // layer and group opacity are meaningful
   expect(bytes[28]).toBe(0); // transparent palette index
   expect(view.getUint16(32, true)).toBe(5); // palette size, transparent slot included
   expect([bytes[34], bytes[35]]).toEqual([1, 1]); // square pixels
@@ -280,4 +286,42 @@ test("linked cels are written as links and read back linked", () => {
     ...(original.cels.get(celKey({ layer: "L1", frame: "F1" }))?.pixels ?? []),
   ]);
   expect(sprite.cels.get(celKey({ layer: "L1", frame: "F2" }))).not.toBe(first);
+});
+
+test("groups and blend modes are written and read back", () => {
+  const original = knight();
+  applyOps(original, [
+    { type: "add_layer", name: "Body", group: true },
+    { type: "add_layer", name: "Arm", parent: "L3" },
+    { type: "move_layer", layer: "L1", index: 1, parent: "L3" },
+    { type: "update_layer", layer: "L3", opacity: 0.6, blendMode: "screen" },
+    { type: "update_layer", layer: "L4", blendMode: "multiply" },
+    {
+      type: "set_pixels",
+      target: { layer: "L4", frame: "F2" },
+      pixels: [{ x: 0, y: 0, color: 2 }],
+    },
+  ]);
+  const { sprite, warnings } = decodeAseprite(encodeAseprite(original), {
+    id: "s",
+    name: "knight",
+  });
+  expect(warnings).toEqual([]);
+  const shape = (layers: typeof original.layers) =>
+    layers.map(({ id, parent, ...rest }) => ({
+      ...rest,
+      parent: layers.find((layer) => layer.id === parent)?.name,
+    }));
+  expect(shape(sprite.layers)).toEqual(shape(original.layers));
+  expect(sprite.layers.map((layer) => layer.name)).toEqual([
+    "Shadow / 그림자",
+    "Layer 1",
+    "Arm",
+    "Body",
+  ]);
+  for (const frame of original.frames) {
+    expect([...flattenFrame(sprite, frame.id)]).toEqual([
+      ...flattenFrame(original, frame.id),
+    ]);
+  }
 });

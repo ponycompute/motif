@@ -1,13 +1,14 @@
 import { MotifError } from "../errors";
 import { parseHexColor } from "../palette/color";
 import { packPalette } from "../palette/packed";
-import { celKey, type Sprite } from "../sprite/sprite";
+import { celKey, type Layer, type Sprite } from "../sprite/sprite";
 import {
   type CoreWasm,
   coreWasm,
   reserveRegions,
   trimScratch,
 } from "../wasm/runtime";
+import { blendImage } from "./blend";
 
 /**
  * Composites the visible layers of one frame, bottom first, into straight-alpha RGBA
@@ -44,6 +45,18 @@ export function flattenFrame(
     return into;
   }
   return reference;
+}
+
+/**
+ * Whether the sprite needs the full compositor: groups, or a blend mode other than normal.
+ * Without them every layer is laid straight over the ones below, which the Rust core does.
+ */
+export function usesLayerCompositing(sprite: Sprite): boolean {
+  return sprite.layers.some(
+    (layer) =>
+      layer.group ||
+      (layer.blendMode !== undefined && layer.blendMode !== "normal"),
+  );
 }
 
 /** The visible layers of a frame that have a cel, bottom first: what compositing reads. */
@@ -108,6 +121,9 @@ function flattenInWasm(
   frameId: string,
   into: Uint8ClampedArray | undefined,
 ): Uint8ClampedArray | null {
+  if (usesLayerCompositing(sprite)) {
+    return null;
+  }
   const palette = packPalette(sprite.palette.colors);
   const pixelCount = sprite.width * sprite.height;
   const layers = compositedLayers(sprite, frameId);
@@ -165,6 +181,10 @@ export function flattenFrameReference(
   const lookup = sprite.palette.colors.map(parseHexColor);
   const pixelCount = sprite.width * sprite.height;
   const output = new Uint8ClampedArray(pixelCount * 4);
+  if (usesLayerCompositing(sprite)) {
+    compositeGroup(sprite, frameId, lookup, undefined, output);
+    return output;
+  }
   for (const layer of sprite.layers) {
     const cel = sprite.cels.get(celKey({ layer: layer.id, frame: frameId }));
     if (!layer.visible || layer.opacity <= 0 || !cel) {
@@ -190,4 +210,54 @@ export function flattenFrameReference(
     }
   }
   return output;
+}
+
+/**
+ * Composites the layers directly inside one group (or the top level), bottom first, into
+ * `output`, their opacity scaled by `fade`. A group with normal blending passes through: its
+ * layers blend straight onto what is below, faded by the group's opacity. A group with
+ * another blend mode is composited on its own first, then laid down as one image.
+ */
+function compositeGroup(
+  sprite: Sprite,
+  frameId: string,
+  lookup: readonly { r: number; g: number; b: number; a: number }[],
+  parent: string | undefined,
+  output: Uint8ClampedArray,
+  fade = 1,
+): void {
+  const children = sprite.layers.filter(
+    (layer: Layer) => layer.parent === parent,
+  );
+  for (const layer of children) {
+    const opacity = layer.opacity * fade;
+    if (!layer.visible || opacity <= 0) {
+      continue;
+    }
+    const mode = layer.blendMode ?? "normal";
+    if (layer.group) {
+      if (mode === "normal") {
+        compositeGroup(sprite, frameId, lookup, layer.id, output, opacity);
+      } else {
+        const image = new Uint8ClampedArray(output.length);
+        compositeGroup(sprite, frameId, lookup, layer.id, image);
+        blendImage(output, image, opacity, mode);
+      }
+      continue;
+    }
+    const cel = sprite.cels.get(celKey({ layer: layer.id, frame: frameId }));
+    if (!cel) {
+      continue;
+    }
+    const image = new Uint8ClampedArray(output.length);
+    for (let index = 0; index < cel.pixels.length; index++) {
+      const color = lookup[cel.pixels[index]];
+      const offset = index * 4;
+      image[offset] = color.r;
+      image[offset + 1] = color.g;
+      image[offset + 2] = color.b;
+      image[offset + 3] = color.a;
+    }
+    blendImage(output, image, opacity, mode);
+  }
 }

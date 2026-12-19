@@ -1,5 +1,6 @@
 import { MotifError } from "../errors";
 import type { Point, Rect } from "../geometry/rect";
+import { ancestorsOf, isLayerShown } from "../sprite/layer-tree";
 import { celKey, type Sprite, TRANSPARENT } from "../sprite/sprite";
 
 /**
@@ -12,17 +13,22 @@ export function compositeIndices(sprite: Sprite, frameId: string): Uint8Array {
     throw new MotifError("frame_not_found", `No frame "${frameId}".`);
   }
   const output = new Uint8Array(sprite.width * sprite.height);
-  for (const layer of sprite.layers) {
+  sprite.layers.forEach((layer, layerIndex) => {
     const cel = sprite.cels.get(celKey({ layer: layer.id, frame: frameId }));
-    if (!cel || !layer.visible || layer.opacity <= 0) {
-      continue;
+    if (
+      !cel ||
+      !isLayerShown(sprite.layers, layerIndex) ||
+      layer.opacity <= 0 ||
+      ancestorsOf(sprite.layers, layerIndex).some((group) => group.opacity <= 0)
+    ) {
+      return;
     }
     for (let index = 0; index < output.length; index++) {
       if (cel.pixels[index] !== TRANSPARENT) {
         output[index] = cel.pixels[index];
       }
     }
-  }
+  });
   return output;
 }
 

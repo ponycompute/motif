@@ -1,10 +1,22 @@
-import { celKey, type Sprite, type Tag as SpriteTag } from "@motif/core";
+import {
+  celKey,
+  isLayerShown,
+  layerBlock,
+  layerDepth,
+  layerStep,
+  type Sprite,
+  type Tag as SpriteTag,
+} from "@motif/core";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Eye,
   EyeOff,
+  Folder,
+  FolderPlus,
   Ghost,
   Link,
   Link2,
@@ -14,6 +26,7 @@ import {
   Repeat,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   StepBack,
   StepForward,
   Tag,
@@ -30,6 +43,7 @@ import {
   normalizeRange,
   reorderFrameOps,
 } from "./frame-ops";
+import { BLEND_MODE_LABELS, LayerDialog } from "./layer-dialog";
 import { TagDialog } from "./tag-dialog";
 import { PLAYBACK_SPEEDS } from "./use-playback";
 
@@ -177,6 +191,9 @@ export function Timeline({
   const [tagDialog, setTagDialog] = useState<{ tag: SpriteTag | null } | null>(
     null,
   );
+  const [layerDialog, setLayerDialog] = useState<string | null>(null);
+  /** Groups folded shut in the timeline; only this view hides their rows. */
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   /** The frames being dragged to a new place in the timeline. */
   const draggingRef = useRef<string[] | null>(null);
   const [dropBefore, setDropBefore] = useState<number | null>(null);
@@ -187,7 +204,47 @@ export function Timeline({
   );
   const layer = sprite.layers[layerIndex];
   const frame = frames[activeIndex];
-  const layersTopFirst = [...sprite.layers].reverse();
+  const { layers } = sprite;
+  // Rows top first, leaving out layers inside a folded group.
+  const rows = layers
+    .map((row, stackIndex) => ({ row, stackIndex }))
+    .reverse()
+    .filter(
+      ({ stackIndex }) =>
+        !layers.some(
+          (group, groupIndex) =>
+            collapsed.has(group.id) &&
+            groupIndex !== stackIndex &&
+            layerBlock(layers, groupIndex)[0] <= stackIndex &&
+            stackIndex < groupIndex,
+        ),
+    );
+  const imageLayers = layers.filter((each) => !each.group).length;
+  const removesLast =
+    !layer ||
+    (() => {
+      const [start, end] = layerBlock(layers, layerIndex);
+      return (
+        layers.slice(start, end + 1).filter((each) => !each.group).length >=
+        imageLayers
+      );
+    })();
+  const moveLayer = (direction: 1 | -1): void => {
+    const step = layer && layerStep(layers, layer.id, direction);
+    if (layer && step) {
+      client.submit(`Move ${layer.name} ${direction > 0 ? "up" : "down"}`, [
+        { type: "move_layer", layer: layer.id, ...step },
+      ]);
+    }
+  };
+  /** New layers go above the active one, in its group; on a group, inside it at the top. */
+  const placeNew = () =>
+    layer?.group
+      ? { parent: layer.id }
+      : {
+          index: layerIndex + 1,
+          ...(layer?.parent ? { parent: layer.parent } : {}),
+        };
   const goTo = (index: number): void => {
     const next = frames[Math.max(0, Math.min(frames.length - 1, index))];
     if (next) {
@@ -269,6 +326,9 @@ export function Timeline({
       layerAt <= shownRange.layers[1];
       layerAt++
     ) {
+      if (sprite.layers[layerAt].group) {
+        continue;
+      }
       ops.push({
         type: "link_cels" as const,
         layer: sprite.layers[layerAt].id,
@@ -500,7 +560,22 @@ export function Timeline({
                 label="New layer"
                 onClick={() =>
                   client.submit("Add layer", [
-                    { type: "add_layer", index: layerIndex + 1 },
+                    { type: "add_layer", ...placeNew() },
+                  ])
+                }
+              />
+              <IconButton
+                className="compact"
+                icon={FolderPlus}
+                label="New group"
+                onClick={() =>
+                  client.submit("Add group", [
+                    {
+                      type: "add_layer",
+                      group: true,
+                      index: layerIndex + 1,
+                      ...(layer?.parent ? { parent: layer.parent } : {}),
+                    },
                   ])
                 }
               />
@@ -508,39 +583,30 @@ export function Timeline({
                 className="compact"
                 icon={ArrowUp}
                 label="Move layer up"
-                disabled={layerIndex >= sprite.layers.length - 1}
-                onClick={() =>
-                  layer &&
-                  client.submit(`Move ${layer.name} up`, [
-                    {
-                      type: "move_layer",
-                      layer: layer.id,
-                      index: layerIndex + 1,
-                    },
-                  ])
-                }
+                disabled={!layer || !layerStep(layers, layer.id, 1)}
+                onClick={() => moveLayer(1)}
               />
               <IconButton
                 className="compact"
                 icon={ArrowDown}
                 label="Move layer down"
-                disabled={layerIndex <= 0}
-                onClick={() =>
-                  layer &&
-                  client.submit(`Move ${layer.name} down`, [
-                    {
-                      type: "move_layer",
-                      layer: layer.id,
-                      index: layerIndex - 1,
-                    },
-                  ])
-                }
+                disabled={!layer || !layerStep(layers, layer.id, -1)}
+                onClick={() => moveLayer(-1)}
+              />
+              <IconButton
+                className="compact"
+                icon={SlidersHorizontal}
+                label="Layer properties: name, opacity and blend mode"
+                disabled={!layer}
+                onClick={() => layer && setLayerDialog(layer.id)}
               />
               <IconButton
                 className="compact"
                 icon={Trash}
-                label="Delete layer"
-                disabled={sprite.layers.length === 1}
+                label={
+                  layer?.group ? "Delete group and its layers" : "Delete layer"
+                }
+                disabled={removesLast}
                 onClick={() =>
                   layer &&
                   client.submit(`Delete ${layer.name}`, [
@@ -634,14 +700,36 @@ export function Timeline({
             </button>
           ))}
 
-          {layersTopFirst.map((row, rowIndex) => {
+          {rows.map(({ row, stackIndex }, rowIndex) => {
             const gridRow = firstCelRow + rowIndex;
             const isActive = row.id === activeLayer;
+            const shown = isLayerShown(layers, stackIndex);
+            const folded = collapsed.has(row.id);
+            const blendLabel =
+              row.blendMode && row.blendMode !== "normal"
+                ? BLEND_MODE_LABELS[row.blendMode]
+                : null;
+            const details = [
+              blendLabel,
+              row.opacity < 1 ? `${Math.round(row.opacity * 100)}%` : null,
+            ].filter(Boolean);
             return [
               <div
                 key={row.id}
-                className={isActive ? "layer-row active" : "layer-row"}
-                style={{ gridRow }}
+                className={[
+                  "layer-row",
+                  isActive && "active",
+                  row.group && "group-row",
+                  !shown && "dimmed",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={
+                  {
+                    gridRow,
+                    "--depth": layerDepth(layers, stackIndex),
+                  } as React.CSSProperties
+                }
               >
                 <button
                   type="button"
@@ -666,6 +754,37 @@ export function Timeline({
                 >
                   {row.visible ? <Eye size={14} /> : <EyeOff size={14} />}
                 </button>
+                {row.group && (
+                  <button
+                    type="button"
+                    className="fold"
+                    aria-expanded={!folded}
+                    aria-label={
+                      folded ? `Open ${row.name}` : `Fold ${row.name}`
+                    }
+                    title={
+                      folded
+                        ? "Show the group's layers"
+                        : "Hide the group's layers"
+                    }
+                    onClick={() =>
+                      setCollapsed((current) => {
+                        const next = new Set(current);
+                        if (!next.delete(row.id)) {
+                          next.add(row.id);
+                        }
+                        return next;
+                      })
+                    }
+                  >
+                    {folded ? (
+                      <ChevronRight size={14} />
+                    ) : (
+                      <ChevronDown size={14} />
+                    )}
+                    <Folder size={13} />
+                  </button>
+                )}
                 <LayerName
                   name={row.name}
                   id={row.id}
@@ -677,9 +796,27 @@ export function Timeline({
                     ])
                   }
                 />
+                {details.length > 0 && (
+                  <button
+                    type="button"
+                    className="layer-details"
+                    title="Layer properties"
+                    onClick={() => setLayerDialog(row.id)}
+                  >
+                    {details.join(" · ")}
+                  </button>
+                )}
               </div>,
               ...frames.map((each, index) => {
-                const stackIndex = sprite.layers.length - 1 - rowIndex;
+                if (row.group) {
+                  return (
+                    <div
+                      key={`${row.id}:${each.id}`}
+                      className="cel group-cel"
+                      style={{ gridRow, gridColumn: index + 2 }}
+                    />
+                  );
+                }
                 const pixels = sprite.cels.get(
                   celKey({ layer: row.id, frame: each.id }),
                 )?.pixels;
@@ -688,7 +825,7 @@ export function Timeline({
                   isActive && each.id === activeFrame && "active",
                   (isActive || each.id === activeFrame) && "cross",
                   isEmptyCel(pixels) && "empty",
-                  !row.visible && "hidden",
+                  !shown && "hidden",
                   inRange(range, stackIndex, index) && "in-range",
                   isLinked(stackIndex, index) && "linked",
                   index > 0 &&
@@ -724,6 +861,29 @@ export function Timeline({
           })}
         </div>
       </div>
+      {layerDialog &&
+        (() => {
+          const edited = layers.find((each) => each.id === layerDialog);
+          return (
+            edited && (
+              <LayerDialog
+                layer={edited}
+                onClose={() => setLayerDialog(null)}
+                onSave={(change) =>
+                  client.submit(`Change ${edited.name}`, [
+                    {
+                      type: "update_layer",
+                      layer: edited.id,
+                      name: change.name,
+                      opacity: change.opacity,
+                      blendMode: change.blendMode,
+                    },
+                  ])
+                }
+              />
+            )
+          );
+        })()}
       {tagDialog && (
         <TagDialog
           sprite={sprite}

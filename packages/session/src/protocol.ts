@@ -1,5 +1,7 @@
 import {
   type Actor,
+  BLEND_MODES,
+  type BlendMode,
   base64ToBytes,
   bytesToBase64,
   CANVAS_ANCHORS,
@@ -111,6 +113,8 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     type: z.literal("add_layer"),
     name: name.optional(),
     index: coordinate.optional(),
+    group: z.boolean().optional(),
+    parent: z.string().optional(),
   }),
   z.object({ type: z.literal("remove_layer"), layer: z.string() }),
   z.object({
@@ -119,11 +123,13 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     name: name.optional(),
     visible: z.boolean().optional(),
     opacity: z.number().min(0).max(1).optional(),
+    blendMode: z.enum(BLEND_MODES as [BlendMode, ...BlendMode[]]).optional(),
   }),
   z.object({
     type: z.literal("move_layer"),
     layer: z.string(),
     index: coordinate,
+    parent: z.string().nullable().optional(),
   }),
   z.object({
     type: z.literal("add_frame"),

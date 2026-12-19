@@ -1,12 +1,14 @@
 import { MotifError } from "../errors";
 import { validateExportTarget } from "../export/export-target";
 import { linkedKeys, linkTarget } from "../sprite/cel-links";
+import { layerBlock, validateLayerTree } from "../sprite/layer-tree";
 import {
   anchorOffset,
   requireCanvasSize,
   resizePixels,
 } from "../sprite/resize";
 import {
+  BLEND_MODES,
   type Cel,
   type CelKey,
   celKey,
@@ -90,31 +92,59 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           `add_layer: a sprite holds at most ${MAX_LAYERS} layers.`,
         );
       }
-      const index = requirePosition(op.type, op.index, sprite.layers.length);
+      const parentIndex =
+        op.parent === undefined
+          ? -1
+          : requireLayerIndex(sprite, op.type, op.parent);
+      const index = requirePosition(
+        op.type,
+        op.index ?? (parentIndex >= 0 ? parentIndex : undefined),
+        sprite.layers.length,
+      );
       const id = `L${sprite.nextLayerNumber}`;
-      sprite.layers.splice(index, 0, {
+      const layers = sprite.layers.slice();
+      layers.splice(index, 0, {
         id,
-        name: op.name ?? `Layer ${sprite.nextLayerNumber}`,
+        name:
+          op.name ??
+          `${op.group ? "Group" : "Layer"} ${sprite.nextLayerNumber}`,
         visible: true,
         opacity: 1,
+        ...(op.group ? { group: true } : {}),
+        ...(op.parent !== undefined ? { parent: op.parent } : {}),
       });
+      validateLayerTree(layers, op.type);
+      sprite.layers = layers;
       sprite.nextLayerNumber += 1;
-      for (const frame of sprite.frames) {
-        sprite.cels.set(celKey({ layer: id, frame: frame.id }), blank());
+      if (!op.group) {
+        for (const frame of sprite.frames) {
+          sprite.cels.set(celKey({ layer: id, frame: frame.id }), blank());
+        }
       }
       return;
     }
     case "remove_layer": {
-      const index = requireLayerIndex(sprite, op.type, op.layer);
-      if (sprite.layers.length === 1) {
+      // A group goes with everything in it.
+      const [start, end] = layerBlock(
+        sprite.layers,
+        requireLayerIndex(sprite, op.type, op.layer),
+      );
+      const removed = sprite.layers.slice(start, end + 1);
+      const kept = [
+        ...sprite.layers.slice(0, start),
+        ...sprite.layers.slice(end + 1),
+      ];
+      if (!kept.some((layer) => !layer.group)) {
         throw new MotifError(
           "invalid_argument",
-          "remove_layer: a sprite must keep at least one layer.",
+          "remove_layer: a sprite must keep at least one layer that is not a group.",
         );
       }
-      sprite.layers.splice(index, 1);
-      for (const frame of sprite.frames) {
-        sprite.cels.delete(celKey({ layer: op.layer, frame: frame.id }));
+      sprite.layers = kept;
+      for (const layer of removed) {
+        for (const frame of sprite.frames) {
+          sprite.cels.delete(celKey({ layer: layer.id, frame: frame.id }));
+        }
       }
       return;
     }
@@ -126,16 +156,47 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           `update_layer: opacity must be from 0 to 1; got ${op.opacity}.`,
         );
       }
+      if (op.blendMode !== undefined && !BLEND_MODES.includes(op.blendMode)) {
+        throw new MotifError(
+          "invalid_argument",
+          `update_layer: blendMode must be one of ${BLEND_MODES.join(", ")}; got ${JSON.stringify(op.blendMode)}.`,
+        );
+      }
       layer.name = op.name ?? layer.name;
       layer.visible = op.visible ?? layer.visible;
       layer.opacity = op.opacity ?? layer.opacity;
+      if (op.blendMode === "normal") {
+        delete layer.blendMode;
+      } else if (op.blendMode !== undefined) {
+        layer.blendMode = op.blendMode;
+      }
       return;
     }
     case "move_layer": {
       const from = requireLayerIndex(sprite, op.type, op.layer);
-      const to = requirePosition(op.type, op.index, sprite.layers.length - 1);
-      const [layer] = sprite.layers.splice(from, 1);
-      sprite.layers.splice(to, 0, layer);
+      const [start, end] = layerBlock(sprite.layers, from);
+      const block = sprite.layers.slice(start, end + 1);
+      const rest = [
+        ...sprite.layers.slice(0, start),
+        ...sprite.layers.slice(end + 1),
+      ];
+      const to = requirePosition(op.type, op.index, rest.length);
+      if (op.parent && block.some((layer) => layer.id === op.parent)) {
+        throw new MotifError(
+          "invalid_argument",
+          `move_layer: a group cannot go inside itself.`,
+        );
+      }
+      const moved = { ...sprite.layers[from] };
+      if (op.parent === null) {
+        delete moved.parent;
+      } else if (op.parent !== undefined) {
+        moved.parent = op.parent;
+      }
+      block[block.length - 1] = moved;
+      const layers = [...rest.slice(0, to), ...block, ...rest.slice(to)];
+      validateLayerTree(layers, op.type);
+      sprite.layers = layers;
       return;
     }
     case "add_frame": {
@@ -157,6 +218,9 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       sprite.frames.splice(index, 0, { id, durationMs });
       sprite.nextFrameNumber += 1;
       for (const layer of sprite.layers) {
+        if (layer.group) {
+          continue;
+        }
         const copied =
           source &&
           sprite.cels.get(celKey({ layer: layer.id, frame: source.id }));
@@ -209,7 +273,12 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       return;
     }
     case "link_cels": {
-      requireLayerIndex(sprite, op.type, op.layer);
+      if (sprite.layers[requireLayerIndex(sprite, op.type, op.layer)].group) {
+        throw new MotifError(
+          "invalid_argument",
+          `link_cels: "${op.layer}" is a group, which has no cels.`,
+        );
+      }
       if (
         op.frames.length < 2 ||
         new Set(op.frames).size !== op.frames.length

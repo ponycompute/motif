@@ -1,4 +1,5 @@
 import {
+  type BlendMode,
   type Cel,
   type CelKey,
   celKey,
@@ -11,6 +12,7 @@ import {
   MotifError,
   type Tag,
   type TagDirection,
+  validateLayerTree,
 } from "@motif/core";
 import { indexColors } from "./index-colors";
 import type { RgbaPatch } from "./rgba-patch";
@@ -32,6 +34,11 @@ export interface DraftLayer {
   visible: boolean;
   /** 0 to 1. */
   opacity: number;
+  blendMode?: BlendMode;
+  /** A group: it has no cels, and layers name it as their parent. */
+  group?: boolean;
+  /** Index of the enclosing group in the draft's layers, which must sit above this one. */
+  parent?: number;
   /** One entry per frame; undefined for an empty cel. */
   cels: (DraftCel | undefined)[];
 }
@@ -88,7 +95,7 @@ function validateDraft(draft: SpriteDraft): void {
   if (draft.layers.length > MAX_LAYERS) {
     throw new MotifError(
       "invalid_argument",
-      `This ${format} file has ${draft.layers.length} layers once groups are flattened; Motif sprites can have at most ${MAX_LAYERS}.`,
+      `This ${format} file has ${draft.layers.length} layers counting groups; Motif sprites can have at most ${MAX_LAYERS}.`,
     );
   }
 }
@@ -191,17 +198,16 @@ export function buildSprite(
     ...layer,
     cels: layer.cels.map((cel) => (cel && cel.opacity > 0 ? cel : undefined)),
   });
-  const draftLayers: DraftLayer[] =
-    draft.layers.length > 0
-      ? draft.layers.map(visibleCels)
-      : [
-          {
-            name: "Layer 1",
-            visible: true,
-            opacity: 1,
-            cels: draft.frameDurationsMs.map(() => undefined),
-          },
-        ];
+  const draftLayers: DraftLayer[] = draft.layers.some((layer) => !layer.group)
+    ? draft.layers.map(visibleCels)
+    : [
+        {
+          name: "Layer 1",
+          visible: true,
+          opacity: 1,
+          cels: draft.frameDurationsMs.map(() => undefined),
+        },
+      ];
 
   const patches = new Set<RgbaPatch>();
   for (const layer of draftLayers) {
@@ -227,10 +233,27 @@ export function buildSprite(
     id: `L${index + 1}`,
     name: layer.name,
     visible: layer.visible,
-    opacity: Math.min(1, Math.max(0, foldCelOpacity(layer, warnings))),
+    opacity: Math.min(
+      1,
+      Math.max(
+        0,
+        layer.group ? layer.opacity : foldCelOpacity(layer, warnings),
+      ),
+    ),
+    ...(layer.blendMode && layer.blendMode !== "normal"
+      ? { blendMode: layer.blendMode }
+      : {}),
+    ...(layer.group ? { group: true } : {}),
+    ...(layer.parent !== undefined && layer.parent >= 0
+      ? { parent: `L${layer.parent + 1}` }
+      : {}),
   }));
+  validateLayerTree(layers, "import");
   const cels = new Map<CelKey, Cel>();
   draftLayers.forEach((draftLayer, layerIndex) => {
+    if (draftLayer.group) {
+      return;
+    }
     const built = new Map<DraftCel, Cel>();
     frames.forEach((frame, frameIndex) => {
       const cel = draftLayer.cels[frameIndex];

@@ -1,5 +1,7 @@
 import {
+  BLEND_MODES,
   celKey,
+  layerDepth,
   parseHexColor,
   type Sprite,
   type TagDirection,
@@ -23,6 +25,9 @@ const CHUNK_PALETTE = 0x2019;
 
 const INDEXED_DEPTH = 8;
 const HEADER_LAYER_OPACITY_VALID = 1;
+const HEADER_GROUP_OPACITY_VALID = 2;
+const LAYER_TYPE_IMAGE = 0;
+const LAYER_TYPE_GROUP = 1;
 const LAYER_VISIBLE = 1;
 const LAYER_EDITABLE = 2;
 const CEL_LINKED = 1;
@@ -64,21 +69,42 @@ function paletteChunks(sprite: Sprite): Uint8Array[] {
   return [chunk(CHUNK_OLD_PALETTE, old), chunk(CHUNK_PALETTE, current)];
 }
 
-function layerChunks(sprite: Sprite): Uint8Array[] {
-  return sprite.layers.map((layer) =>
-    chunk(
+/**
+ * Motif's layer indices in the order the file lists them: bottom first, each group before
+ * the layers inside it (Motif stacks a group above them).
+ */
+function fileOrder(sprite: Sprite): number[] {
+  const order: number[] = [];
+  const visit = (parent: string | undefined): void => {
+    sprite.layers.forEach((layer, index) => {
+      if (layer.parent === parent) {
+        order.push(index);
+        if (layer.group) {
+          visit(layer.id);
+        }
+      }
+    });
+  };
+  visit(undefined);
+  return order;
+}
+
+function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
+  return order.map((index) => {
+    const layer = sprite.layers[index];
+    return chunk(
       CHUNK_LAYER,
       new ByteWriter()
         .u16((layer.visible ? LAYER_VISIBLE : 0) | LAYER_EDITABLE)
-        .u16(0) // an image layer
-        .u16(0) // at the top level, not inside a group
+        .u16(layer.group ? LAYER_TYPE_GROUP : LAYER_TYPE_IMAGE)
+        .u16(layerDepth(sprite.layers, index))
         .zeros(4)
-        .u16(0) // normal blending
+        .u16(Math.max(0, BLEND_MODES.indexOf(layer.blendMode ?? "normal")))
         .u8(Math.round(layer.opacity * 255))
         .zeros(3)
         .string(layer.name),
-    ),
-  );
+    );
+  });
 }
 
 /** Aseprite's numbers for the directions a tag plays in. */
@@ -111,6 +137,8 @@ function tagsChunk(sprite: Sprite): Uint8Array[] {
 function celChunk(
   sprite: Sprite,
   layerIndex: number,
+  /** The layer's index in the file. */
+  fileIndex: number,
   frameId: string,
 ): Uint8Array[] {
   const { width, height } = sprite;
@@ -132,7 +160,7 @@ function celChunk(
       chunk(
         CHUNK_CEL,
         new ByteWriter()
-          .u16(layerIndex)
+          .u16(fileIndex)
           .u16(0)
           .u16(0)
           .u8(255)
@@ -171,7 +199,7 @@ function celChunk(
     chunk(
       CHUNK_CEL,
       new ByteWriter()
-        .u16(layerIndex)
+        .u16(fileIndex)
         .u16(left)
         .u16(top)
         .u8(255) // Motif has no per-cel opacity
@@ -191,6 +219,7 @@ function celChunk(
  * so nothing of the drawing is lost.
  */
 export function encodeAseprite(sprite: Sprite): Uint8Array {
+  const order = fileOrder(sprite);
   const frames = sprite.frames.map((frame, frameIndex) => {
     const chunks = [
       ...(frameIndex === 0
@@ -200,12 +229,12 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
               new ByteWriter().u16(PROFILE_SRGB).zeros(14),
             ),
             ...paletteChunks(sprite),
-            ...layerChunks(sprite),
+            ...layerChunks(sprite, order),
             ...tagsChunk(sprite),
           ]
         : []),
-      ...sprite.layers.flatMap((_, layerIndex) =>
-        celChunk(sprite, layerIndex, frame.id),
+      ...order.flatMap((layerIndex, fileIndex) =>
+        celChunk(sprite, layerIndex, fileIndex, frame.id),
       ),
     ];
     const size = chunks.reduce((total, part) => total + part.length, 16);
@@ -230,7 +259,7 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
     .u16(sprite.width)
     .u16(sprite.height)
     .u16(INDEXED_DEPTH)
-    .u32(HEADER_LAYER_OPACITY_VALID)
+    .u32(HEADER_LAYER_OPACITY_VALID | HEADER_GROUP_OPACITY_VALID)
     .u16(sprite.frames[0].durationMs) // the old file-wide speed; each frame has its own
     .zeros(8)
     .u8(0) // palette index 0 is transparent, as in Motif
