@@ -18,6 +18,9 @@ then attached to a **draft** GitHub Release, which you check and publish by hand
 
    The workflow stops at once if the tag is not `v` plus that version.
 3. When the run is green, open the draft release on GitHub, edit the notes, and publish it.
+   Installed copies of Motif check the latest published release every six hours, download
+   its `Motif-<version>-arm64-mac.zip` and `latest-mac.yml`, and offer to restart into it,
+   so publishing is what ships the update. Keep those two files on the release.
 
 ## Repository secrets
 
