@@ -69,8 +69,11 @@ export {
   MAX_PALETTE_SIZE,
   MAX_SPRITE_SIZE,
   type Palette,
+  playOrder,
   type Sprite,
+  TAG_DIRECTIONS,
   type Tag,
+  type TagDirection,
   TRANSPARENT,
   TRANSPARENT_COLOR,
 } from "./sprite/sprite";

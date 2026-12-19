@@ -10,6 +10,7 @@ import {
   MAX_SPRITE_SIZE,
   MotifError,
   type Tag,
+  type TagDirection,
 } from "@motif/core";
 import { indexColors } from "./index-colors";
 import type { RgbaPatch } from "./rgba-patch";
@@ -39,6 +40,7 @@ export interface DraftTag {
   /** Zero-based, inclusive. */
   from: number;
   to: number;
+  direction?: TagDirection;
 }
 
 /** A decoded file in format-neutral terms, ready to become a Motif sprite. */
@@ -163,7 +165,14 @@ function buildTags(
       warnings.add(`A tag had no name; it is now "${name}".`);
     }
     taken.add(name);
-    result.push({ name, fromFrame: frames[from].id, toFrame: frames[to].id });
+    result.push({
+      name,
+      fromFrame: frames[from].id,
+      toFrame: frames[to].id,
+      ...(tag.direction && tag.direction !== "forward"
+        ? { direction: tag.direction }
+        : {}),
+    });
   }
   return result;
 }

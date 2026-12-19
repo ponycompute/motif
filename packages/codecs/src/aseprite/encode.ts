@@ -1,4 +1,9 @@
-import { celKey, parseHexColor, type Sprite } from "@motif/core";
+import {
+  celKey,
+  parseHexColor,
+  type Sprite,
+  type TagDirection,
+} from "@motif/core";
 import { zlibSync } from "fflate";
 import { ByteWriter } from "./byte-writer";
 
@@ -75,6 +80,13 @@ function layerChunks(sprite: Sprite): Uint8Array[] {
   );
 }
 
+/** Aseprite's numbers for the directions a tag plays in. */
+const ASEPRITE_DIRECTIONS: Record<TagDirection, number> = {
+  forward: 0,
+  reverse: 1,
+  pingpong: 2,
+};
+
 function tagsChunk(sprite: Sprite): Uint8Array[] {
   if (sprite.tags.length === 0) {
     return [];
@@ -86,7 +98,7 @@ function tagsChunk(sprite: Sprite): Uint8Array[] {
     body
       .u16(indexOf(tag.fromFrame))
       .u16(indexOf(tag.toFrame))
-      .u8(0) // plays forward
+      .u8(ASEPRITE_DIRECTIONS[tag.direction ?? "forward"])
       .u16(0) // repeats for as long as it is played
       .zeros(10)
       .string(tag.name);

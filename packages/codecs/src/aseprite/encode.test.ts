@@ -38,7 +38,13 @@ function knight(): Sprite {
       target: { layer: "L1", frame: "F3" },
       pixels: [{ x: 5, y: 0, color: 2 }],
     },
-    { type: "set_tag", name: "idle", fromFrame: "F1", toFrame: "F2" },
+    {
+      type: "set_tag",
+      name: "idle",
+      fromFrame: "F1",
+      toFrame: "F2",
+      direction: "reverse",
+    },
     { type: "set_tag", name: "hit", fromFrame: "F3", toFrame: "F3" },
   ]);
   return sprite;

@@ -1,4 +1,8 @@
-import { DEFAULT_FRAME_DURATION_MS, MotifError } from "@motif/core";
+import {
+  DEFAULT_FRAME_DURATION_MS,
+  MotifError,
+  type TagDirection,
+} from "@motif/core";
 import { unzlibSync } from "fflate";
 import {
   buildSprite,
@@ -792,10 +796,17 @@ function draftCels(
 
 function draftTags(tags: AseTag[], warnings: ImportWarnings): DraftTag[] {
   return tags.map((tag) => {
-    if (tag.direction !== 0) {
-      const direction = TAG_DIRECTIONS[tag.direction] ?? "an unknown direction";
+    // Aseprite numbers its directions forward, reverse, ping-pong, reverse ping-pong.
+    const direction: TagDirection =
+      tag.direction === 1
+        ? "reverse"
+        : tag.direction === 2 || tag.direction === 3
+          ? "pingpong"
+          : "forward";
+    if (tag.direction > 2) {
+      const named = TAG_DIRECTIONS[tag.direction] ?? "an unknown direction";
       warnings.add(
-        `Tag "${tag.name}" plays ${direction}; Motif tags always play forward.`,
+        `Tag "${tag.name}" plays ${named}; Motif has no reverse ping-pong, so it plays ping-pong.`,
       );
     }
     if (tag.repeat > 0) {
@@ -803,7 +814,7 @@ function draftTags(tags: AseTag[], warnings: ImportWarnings): DraftTag[] {
         `Tag "${tag.name}" repeats ${tag.repeat} time${tag.repeat === 1 ? "" : "s"}; Motif tags have no repeat count.`,
       );
     }
-    return { name: tag.name, from: tag.from, to: tag.to };
+    return { name: tag.name, from: tag.from, to: tag.to, direction };
   });
 }
 

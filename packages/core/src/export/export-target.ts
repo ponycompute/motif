@@ -1,5 +1,5 @@
 import { MotifError } from "../errors";
-import type { ExportTarget, Sprite } from "../sprite/sprite";
+import { type ExportTarget, playOrder, type Sprite } from "../sprite/sprite";
 
 export const MAX_EXPORT_SCALE = 64;
 
@@ -92,7 +92,10 @@ export function validateExportTarget(
   return result;
 }
 
-/** The frames a target covers, in timeline order. */
+/**
+ * The frames a target covers: in timeline order, except that a GIF of a tag plays it in the
+ * tag's direction.
+ */
 export function exportFrames(sprite: Sprite, target: ExportTarget): string[] {
   if (target.format === "png") {
     return [target.frame ?? sprite.frames[0].id];
@@ -108,6 +111,11 @@ export function exportFrames(sprite: Sprite, target: ExportTarget): string[] {
   }
   const from = sprite.frames.findIndex((frame) => frame.id === tag.fromFrame);
   const to = sprite.frames.findIndex((frame) => frame.id === tag.toFrame);
+  if (target.format === "gif") {
+    return playOrder(from, to, tag.direction).map(
+      (index) => sprite.frames[index].id,
+    );
+  }
   return sprite.frames.slice(from, to + 1).map((frame) => frame.id);
 }
 

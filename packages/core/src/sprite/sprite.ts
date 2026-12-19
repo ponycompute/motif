@@ -30,10 +30,43 @@ export interface Cel {
   pixels: Uint8Array;
 }
 
+/** The order a tag's frames play in; ping-pong runs forward, then back. */
+export type TagDirection = "forward" | "reverse" | "pingpong";
+
+export const TAG_DIRECTIONS: readonly TagDirection[] = [
+  "forward",
+  "reverse",
+  "pingpong",
+];
+
 export interface Tag {
   name: string;
   fromFrame: string;
   toFrame: string;
+  /** Absent means forward, as in documents saved before tags had a direction. */
+  direction?: TagDirection;
+}
+
+/**
+ * Frame positions in the order a run from `from` to `to` (inclusive) plays once, looping
+ * back to the first. A ping-pong does not repeat its end frames when it turns around.
+ */
+export function playOrder(
+  from: number,
+  to: number,
+  direction: TagDirection = "forward",
+): number[] {
+  const forward: number[] = [];
+  for (let index = from; index <= to; index++) {
+    forward.push(index);
+  }
+  if (direction === "reverse") {
+    return forward.reverse();
+  }
+  if (direction === "pingpong") {
+    return [...forward, ...forward.slice(1, -1).reverse()];
+  }
+  return forward;
 }
 
 /** Where `export` and `motif export` write the sprite in the user's project. */

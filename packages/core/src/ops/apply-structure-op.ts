@@ -11,6 +11,8 @@ import {
   celKey,
   DEFAULT_FRAME_DURATION_MS,
   type Sprite,
+  TAG_DIRECTIONS,
+  type Tag,
 } from "../sprite/sprite";
 import { captureStructure, structuresEqual } from "../structure/structure";
 import type { CelSnapshot, StructureOp, StructurePatch } from "./op";
@@ -201,6 +203,25 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       frame.durationMs = op.durationMs;
       return;
     }
+    case "move_frame": {
+      const from = requireFrameIndex(sprite, op.type, op.frame);
+      const to = requirePosition(op.type, op.index, sprite.frames.length - 1);
+      if (from === to) {
+        return;
+      }
+      const positions = sprite.tags.map((tag) => ({
+        from: sprite.frames.findIndex((frame) => frame.id === tag.fromFrame),
+        to: sprite.frames.findIndex((frame) => frame.id === tag.toFrame),
+      }));
+      const [moved] = sprite.frames.splice(from, 1);
+      sprite.frames.splice(to, 0, moved);
+      sprite.tags = sprite.tags.map((tag, index) => ({
+        ...tag,
+        fromFrame: sprite.frames[positions[index].from]?.id ?? tag.fromFrame,
+        toFrame: sprite.frames[positions[index].to]?.id ?? tag.toFrame,
+      }));
+      return;
+    }
     case "set_tag": {
       const from = requireFrameIndex(sprite, op.type, op.fromFrame);
       const to = requireFrameIndex(sprite, op.type, op.toFrame);
@@ -216,14 +237,26 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           `set_tag: fromFrame "${op.fromFrame}" comes after toFrame "${op.toFrame}".`,
         );
       }
-      const tag = {
-        name: op.name,
-        fromFrame: op.fromFrame,
-        toFrame: op.toFrame,
-      };
+      if (
+        op.direction !== undefined &&
+        !TAG_DIRECTIONS.includes(op.direction)
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tag: direction must be one of ${TAG_DIRECTIONS.join(", ")}.`,
+        );
+      }
       const existing = sprite.tags.findIndex(
         (candidate) => candidate.name === op.name,
       );
+      const direction =
+        op.direction ?? sprite.tags[existing]?.direction ?? "forward";
+      const tag: Tag = {
+        name: op.name,
+        fromFrame: op.fromFrame,
+        toFrame: op.toFrame,
+        ...(direction === "forward" ? {} : { direction }),
+      };
       if (existing >= 0) {
         sprite.tags[existing] = tag;
       } else {

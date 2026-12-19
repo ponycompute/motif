@@ -31,6 +31,7 @@ export function applyOp(
     case "add_frame":
     case "remove_frame":
     case "update_frame":
+    case "move_frame":
     case "set_tag":
     case "remove_tag":
     case "set_export_target":

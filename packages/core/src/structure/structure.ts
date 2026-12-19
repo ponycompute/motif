@@ -56,7 +56,12 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
         layer.opacity,
       ]),
       structure.frames.map((frame) => [frame.id, frame.durationMs]),
-      structure.tags.map((tag) => [tag.name, tag.fromFrame, tag.toFrame]),
+      structure.tags.map((tag) => [
+        tag.name,
+        tag.fromFrame,
+        tag.toFrame,
+        tag.direction ?? "forward",
+      ]),
       (structure.exportTargets ?? []).map((target) => [
         target.format,
         target.path,

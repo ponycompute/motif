@@ -1,4 +1,4 @@
-import { celKey, type Sprite } from "@motif/core";
+import { celKey, type Sprite, type Tag as SpriteTag } from "@motif/core";
 import {
   ArrowDown,
   ArrowUp,
@@ -9,16 +9,28 @@ import {
   Pause,
   Play,
   Plus,
+  Repeat,
   SkipBack,
   SkipForward,
   StepBack,
   StepForward,
+  Tag,
   Trash,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
 import { CelThumbnail, isEmptyCel } from "./cel-thumbnail";
+import {
+  type CelRange,
+  inRange,
+  normalizeRange,
+  reorderFrameOps,
+} from "./frame-ops";
+import { TagDialog } from "./tag-dialog";
+import { PLAYBACK_SPEEDS } from "./use-playback";
+
+const DIRECTION_MARKS = { forward: "→", reverse: "←", pingpong: "⇄" } as const;
 
 interface TimelineProps {
   client: DocumentClient;
@@ -35,6 +47,14 @@ interface TimelineProps {
   onSelect(target: { layer?: string; frame?: string }): void;
   onTogglePlay(): void;
   onToggleOnion(): void;
+  /** The tag playback loops, if any. */
+  loopTag: string | null;
+  onLoopTagChange(name: string | null): void;
+  speed: number;
+  onSpeedChange(speed: number): void;
+  /** Cels picked with Shift-click, for copying several at once. */
+  range: CelRange | null;
+  onRangeChange(range: CelRange | null): void;
 }
 
 /** Commits a number field on Enter or when it loses focus, like a desktop app would. */
@@ -144,7 +164,19 @@ export function Timeline({
   onSelect,
   onTogglePlay,
   onToggleOnion,
+  loopTag,
+  onLoopTagChange,
+  speed,
+  onSpeedChange,
+  range,
+  onRangeChange,
 }: TimelineProps) {
+  const [tagDialog, setTagDialog] = useState<{ tag: SpriteTag | null } | null>(
+    null,
+  );
+  /** The frames being dragged to a new place in the timeline. */
+  const draggingRef = useRef<string[] | null>(null);
+  const [dropBefore, setDropBefore] = useState<number | null>(null);
   const { frames } = sprite;
   const activeIndex = frames.findIndex((frame) => frame.id === activeFrame);
   const layerIndex = sprite.layers.findIndex(
@@ -160,6 +192,60 @@ export function Timeline({
     }
   };
   const hasTags = sprite.tags.length > 0;
+  const shownRange = range ? normalizeRange(range) : null;
+  const selectedFrames: [number, number] = shownRange
+    ? shownRange.frames
+    : [activeIndex, activeIndex];
+
+  /** Shift-click: extends the range from the active cel; a plain click clears it. */
+  const pick = (
+    event: React.MouseEvent,
+    target: { layer?: number; frame: number },
+  ): void => {
+    if (event.shiftKey) {
+      onRangeChange({
+        layers:
+          target.layer === undefined
+            ? [0, sprite.layers.length - 1]
+            : [layerIndex, target.layer],
+        frames: [activeIndex, target.frame],
+      });
+      return;
+    }
+    onRangeChange(null);
+    onSelect({
+      layer:
+        target.layer === undefined ? undefined : sprite.layers[target.layer].id,
+      frame: frames[target.frame].id,
+    });
+  };
+
+  const dropPosition = (event: React.DragEvent, index: number): number => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return event.clientX > bounds.left + bounds.width / 2 ? index + 1 : index;
+  };
+  const dropFrames = (insertBefore: number): void => {
+    const moving = draggingRef.current;
+    draggingRef.current = null;
+    setDropBefore(null);
+    if (!moving) {
+      return;
+    }
+    const ops = reorderFrameOps(
+      frames.map((each) => each.id),
+      moving,
+      insertBefore,
+    );
+    if (ops.length > 0) {
+      onRangeChange(null);
+      client.submit(
+        moving.length === 1
+          ? `Move frame ${frames.findIndex((each) => each.id === moving[0]) + 1}`
+          : `Move ${moving.length} frames`,
+        ops,
+      );
+    }
+  };
   const firstCelRow = hasTags ? 3 : 2;
 
   return (
@@ -257,6 +343,43 @@ export function Timeline({
           pressed={onion}
           onClick={onToggleOnion}
         />
+        <span className="divider" />
+        <select
+          className="speed"
+          aria-label="Playback speed"
+          title="Playback speed"
+          value={speed}
+          onChange={(event) => onSpeedChange(Number(event.target.value))}
+        >
+          {PLAYBACK_SPEEDS.map((each) => (
+            <option key={each} value={each}>
+              {each}×
+            </option>
+          ))}
+        </select>
+        <select
+          className="loop-tag"
+          aria-label="Loop"
+          title="Play the whole timeline, or loop one tag in its direction"
+          value={loopTag ?? ""}
+          onChange={(event) => onLoopTagChange(event.target.value || null)}
+        >
+          <option value="">All frames</option>
+          {sprite.tags.map((tag) => (
+            <option key={tag.name} value={tag.name}>
+              Loop {tag.name} {DIRECTION_MARKS[tag.direction ?? "forward"]}
+            </option>
+          ))}
+        </select>
+        <IconButton
+          icon={Tag}
+          label={
+            selectedFrames[0] === selectedFrames[1]
+              ? "New tag on this frame"
+              : `New tag on frames ${selectedFrames[0] + 1}–${selectedFrames[1] + 1}`
+          }
+          onClick={() => setTagDialog({ tag: null })}
+        />
       </div>
 
       <div className="timeline-scroll">
@@ -336,14 +459,23 @@ export function Timeline({
               return null;
             }
             return (
-              <div
+              <button
+                type="button"
                 key={tag.name}
-                className="tag"
-                title={`Tag "${tag.name}": frames ${from + 1}–${to + 1}`}
+                className={tag.name === loopTag ? "tag looping" : "tag"}
+                title={`Tag "${tag.name}": frames ${from + 1}–${to + 1}, plays ${tag.direction ?? "forward"}.\nClick to loop it, double-click to edit.`}
                 style={{ gridRow: 1, gridColumn: `${from + 2} / ${to + 3}` }}
+                onClick={() =>
+                  onLoopTagChange(tag.name === loopTag ? null : tag.name)
+                }
+                onDoubleClick={() => setTagDialog({ tag })}
               >
+                {tag.name === loopTag && <Repeat size={10} aria-hidden />}
                 {tag.name}
-              </div>
+                <span className="tag-direction" aria-hidden>
+                  {DIRECTION_MARKS[tag.direction ?? "forward"]}
+                </span>
+              </button>
             );
           })}
 
@@ -355,12 +487,49 @@ export function Timeline({
                 "frame-head",
                 each.id === activeFrame && "active",
                 each.id === shownFrame && "shown",
+                shownRange &&
+                  index >= shownRange.frames[0] &&
+                  index <= shownRange.frames[1] &&
+                  "in-range",
+                dropBefore === index && "drop-before",
+                dropBefore === index + 1 &&
+                  index === frames.length - 1 &&
+                  "drop-after",
               ]
                 .filter(Boolean)
                 .join(" ")}
               style={{ gridRow: hasTags ? 2 : 1, gridColumn: index + 2 }}
-              title={`Frame ${index + 1} (${each.id}) · ${each.durationMs} ms`}
-              onClick={() => onSelect({ frame: each.id })}
+              title={`Frame ${index + 1} (${each.id}) · ${each.durationMs} ms\nDrag to move. Shift-click to select a run of frames.`}
+              draggable
+              onDragStart={(event) => {
+                const inSelection =
+                  shownRange &&
+                  index >= shownRange.frames[0] &&
+                  index <= shownRange.frames[1];
+                draggingRef.current = inSelection
+                  ? frames
+                      .slice(shownRange.frames[0], shownRange.frames[1] + 1)
+                      .map((frame) => frame.id)
+                  : [each.id];
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", each.id);
+              }}
+              onDragOver={(event) => {
+                if (!draggingRef.current) {
+                  return;
+                }
+                event.preventDefault();
+                setDropBefore(dropPosition(event, index));
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                dropFrames(dropPosition(event, index));
+              }}
+              onDragEnd={() => {
+                draggingRef.current = null;
+                setDropBefore(null);
+              }}
+              onClick={(event) => pick(event, { frame: index })}
             >
               {index + 1}
             </button>
@@ -411,6 +580,7 @@ export function Timeline({
                 />
               </div>,
               ...frames.map((each, index) => {
+                const stackIndex = sprite.layers.length - 1 - rowIndex;
                 const pixels = sprite.cels.get(
                   celKey({ layer: row.id, frame: each.id }),
                 )?.pixels;
@@ -420,6 +590,7 @@ export function Timeline({
                   (isActive || each.id === activeFrame) && "cross",
                   isEmptyCel(pixels) && "empty",
                   !row.visible && "hidden",
+                  inRange(range, stackIndex, index) && "in-range",
                 ];
                 return (
                   <button
@@ -428,7 +599,9 @@ export function Timeline({
                     className={classes.filter(Boolean).join(" ")}
                     style={{ gridRow, gridColumn: index + 2 }}
                     aria-label={`${row.name}, frame ${index + 1}`}
-                    onClick={() => onSelect({ layer: row.id, frame: each.id })}
+                    onClick={(event) =>
+                      pick(event, { layer: stackIndex, frame: index })
+                    }
                   >
                     <CelThumbnail
                       sprite={sprite}
@@ -442,6 +615,43 @@ export function Timeline({
           })}
         </div>
       </div>
+      {tagDialog && (
+        <TagDialog
+          sprite={sprite}
+          tag={tagDialog.tag}
+          defaultRange={selectedFrames}
+          onSave={({ previousName, tag }) => {
+            const renamed = previousName !== null && previousName !== tag.name;
+            client.submit(
+              previousName === null
+                ? `Add tag ${tag.name}`
+                : `Edit tag ${tag.name}`,
+              [
+                ...(renamed
+                  ? [{ type: "remove_tag" as const, name: previousName }]
+                  : []),
+                {
+                  type: "set_tag",
+                  name: tag.name,
+                  fromFrame: tag.fromFrame,
+                  toFrame: tag.toFrame,
+                  direction: tag.direction,
+                },
+              ],
+            );
+            if (renamed && loopTag === previousName) {
+              onLoopTagChange(tag.name);
+            }
+          }}
+          onRemove={(name) => {
+            client.submit(`Delete tag ${name}`, [{ type: "remove_tag", name }]);
+            if (loopTag === name) {
+              onLoopTagChange(null);
+            }
+          }}
+          onClose={() => setTagDialog(null)}
+        />
+      )}
     </section>
   );
 }

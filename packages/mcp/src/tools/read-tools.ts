@@ -57,7 +57,7 @@ export function registerReadTools(
             "Origin is the top-left pixel; x grows right, y grows down.",
             `Layers (bottom first): ${sprite.layers.map((layer) => `${layer.id} "${layer.name}"${layer.visible ? "" : " (hidden)"}`).join(", ")}`,
             `Frames: ${sprite.frames.map((frame) => `${frame.id} (${frame.durationMs} ms)`).join(", ")}`,
-            `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}`).join(", ") || "none"}`,
+            `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}${tag.direction && tag.direction !== "forward" ? ` (${tag.direction})` : ""}`).join(", ") || "none"}`,
             `Palette (index, grid ${mode === "compact" ? "character" : "cell"}, colour):`,
             ...palette,
             `History: ${session.getHistory().length} transactions, latest seq ${session.getSeq()}.`,

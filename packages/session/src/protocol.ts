@@ -132,6 +132,19 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     frame: z.string(),
     durationMs: coordinate,
   }),
+  z.object({
+    type: z.literal("move_frame"),
+    frame: z.string(),
+    index: coordinate,
+  }),
+  z.object({
+    type: z.literal("set_tag"),
+    name,
+    fromFrame: z.string(),
+    toFrame: z.string(),
+    direction: z.enum(["forward", "reverse", "pingpong"]).optional(),
+  }),
+  z.object({ type: z.literal("remove_tag"), name }),
   z.object({ type: z.literal("set_sprite_name"), name }),
   z.object({ type: z.literal("remove_export_target"), path: z.string() }),
   z.object({

@@ -82,10 +82,27 @@ const frameAction = z.discriminatedUnion("type", [
     durationMs: z.number().int().min(1),
   }),
   z.object({
+    type: z.literal("move"),
+    frame: frameId,
+    index: z
+      .number()
+      .int()
+      .min(0)
+      .describe(
+        "New position in the timeline, 0 = first. Tags stay over the same positions.",
+      ),
+  }),
+  z.object({
     type: z.literal("set_tag"),
     name,
     fromFrame: frameId,
     toFrame: frameId,
+    direction: z
+      .enum(["forward", "reverse", "pingpong"])
+      .optional()
+      .describe(
+        "How the tag plays: forward, reverse, or pingpong (forward then back). Left out, an existing tag keeps its direction; a new one plays forward.",
+      ),
   }),
   z.object({ type: z.literal("remove_tag"), name }),
 ]);
@@ -126,12 +143,15 @@ function toFrameOp(action: z.infer<typeof frameAction>): Op {
         frame: action.frame,
         durationMs: action.durationMs,
       };
+    case "move":
+      return { type: "move_frame", frame: action.frame, index: action.index };
     case "set_tag":
       return {
         type: "set_tag",
         name: action.name,
         fromFrame: action.fromFrame,
         toFrame: action.toFrame,
+        direction: action.direction,
       };
     case "remove_tag":
       return { type: "remove_tag", name: action.name };

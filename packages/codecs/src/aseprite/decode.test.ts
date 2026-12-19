@@ -615,7 +615,7 @@ describe("groups", () => {
   });
 });
 
-test("tags keep their frames; directions, repeats and name clashes are reported", () => {
+test("tags keep their frames and directions; repeats, reverse ping-pong and name clashes are reported", () => {
   const { sprite, warnings } = decode({
     width: 1,
     height: 1,
@@ -628,19 +628,25 @@ test("tags keep their frames; directions, repeats and name clashes are reported"
       { name: "idle", from: 2, to: 2, direction: 2, repeat: 3 },
       { name: "", from: 0, to: 0 },
       { name: "far", from: 1, to: 9 },
+      { name: "bounce", from: 0, to: 2, direction: 3 },
     ],
   });
   expect(sprite.tags).toEqual([
     { name: "idle", fromFrame: "F1", toFrame: "F2" },
-    { name: "walk", fromFrame: "F2", toFrame: "F3" },
-    { name: "idle 2", fromFrame: "F3", toFrame: "F3" },
+    { name: "walk", fromFrame: "F2", toFrame: "F3", direction: "reverse" },
+    {
+      name: "idle 2",
+      fromFrame: "F3",
+      toFrame: "F3",
+      direction: "pingpong",
+    },
     { name: "Tag", fromFrame: "F1", toFrame: "F1" },
     { name: "far", fromFrame: "F2", toFrame: "F3" },
+    { name: "bounce", fromFrame: "F1", toFrame: "F3", direction: "pingpong" },
   ]);
   expect(warnings).toEqual([
-    'Tag "walk" plays reverse; Motif tags always play forward.',
-    'Tag "idle" plays ping-pong; Motif tags always play forward.',
     'Tag "idle" repeats 3 times; Motif tags have no repeat count.',
+    'Tag "bounce" plays reverse ping-pong; Motif has no reverse ping-pong, so it plays ping-pong.',
     'More than one tag was named "idle"; this one is now "idle 2".',
     'A tag had no name; it is now "Tag".',
   ]);
