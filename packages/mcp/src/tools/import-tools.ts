@@ -1,17 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   DEFAULT_RESTORE_MAX_COLORS,
+  decodePng,
   type GridRestoreOptions,
   type ImportResult,
   importFile,
   looksLikeFrameData,
   type SheetSlicing,
 } from "@motif/codecs";
-import { MAX_SPRITE_SIZE, MotifError } from "@motif/core";
+import { MAX_SPRITE_SIZE, MotifError, referenceLayerOps } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
 import type { ProjectFileAccess } from "./export-tools";
-import { respond, text } from "./shared";
+import { describeCommit, respond, text } from "./shared";
 
 interface SheetArguments {
   frameWidth?: number;
@@ -267,6 +268,43 @@ export function registerImportTools(
           );
         }
         return text(lines.join("\n"));
+      }),
+  );
+
+  server.registerTool(
+    "add_reference_image",
+    {
+      title: "Add a reference image",
+      description:
+        "Puts a PNG from the project on a new reference layer at the top, scaled to fit the canvas and centred, on every frame. A reference layer is for tracing or comparing: the editor shows it, but exports, screenshots and analysis leave it out. Read it with read_pixels on that layer. In an indexed sprite each pixel becomes the nearest palette colour; an rgb sprite keeps the picture's colours. Hide or remove the layer when done.",
+      inputSchema: {
+        path: z
+          .string()
+          .min(1)
+          .describe(
+            'A .png relative to the project root, such as "refs/knight.png".',
+          ),
+        name: z.string().min(1).max(80).optional(),
+      },
+    },
+    ({ path, name }) =>
+      respond(async () => {
+        if (!path.toLowerCase().endsWith(".png")) {
+          throw new MotifError(
+            "invalid_argument",
+            `A reference image must be a .png; got "${path}".`,
+          );
+        }
+        const image = decodePng(await files.read(path));
+        const sprite = session.getSprite();
+        const layer = `L${sprite.nextLayerNumber}`;
+        const transaction = session.submit(options.actor(), {
+          label: `Add reference ${path}`,
+          ops: referenceLayerOps(sprite, image, name ?? "Reference"),
+        });
+        return text(
+          `${describeCommit(transaction)} ${path} (${image.width}x${image.height}) is now reference layer ${layer}, fitted to the ${sprite.width}x${sprite.height} canvas.`,
+        );
       }),
   );
 }

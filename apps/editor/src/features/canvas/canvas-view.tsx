@@ -83,7 +83,21 @@ interface CanvasViewProps {
   settings: Settings;
   /** Embedded in another page: the wheel scrolls that page until the canvas is clicked. */
   embedded?: boolean;
+  /** Repeats the sprite around the canvas to check a seamless pattern; drawing wraps. */
+  tileMode?: TileMode;
 }
+
+/** Which way the canvas repeats in tile mode. */
+export type TileMode = "none" | "x" | "y" | "both";
+
+/** Tools whose strokes follow the pointer across the edge and wrap pixel by pixel. */
+const STROKE_TOOLS: readonly Tool[] = [
+  "pencil",
+  "eraser",
+  "line",
+  "rect",
+  "ellipse",
+];
 
 type Pixel = PendingStroke["pixels"][number];
 
@@ -158,6 +172,31 @@ function visibleColorAt(
   return 0;
 }
 
+/** Copies the drawn frame around itself, for tile mode: 3 wide, 3 tall, or 3 by 3. */
+function drawTiles(
+  tiles: HTMLCanvasElement | null,
+  source: HTMLCanvasElement | null,
+  mode: TileMode,
+): void {
+  const context = tiles?.getContext("2d");
+  if (!tiles || !source || !context || mode === "none") {
+    return;
+  }
+  const { width, height } = source;
+  context.clearRect(0, 0, tiles.width, tiles.height);
+  const across = mode === "y" ? 1 : 3;
+  const down = mode === "x" ? 1 : 3;
+  for (let row = 0; row < down; row++) {
+    for (let column = 0; column < across; column++) {
+      // The middle is the canvas itself.
+      if (column === (across - 1) / 2 && row === (down - 1) / 2) {
+        continue;
+      }
+      context.drawImage(source, column * width, row * height);
+    }
+  }
+}
+
 function drawFrame(
   canvas: HTMLCanvasElement | null,
   sprite: Sprite,
@@ -168,7 +207,8 @@ function drawFrame(
     return;
   }
   const image = context.createImageData(sprite.width, sprite.height);
-  flattenFrame(sprite, frameId, image.data);
+  // The canvas shows reference layers; exports and the preview leave them out.
+  flattenFrame(sprite, frameId, image.data, { includeReference: true });
   context.putImageData(image, 0, 0);
 }
 
@@ -197,10 +237,12 @@ export function CanvasView({
   viewport,
   settings,
   embedded = false,
+  tileMode = "none",
 }: CanvasViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onionRef = useRef<HTMLCanvasElement>(null);
+  const tilesRef = useRef<HTMLCanvasElement>(null);
   const strokeRef = useRef<Stroke | null>(null);
   const dragRef = useRef<Drag | null>(null);
   /** Where the last freehand stroke ended, for Shift-click lines. */
@@ -243,7 +285,9 @@ export function CanvasView({
       withOverlay(sprite, targetKey, strokes),
       shownFrame,
     );
+    drawTiles(tilesRef.current, canvasRef.current, tileMode);
   }, [
+    tileMode,
     sprite,
     state.revision,
     state.pending,
@@ -329,9 +373,26 @@ export function CanvasView({
       y: Math.floor((event.clientY - bounds.top) / scale),
     };
   };
+  const wrapX = tileMode === "x" || tileMode === "both";
+  const wrapY = tileMode === "y" || tileMode === "both";
+  const wrap = (value: number, size: number): number =>
+    ((value % size) + size) % size;
+  /** In tile mode, a point on a repeated copy means the same pixel of the sprite. */
+  const wrapPoint = (point: Point): Point => ({
+    x: wrapX ? wrap(point.x, width) : point.x,
+    y: wrapY ? wrap(point.y, height) : point.y,
+  });
+  /** On the canvas or, in tile mode, on one of the copies around it. */
+  const insideArea = (point: Point): boolean =>
+    (wrapX
+      ? point.x >= -width && point.x < 2 * width
+      : point.x >= 0 && point.x < width) &&
+    (wrapY
+      ? point.y >= -height && point.y < 2 * height
+      : point.y >= 0 && point.y < height);
   const clampToCanvas = (point: Point): Point => ({
-    x: Math.max(0, Math.min(width - 1, point.x)),
-    y: Math.max(0, Math.min(height - 1, point.y)),
+    x: wrapX ? point.x : Math.max(0, Math.min(width - 1, point.x)),
+    y: wrapY ? point.y : Math.max(0, Math.min(height - 1, point.y)),
   });
 
   const colorAt = (point: Point): number =>
@@ -390,8 +451,16 @@ export function CanvasView({
       y: brush.mirrorY,
     });
     const pixels: Pixel[] = [];
-    for (const point of mirrored) {
-      if (insideCanvas(point, width, height) && inSelection(point)) {
+    const placed = new Set<number>();
+    for (const raw of mirrored) {
+      const point = wrapPoint(raw);
+      const key = point.y * width + point.x;
+      if (
+        insideCanvas(point, width, height) &&
+        inSelection(point) &&
+        !placed.has(key)
+      ) {
+        placed.add(key);
         const color = inkAt(stroke, point);
         if (color !== null) {
           pixels.push({ x: point.x, y: point.y, color });
@@ -455,7 +524,10 @@ export function CanvasView({
       startDrag(event, { kind: "pan", x: event.clientX, y: event.clientY });
       return;
     }
-    const at = pixelAt(event);
+    const pointer = pixelAt(event);
+    // Strokes keep the pointer's own path and wrap each pixel; everything else acts on
+    // the sprite pixel under the pointer.
+    const at = STROKE_TOOLS.includes(tool) ? pointer : wrapPoint(pointer);
     const onGroup =
       sprite.layers.find((layer) => layer.id === target.layer)?.group === true;
     const editable =
@@ -480,7 +552,7 @@ export function CanvasView({
       });
       return;
     }
-    if (!editable || !insideCanvas(at, width, height)) {
+    if (!editable || !insideArea(at)) {
       if (isSelectTool(tool) && event.button === 0 && !event.shiftKey) {
         if (floating) {
           onCommitFloating();
@@ -493,7 +565,7 @@ export function CanvasView({
     const color = useSecondary ? secondary : primary;
     const drawing = tool === "pencil" || tool === "eraser";
     if (tool === "eyedropper" || (event.altKey && drawing)) {
-      onPick(colorAt(at), useSecondary);
+      onPick(colorAt(wrapPoint(at)), useSecondary);
       startDrag(event, { kind: "pick", secondary: useSecondary });
       return;
     }
@@ -614,10 +686,15 @@ export function CanvasView({
       dragRef.current = { kind: "pan", x: event.clientX, y: event.clientY };
       return;
     }
-    const at = pixelAt(event);
-    const inside = insideCanvas(at, width, height);
-    setCursor(inside ? at : null);
-    onHover(inside ? { ...at, color: colorAt(at) } : null);
+    const pointer = pixelAt(event);
+    const at =
+      drag?.kind === "stroke" && STROKE_TOOLS.includes(tool)
+        ? pointer
+        : wrapPoint(pointer);
+    const inside = insideArea(pointer);
+    const shown = wrapPoint(pointer);
+    setCursor(inside ? pointer : null);
+    onHover(inside ? { ...shown, color: colorAt(shown) } : null);
     if (drag?.kind === "select") {
       const end = clampToCanvas(at);
       if (end.x !== drag.start.x || end.y !== drag.start.y || selection) {
@@ -705,6 +782,20 @@ export function CanvasView({
           backgroundSize: `${scale * 2}px ${scale * 2}px`,
         }}
       >
+        {tileMode !== "none" && (
+          <canvas
+            ref={tilesRef}
+            className="canvas tile-copies"
+            width={width * (tileMode === "y" ? 1 : 3)}
+            height={height * (tileMode === "x" ? 1 : 3)}
+            style={{
+              left: tileMode === "y" ? 0 : -width * scale,
+              top: tileMode === "x" ? 0 : -height * scale,
+              width: width * scale * (tileMode === "y" ? 1 : 3),
+              height: height * scale * (tileMode === "x" ? 1 : 3),
+            }}
+          />
+        )}
         {showOnion && (
           <canvas
             ref={onionRef}

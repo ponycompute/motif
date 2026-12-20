@@ -88,6 +88,7 @@ export type StructureOp =
       index?: number;
       group?: boolean;
       parent?: string;
+      reference?: boolean;
     }
   | { type: "remove_layer"; layer: string }
   | {
@@ -97,6 +98,7 @@ export type StructureOp =
       visible?: boolean;
       opacity?: number;
       blendMode?: BlendMode;
+      reference?: boolean;
     }
   /**
    * Moves a layer, or a group with everything in it, to `index`: its position in the stack

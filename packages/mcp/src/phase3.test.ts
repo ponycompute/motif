@@ -551,3 +551,42 @@ test("an agent switches to rgb, paints any hex colour, reads it back and returns
   });
   expect(indexedHex.isError).toBe(true);
 });
+
+test("sheet export options reach the file and are remembered", async () => {
+  const { files, call } = await connect();
+  await drawIdle(call);
+  const result = await call("export", {
+    format: "spritesheet",
+    path: "out/idle.png",
+    trim: true,
+    padding: 1,
+    layout: "packed",
+    mergeDuplicates: true,
+    remember: true,
+  });
+  expect(result.isError).toBe(false);
+  expect(result.text).toContain(
+    "packed, trimmed, 1px padding, duplicates merged",
+  );
+  const json = JSON.parse(
+    new TextDecoder().decode(files.get("out/idle.json")),
+  ) as { frames: { trimmed: boolean; frame: { x: number; y: number } }[] };
+  expect(json.frames.every((frame) => frame.trimmed)).toBe(true);
+  expect(json.frames[0].frame.x).toBeGreaterThanOrEqual(1);
+});
+
+test("an agent adds a reference image that exports leave out", async () => {
+  const { session, files, call } = await connect();
+  const rgba = new Uint8Array(4 * 4 * 4).fill(255);
+  files.set("refs/white.png", encodePng(rgba, 4, 4));
+  const added = await call("add_reference_image", { path: "refs/white.png" });
+  expect(added.isError).toBe(false);
+  expect(added.text).toContain("reference layer L2");
+  const sprite = session.getSprite();
+  expect(sprite.layers[1].reference).toBe(true);
+  expect([...flattenFrame(sprite, "F1")].every((value) => value === 0)).toBe(
+    true,
+  );
+  const doc = await call("get_document");
+  expect(doc.text).toContain("(reference: not exported)");
+});

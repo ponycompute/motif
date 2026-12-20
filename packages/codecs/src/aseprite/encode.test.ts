@@ -378,3 +378,22 @@ test("a grayscale sprite exports as grey and alpha and reads back the same", () 
   expect(sprite.colorMode).toBe("grayscale");
   expect(flattenFrame(sprite, "F1")).toEqual(flattenFrame(original, "F1"));
 });
+
+test("reference layers are written as reference layers and read back", () => {
+  const original = knight();
+  applyOps(original, [
+    { type: "update_layer", layer: "L2", reference: true, visible: true },
+  ]);
+  const { sprite } = decodeAseprite(encodeAseprite(original), {
+    id: "s",
+    name: "knight",
+  });
+  expect(sprite.layers.map((layer) => layer.reference === true)).toEqual([
+    false,
+    true,
+  ]);
+  // Exports leave the reference out.
+  expect(flattenFrame(sprite, "F1")).toEqual(
+    flattenFrame({ ...original, layers: [original.layers[0]] }, "F1"),
+  );
+});

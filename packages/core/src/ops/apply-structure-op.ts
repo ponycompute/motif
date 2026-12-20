@@ -114,6 +114,7 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         opacity: 1,
         ...(op.group ? { group: true } : {}),
         ...(op.parent !== undefined ? { parent: op.parent } : {}),
+        ...(op.reference && !op.group ? { reference: true } : {}),
       });
       validateLayerTree(layers, op.type);
       sprite.layers = layers;
@@ -164,8 +165,19 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           `update_layer: blendMode must be one of ${BLEND_MODES.join(", ")}; got ${JSON.stringify(op.blendMode)}.`,
         );
       }
+      if (op.reference && layer.group) {
+        throw new MotifError(
+          "invalid_argument",
+          "update_layer: a group cannot be a reference layer.",
+        );
+      }
       layer.name = op.name ?? layer.name;
       layer.visible = op.visible ?? layer.visible;
+      if (op.reference === false) {
+        delete layer.reference;
+      } else if (op.reference) {
+        layer.reference = true;
+      }
       layer.opacity = op.opacity ?? layer.opacity;
       if (op.blendMode === "normal") {
         delete layer.blendMode;

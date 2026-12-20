@@ -62,6 +62,11 @@ export function renderExport(
         scale,
         tag: target.tag,
         columns: target.columns,
+        trim: target.trim,
+        padding: target.padding,
+        layout: target.layout,
+        mergeDuplicates: target.mergeDuplicates,
+        splitLayers: target.splitLayers,
         imageName: target.path.split("/").pop() ?? target.path,
       });
       return {
@@ -78,7 +83,7 @@ export function renderExport(
             ),
           },
         ],
-        summary: `${sheet.metadata.frames.length} frames as a ${sheet.width}x${sheet.height} sprite sheet with frame data`,
+        summary: `${sheet.metadata.frames.length} ${target.splitLayers ? "layer cells" : "frames"} as a ${sheet.width}x${sheet.height} sprite sheet with frame data`,
       };
     }
     case "aseprite": {

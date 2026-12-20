@@ -58,6 +58,14 @@ export function validateExportTarget(
   }
   requireWholeNumber("scale", target.scale, 1, MAX_EXPORT_SCALE);
   requireWholeNumber("columns", target.columns, 1, 1024);
+  requireWholeNumber("padding", target.padding, 0, 64);
+  if (
+    target.layout !== undefined &&
+    target.layout !== "rows" &&
+    target.layout !== "packed"
+  ) {
+    fail(`layout must be "rows" or "packed"; got "${String(target.layout)}".`);
+  }
   if (
     target.format !== "png" &&
     target.tag !== undefined &&
@@ -86,8 +94,25 @@ export function validateExportTarget(
   if (target.format !== "png" && target.tag !== undefined) {
     result.tag = target.tag;
   }
-  if (target.format === "spritesheet" && target.columns !== undefined) {
-    result.columns = target.columns;
+  if (target.format === "spritesheet") {
+    if (target.columns !== undefined && target.layout !== "packed") {
+      result.columns = target.columns;
+    }
+    if (target.trim) {
+      result.trim = true;
+    }
+    if (target.padding) {
+      result.padding = target.padding;
+    }
+    if (target.layout === "packed") {
+      result.layout = "packed";
+    }
+    if (target.mergeDuplicates) {
+      result.mergeDuplicates = true;
+    }
+    if (target.splitLayers) {
+      result.splitLayers = true;
+    }
   }
   return result;
 }
@@ -125,6 +150,11 @@ export function describeExportTarget(target: ExportTarget): string {
     target.tag && `tag "${target.tag}"`,
     target.scale && target.scale !== 1 && `${target.scale}x`,
     target.columns && `${target.columns} per row`,
+    target.layout === "packed" && "packed",
+    target.trim && "trimmed",
+    target.padding && `${target.padding}px padding`,
+    target.mergeDuplicates && "duplicates merged",
+    target.splitLayers && "one cell per layer",
   ].filter(Boolean);
   return `${target.format} → ${target.path}${details.length > 0 ? ` (${details.join(", ")})` : ""}`;
 }

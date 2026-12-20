@@ -774,7 +774,7 @@ test("cel opacity folds into the layer when it is the same on every cel", () => 
   ]);
 });
 
-test("blend modes are kept; z-index, reference layers and odd pixel ratios are reported", () => {
+test("blend modes and reference layers are kept; z-index and odd pixel ratios are reported", () => {
   const { sprite, warnings } = decode({
     width: 1,
     height: 1,
@@ -798,11 +798,15 @@ test("blend modes are kept; z-index, reference layers and odd pixel ratios are r
       },
     ],
   });
-  expect(sprite.layers.map((layer) => layer.name)).toEqual(["mult", "z"]);
+  expect(sprite.layers.map((layer) => layer.name)).toEqual([
+    "mult",
+    "ref",
+    "z",
+  ]);
   expect(sprite.layers[0].blendMode).toBe("multiply");
+  expect(sprite.layers[1].reference).toBe(true);
   expect(warnings).toEqual([
     "The file uses 2:1 pixels; Motif pixels are square, so the sprite will look stretched or squashed.",
-    'Reference layer "ref" was left out; reference layers are not part of the artwork.',
     'Layer "z" has cels that move above or below other layers on some frames (z-index). Motif keeps each layer at one depth, so they were imported in the layer\'s usual place.',
   ]);
 });

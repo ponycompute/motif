@@ -29,6 +29,7 @@ export interface LayerChange {
   name: string;
   opacity: number;
   blendMode: BlendMode;
+  reference: boolean;
 }
 
 /** A layer's or group's name, opacity and blend mode. */
@@ -46,6 +47,7 @@ export function LayerDialog({
   const [blendMode, setBlendMode] = useState<BlendMode>(
     layer.blendMode ?? "normal",
   );
+  const [reference, setReference] = useState(layer.reference === true);
   const trimmed = name.trim();
   const valid = trimmed.length > 0 && trimmed.length <= 80;
   const kind = layer.group ? "Group" : "Layer";
@@ -59,7 +61,12 @@ export function LayerDialog({
             event.preventDefault();
             return;
           }
-          onSave({ name: trimmed, opacity: opacity / 100, blendMode });
+          onSave({
+            name: trimmed,
+            opacity: opacity / 100,
+            blendMode,
+            reference,
+          });
         }}
       >
         <label className="field wide">
@@ -97,6 +104,16 @@ export function LayerDialog({
             ))}
           </select>
         </label>
+        {!layer.group && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={reference}
+              onChange={(event) => setReference(event.target.checked)}
+            />
+            Reference layer: shown here, left out of exports
+          </label>
+        )}
         {layer.group && (
           <p className="hint">
             A group's visibility and opacity apply to everything in it. With

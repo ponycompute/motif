@@ -43,6 +43,8 @@ export interface DraftLayer {
   group?: boolean;
   /** Index of the enclosing group in the draft's layers, which must sit above this one. */
   parent?: number;
+  /** A reference layer: shown for tracing, left out of exports. */
+  reference?: boolean;
   /** One entry per frame; undefined for an empty cel. */
   cels: (DraftCel | undefined)[];
 }
@@ -292,6 +294,7 @@ export function buildSprite(
       ? { blendMode: layer.blendMode }
       : {}),
     ...(layer.group ? { group: true } : {}),
+    ...(layer.reference ? { reference: true } : {}),
     ...(layer.parent !== undefined && layer.parent >= 0
       ? { parent: `L${layer.parent + 1}` }
       : {}),
