@@ -3,6 +3,10 @@ import {
   BLEND_MODES,
   type BlendMode,
   CANVAS_ANCHORS,
+  COLOR_MODES,
+  type ColorMode,
+  colorModeOps,
+  colorsLostToIndexed,
   type Layer,
   MAX_SPRITE_SIZE,
   type Op,
@@ -310,6 +314,33 @@ export function registerStructureTools(
         });
         return text(
           `${describeCommit(transaction)} Layers, bottom first: ${listLayers(session.getSprite().layers)}.`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "set_color_mode",
+    {
+      title: "Set colour mode",
+      description:
+        "Converts the whole sprite to indexed, rgb or grayscale colour, as one undoable step. Indexed pixels are palette indices; rgb pixels hold any colour; grayscale is rgb in greys. Going to indexed, the colours in use are added to the palette (up to 255) and any beyond that become the nearest palette colour.",
+      inputSchema: {
+        mode: z.enum(COLOR_MODES as [ColorMode, ...ColorMode[]]),
+      },
+    },
+    ({ mode }) =>
+      respond(() => {
+        const sprite = session.getSprite();
+        if (sprite.colorMode === mode) {
+          return text(`The sprite is already in ${mode} colour.`);
+        }
+        const lost = colorsLostToIndexed(sprite);
+        const transaction = session.submit(actor(), {
+          label: `Convert to ${mode}`,
+          ops: colorModeOps(sprite, mode),
+        });
+        return text(
+          `${describeCommit(transaction)} The sprite is now ${mode}.${mode === "indexed" && lost > 0 ? ` ${lost} colours did not fit in the palette and became the nearest palette colour.` : ""}`,
         );
       }),
   );

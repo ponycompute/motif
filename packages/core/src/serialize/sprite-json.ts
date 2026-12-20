@@ -1,4 +1,9 @@
 import { MotifError } from "../errors";
+import {
+  COLOR_MODES,
+  type ColorMode,
+  type PixelData,
+} from "../sprite/color-mode";
 import type {
   Cel,
   CelKey,
@@ -8,7 +13,7 @@ import type {
   Sprite,
   Tag,
 } from "../sprite/sprite";
-import { base64ToBytes, bytesToBase64 } from "./base64";
+import { base64ToPixels, pixelsToBase64 } from "./pixel-base64";
 
 /** A sprite as plain JSON, for the wire and for autosave. Cel pixels are base64. */
 export interface SpriteJson {
@@ -17,7 +22,8 @@ export interface SpriteJson {
   name: string;
   width: number;
   height: number;
-  colorMode: "indexed";
+  /** Absent in documents saved before colour modes, which are all indexed. */
+  colorMode?: ColorMode;
   palette: string[];
   layers: Layer[];
   frames: Frame[];
@@ -42,7 +48,7 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
       links[key] = root;
     } else {
       roots.set(cel, key);
-      cels[key] = bytesToBase64(cel.pixels);
+      cels[key] = pixelsToBase64(cel.pixels);
     }
   }
   return {
@@ -51,7 +57,8 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
     name: sprite.name,
     width: sprite.width,
     height: sprite.height,
-    colorMode: sprite.colorMode,
+    // Indexed is the default, so files from before colour modes read the same.
+    ...(sprite.colorMode === "indexed" ? {} : { colorMode: sprite.colorMode }),
     palette: [...sprite.palette.colors],
     layers: sprite.layers.map((layer) => ({ ...layer })),
     frames: sprite.frames.map((frame) => ({ ...frame })),
@@ -71,9 +78,16 @@ export function deserializeSprite(json: SpriteJson): Sprite {
       `Unsupported sprite version ${String(json.version)}.`,
     );
   }
-  const cels = new Map<CelKey, { pixels: Uint8Array }>();
+  const colorMode = json.colorMode ?? "indexed";
+  if (!COLOR_MODES.includes(colorMode)) {
+    throw new MotifError(
+      "invalid_argument",
+      `Unknown colour mode ${JSON.stringify(colorMode)}.`,
+    );
+  }
+  const cels = new Map<CelKey, { pixels: PixelData }>();
   for (const [key, encoded] of Object.entries(json.cels)) {
-    const pixels = base64ToBytes(encoded);
+    const pixels = base64ToPixels(encoded, colorMode);
     if (pixels.length !== json.width * json.height) {
       throw new MotifError(
         "invalid_argument",
@@ -97,7 +111,7 @@ export function deserializeSprite(json: SpriteJson): Sprite {
     name: json.name,
     width: json.width,
     height: json.height,
-    colorMode: "indexed",
+    colorMode,
     palette: { colors: [...json.palette] },
     layers: json.layers.map((layer) => ({ ...layer })),
     frames: json.frames.map((frame) => ({ ...frame })),

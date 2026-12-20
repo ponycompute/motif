@@ -29,7 +29,7 @@ const INSTRUCTIONS = `Motif is a pixel-art and sprite-animation editor. The user
 
 Conventions
 - Coordinates are sprite pixels. Origin is the top-left pixel; x grows right, y grows down.
-- Colours are palette indices. 0 is transparent. Call get_document for the palette.
+- Colours are palette indices. 0 is transparent. Call get_document for the palette. In an rgb or grayscale sprite an index paints that swatch's colour, and a "#rrggbb" or "#rrggbbaa" string paints any colour.
 - Pixels are read and written as a text grid, one character per pixel: "." is transparent, "1"-"9" are indices 1-9, "a"-"z" are 10-35, "A"-"Z" are 36-61. The character "0" is never used.
 - Layers and frames have ids such as "L1" and "F1". While a sprite has one of each you can leave them out; once it has more, say which you mean.
 

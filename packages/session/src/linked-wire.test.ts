@@ -40,3 +40,40 @@ test("a client following wire patches keeps cels linked as the server does", () 
   expect(client.cels.get("L1:F3")).not.toBe(client.cels.get("L1:F1"));
   expect(serializeSprite(client)).toEqual(serializeSprite(server));
 });
+
+test("a client follows a switch to rgb, rgb drawing and its undo", () => {
+  const server = createSprite({
+    id: "s",
+    name: "s",
+    width: 2,
+    height: 1,
+    palette: ["#ff0000"],
+  });
+  applyOps(server, [
+    {
+      type: "set_pixels",
+      target: { layer: "L1", frame: "F1" },
+      pixels: [{ x: 0, y: 0, color: 1 }],
+    },
+  ]);
+  const client = deserializeSprite(serializeSprite(server));
+  const toRgb = applyOps(server, [{ type: "set_color_mode", mode: "rgb" }]);
+  applyWirePatches(client, toWirePatches(toRgb));
+  expect(client.colorMode).toBe("rgb");
+  const draw = applyOps(server, [
+    {
+      type: "set_pixels",
+      target: { layer: "L1", frame: "F1" },
+      pixels: [{ x: 1, y: 0, color: 0xff804020 }],
+    },
+  ]);
+  applyWirePatches(client, toWirePatches(draw));
+  expect(client.cels.get("L1:F1")?.pixels).toEqual(
+    server.cels.get("L1:F1")?.pixels,
+  );
+  expect(client.cels.get("L1:F1")?.pixels[1]).toBe(0xff804020);
+  applyWirePatches(client, toWirePatches(revertPatches(server, draw).patches));
+  applyWirePatches(client, toWirePatches(revertPatches(server, toRgb).patches));
+  expect(client.colorMode).toBe("indexed");
+  expect(client.cels.get("L1:F1")?.pixels).toEqual(Uint8Array.from([1, 0]));
+});

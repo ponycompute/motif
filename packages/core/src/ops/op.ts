@@ -1,4 +1,5 @@
 import type { Point, Rect } from "../geometry/rect";
+import type { ColorMode, PixelData } from "../sprite/color-mode";
 import type { CanvasAnchor } from "../sprite/resize";
 import type {
   BlendMode,
@@ -9,11 +10,11 @@ import type {
 } from "../sprite/sprite";
 import type { Structure } from "../structure/structure";
 
-/** A rectangle of palette indices, row-major. */
+/** A rectangle of pixels, row-major: palette indices, or RGBA words in an rgb sprite. */
 export interface PixelGrid {
   width: number;
   height: number;
-  pixels: Uint8Array;
+  pixels: PixelData;
 }
 
 export interface PixelWrite extends Point {
@@ -21,8 +22,8 @@ export interface PixelWrite extends Point {
 }
 
 /**
- * Edits to the pixels of one cel. `color` is always a palette index; 0 erases to
- * transparent. Anything drawn outside the canvas is clipped, not an error. Where a `rect`
+ * Edits to the pixels of one cel. `color` is a palette index in an indexed sprite and an
+ * RGBA word (see packRgba) in an rgb or grayscale one; 0 erases to transparent in both. Anything drawn outside the canvas is clipped, not an error. Where a `rect`
  * is optional it defaults to the whole canvas.
  */
 export type PixelOp =
@@ -150,6 +151,11 @@ export type StructureOp =
       height: number;
       anchor?: CanvasAnchor;
     }
+  /**
+   * Converts every cel to another colour mode. To indexed, each colour becomes the nearest
+   * palette colour, so add the colours you want kept to the palette first.
+   */
+  | { type: "set_color_mode"; mode: ColorMode }
   /** Renames the document. */
   | { type: "set_sprite_name"; name: string }
   /** Saves where to export. Replaces a target with the same path. */
@@ -165,8 +171,8 @@ export interface PixelPatch {
   rect: Rect;
   /** The canvas size the rect refers to; a revert after a resize leaves the pixels alone. */
   canvas?: { width: number; height: number };
-  before: Uint8Array;
-  after: Uint8Array;
+  before: PixelData;
+  after: PixelData;
 }
 
 export interface PalettePatch {
@@ -177,7 +183,7 @@ export interface PalettePatch {
 
 export interface CelSnapshot {
   key: CelKey;
-  pixels: Uint8Array;
+  pixels: PixelData;
   /** Set when the cel shared its pixels with the cel under this key (a linked cel). */
   linkedTo?: CelKey;
 }

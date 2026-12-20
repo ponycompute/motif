@@ -7,7 +7,7 @@ import type { Plot } from "./plot";
  * may write to `pixels` while the fill runs.
  */
 export function floodFill(
-  pixels: Uint8Array,
+  pixels: ArrayLike<number>,
   width: number,
   height: number,
   start: Point,

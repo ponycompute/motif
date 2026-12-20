@@ -41,6 +41,7 @@ export function applyOp(
     case "remove_export_target":
     case "resize_canvas":
     case "set_sprite_name":
+    case "set_color_mode":
       return applyStructureOp(sprite, op);
     default:
       return applyPixelOp(sprite, op, options.clip);

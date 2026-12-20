@@ -4,6 +4,7 @@ import { rasterEllipse } from "../raster/ellipse";
 import { floodFill } from "../raster/flood-fill";
 import { rasterLine } from "../raster/line";
 import { rasterRect } from "../raster/rect";
+import { type PixelData, resolveModeColor } from "../sprite/color-mode";
 import { celKey, getCel, type Sprite } from "../sprite/sprite";
 import type { PixelOp, PixelPatch } from "./op";
 import {
@@ -38,14 +39,14 @@ function requireRect(opType: string, rect: Rect): void {
   }
 }
 
-function requireColor(sprite: Sprite, opType: string, color: number): void {
-  const size = sprite.palette.colors.length;
-  if (!Number.isInteger(color) || color < 0 || color >= size) {
-    throw new MotifError(
-      "invalid_color",
-      `${opType}: ${color} is not a palette index. Use 0 (transparent) to ${size - 1}.`,
-    );
-  }
+/** Checks a colour for this sprite's colour mode and returns it as stored. */
+function requireColor(sprite: Sprite, opType: string, color: number): number {
+  return resolveModeColor(
+    sprite.colorMode,
+    sprite.palette.colors.length,
+    opType,
+    color,
+  );
 }
 
 /** The part of an optional region that lies on the canvas. */
@@ -78,16 +79,18 @@ function draw(
   sprite: Sprite,
   op: PixelOp,
   writer: PixelWriter,
-  pixels: Uint8Array,
+  pixels: PixelData,
 ): void {
   switch (op.type) {
     case "set_pixels":
-      for (const pixel of op.pixels) {
-        requireIntegers(op.type, { x: pixel.x, y: pixel.y });
-        requireColor(sprite, op.type, pixel.color);
-      }
-      for (const pixel of op.pixels) {
-        writer.set(pixel.x, pixel.y, pixel.color);
+      {
+        const colors = op.pixels.map((pixel) => {
+          requireIntegers(op.type, { x: pixel.x, y: pixel.y });
+          return requireColor(sprite, op.type, pixel.color);
+        });
+        op.pixels.forEach((pixel, index) => {
+          writer.set(pixel.x, pixel.y, colors[index]);
+        });
       }
       return;
     case "line":
@@ -97,25 +100,33 @@ function draw(
         "to.x": op.to.x,
         "to.y": op.to.y,
       });
-      requireColor(sprite, op.type, op.color);
-      rasterLine(op.from, op.to, (x, y) => writer.set(x, y, op.color));
+      {
+        const color = requireColor(sprite, op.type, op.color);
+        rasterLine(op.from, op.to, (x, y) => writer.set(x, y, color));
+      }
       return;
     case "rect":
       requireRect(op.type, op.rect);
-      requireColor(sprite, op.type, op.color);
-      rasterRect(op.rect, op.filled, (x, y) => writer.set(x, y, op.color));
+      {
+        const color = requireColor(sprite, op.type, op.color);
+        rasterRect(op.rect, op.filled, (x, y) => writer.set(x, y, color));
+      }
       return;
     case "ellipse":
       requireRect(op.type, op.rect);
-      requireColor(sprite, op.type, op.color);
-      rasterEllipse(op.rect, op.filled, (x, y) => writer.set(x, y, op.color));
+      {
+        const color = requireColor(sprite, op.type, op.color);
+        rasterEllipse(op.rect, op.filled, (x, y) => writer.set(x, y, color));
+      }
       return;
     case "fill":
       requireIntegers(op.type, { "at.x": op.at.x, "at.y": op.at.y });
-      requireColor(sprite, op.type, op.color);
-      floodFill(pixels, sprite.width, sprite.height, op.at, (x, y) =>
-        writer.set(x, y, op.color),
-      );
+      {
+        const color = requireColor(sprite, op.type, op.color);
+        floodFill(pixels, sprite.width, sprite.height, op.at, (x, y) =>
+          writer.set(x, y, color),
+        );
+      }
       return;
     case "paint_grid": {
       const { grid, at } = op;
@@ -131,15 +142,15 @@ function draw(
           `paint_grid: a ${grid.width}x${grid.height} grid needs ${grid.width * grid.height} cells; got ${grid.pixels.length}.`,
         );
       }
-      for (const color of grid.pixels) {
-        requireColor(sprite, op.type, color);
-      }
+      const cells = Array.from(grid.pixels, (color) =>
+        requireColor(sprite, op.type, color),
+      );
       for (let row = 0; row < grid.height; row++) {
         for (let column = 0; column < grid.width; column++) {
           writer.set(
             at.x + column,
             at.y + row,
-            grid.pixels[row * grid.width + column],
+            cells[row * grid.width + column],
           );
         }
       }
@@ -189,12 +200,12 @@ function draw(
       return;
     }
     case "replace_color": {
-      requireColor(sprite, op.type, op.from);
-      requireColor(sprite, op.type, op.to);
+      const from = requireColor(sprite, op.type, op.from);
+      const to = requireColor(sprite, op.type, op.to);
       const region = requireRegion(sprite, op.type, op.rect);
       rasterRect(region, true, (x, y) => {
-        if (pixels[y * sprite.width + x] === op.from) {
-          writer.set(x, y, op.to);
+        if (pixels[y * sprite.width + x] === from) {
+          writer.set(x, y, to);
         }
       });
       return;

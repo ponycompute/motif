@@ -1,8 +1,9 @@
-import { MAX_SPRITE_SIZE } from "@motif/core";
+import { type ColorMode, MAX_SPRITE_SIZE } from "@motif/core";
 import type { Settings } from "@motif/session";
 import { useState } from "react";
 import type { NewSpriteOptions } from "../session/document-client";
 import { Dialog, isValidSide, SizeField } from "../ui/dialog";
+import { ColorModeSelect } from "./color-mode-select";
 
 const PRESETS = [16, 24, 32, 48, 64, 128, 256];
 
@@ -24,6 +25,7 @@ export function NewSpriteDialog({
   const [width, setWidth] = useState(defaults.width);
   const [height, setHeight] = useState(defaults.height);
   const [keepPalette, setKeepPalette] = useState(defaults.keepPalette);
+  const [colorMode, setColorMode] = useState<ColorMode>("indexed");
   const valid =
     isValidSide(width, MAX_SPRITE_SIZE) && isValidSide(height, MAX_SPRITE_SIZE);
   return (
@@ -40,6 +42,7 @@ export function NewSpriteDialog({
             width,
             height,
             keepPalette,
+            ...(colorMode === "indexed" ? {} : { colorMode }),
           });
         }}
       >
@@ -80,6 +83,10 @@ export function NewSpriteDialog({
             max={MAX_SPRITE_SIZE}
             onChange={setHeight}
           />
+        </div>
+        <div className="field wide">
+          <span>Colour mode</span>
+          <ColorModeSelect value={colorMode} onChange={setColorMode} />
         </div>
         <label className="check">
           <input

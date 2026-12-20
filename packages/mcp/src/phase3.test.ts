@@ -518,3 +518,36 @@ test("edit_frames moves frames, links cels and sets tag directions", async () =>
   });
   expect(sprite.cels.get("L1:F2")).not.toBe(sprite.cels.get("L1:F1"));
 });
+
+test("an agent switches to rgb, paints any hex colour, reads it back and returns to indexed", async () => {
+  const { session, call } = await connect();
+  await drawIdle(call);
+  const converted = await call("set_color_mode", { mode: "rgb" });
+  expect(converted.isError).toBe(false);
+  expect(session.getSprite().colorMode).toBe("rgb");
+  const drawn = await call("draw", {
+    label: "spark",
+    frame: "F1",
+    shapes: [{ type: "pixels", color: "#ff8800", points: [[0, 0]] }],
+  });
+  expect(drawn.isError).toBe(false);
+  const read = await call("read_pixels", {
+    x: 0,
+    y: 0,
+    width: 8,
+    height: 3,
+    frame: "F1",
+  });
+  expect(read.text).toContain("#ff8800");
+  const back = await call("set_color_mode", { mode: "indexed" });
+  expect(back.isError).toBe(false);
+  const sprite = session.getSprite();
+  expect(sprite.colorMode).toBe("indexed");
+  expect(sprite.palette.colors).toContain("#ff8800");
+  const indexedHex = await call("draw", {
+    label: "bad",
+    frame: "F1",
+    shapes: [{ type: "pixels", color: "#123456", points: [[1, 0]] }],
+  });
+  expect(indexedHex.isError).toBe(true);
+});

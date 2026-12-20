@@ -1,4 +1,14 @@
-import { celKey, type PixelGrid, type Rect } from "@motif/core";
+import {
+  blankPixels,
+  celKey,
+  colorModeOps,
+  colorsLostToIndexed,
+  convertPixels,
+  isDirectColor,
+  type PixelData,
+  type PixelGrid,
+  type Rect,
+} from "@motif/core";
 import {
   FilePlus,
   Grid3x3,
@@ -14,6 +24,10 @@ import { CanvasView, type HoverInfo } from "./features/canvas/canvas-view";
 import { useViewport } from "./features/canvas/use-viewport";
 import { SidePanels } from "./features/chat/side-panels";
 import { CanvasSizeDialog } from "./features/document/canvas-size-dialog";
+import {
+  COLOR_MODE_LABELS,
+  ColorModeSelect,
+} from "./features/document/color-mode-select";
 import { NewSpriteDialog } from "./features/document/new-sprite-dialog";
 import {
   OpenedNotice,
@@ -22,6 +36,7 @@ import {
   useFileOpener,
 } from "./features/open-file/open-file";
 import { PalettePanel } from "./features/palette/palette-panel";
+import { colorHex, colorLabel } from "./features/palette/sprite-colors";
 import { PreviewPanel } from "./features/preview/preview-panel";
 import {
   clearWrites,
@@ -134,8 +149,40 @@ export function App({
     sprite?.frames[0]?.id ??
     "";
   const paletteSize = sprite?.palette.colors.length ?? 0;
-  const primary = primaryChoice < paletteSize ? primaryChoice : 1;
-  const secondary = secondaryChoice < paletteSize ? secondaryChoice : 0;
+  const colorMode = sprite?.colorMode ?? "indexed";
+  // Drawing colours are stored as the sprite stores pixels: indices, or RGBA words.
+  const direct = isDirectColor(colorMode);
+  const primary = direct || primaryChoice < paletteSize ? primaryChoice : 1;
+  const secondary =
+    direct || secondaryChoice < paletteSize ? secondaryChoice : 0;
+  // When the colour mode changes, the drawing colours and any lifted or copied pixels
+  // change with the document, so they keep their colours.
+  const modeRef = useRef(colorMode);
+  useEffect(() => {
+    const from = modeRef.current;
+    modeRef.current = colorMode;
+    if (from === colorMode || !sprite) {
+      return;
+    }
+    const palette = sprite.palette.colors;
+    const convert = (pixels: PixelData): PixelData =>
+      convertPixels(pixels, from, colorMode, palette);
+    const one = (value: number): number =>
+      convert(blankPixels(from, 1).fill(value))[0];
+    setPrimary(one);
+    setSecondary(one);
+    const copied = clipboardRef.current;
+    if (copied) {
+      clipboardRef.current = { ...copied, pixels: convert(copied.pixels) };
+    }
+    setFloatingState(
+      (current) =>
+        current && {
+          ...current,
+          grid: { ...current.grid, pixels: convert(current.grid.pixels) },
+        },
+    );
+  }, [colorMode, sprite]);
   const frameCount = sprite?.frames.length ?? 0;
   const canPlay = frameCount > 1;
   const playingFrame = usePlayback(sprite, playing && canPlay, activeFrame, {
@@ -601,7 +648,7 @@ export function App({
     (layer) => layer.id === activeLayer,
   )?.name;
   const hoverColor =
-    hover && sprite ? sprite.palette.colors[hover.color] : undefined;
+    hover && sprite ? (colorHex(sprite, hover.color) ?? undefined) : undefined;
 
   return (
     <div
@@ -675,6 +722,22 @@ export function App({
               >
                 {sprite.width}×{sprite.height}
               </button>
+              <ColorModeSelect
+                className="color-mode"
+                value={sprite.colorMode}
+                onChange={(mode) => {
+                  if (floating) {
+                    commitFloating();
+                  }
+                  const lost = colorsLostToIndexed(sprite);
+                  client.submit(
+                    mode === "indexed" && lost > 0
+                      ? `Convert to indexed (${lost} colours merged)`
+                      : `Convert to ${COLOR_MODE_LABELS[mode]}`,
+                    colorModeOps(sprite, mode),
+                  );
+                }}
+              />
             </>
           )}
         </div>
@@ -741,7 +804,7 @@ export function App({
       <ToolRail
         tool={tool}
         onToolChange={changeTool}
-        palette={sprite?.palette ?? null}
+        colors={sprite ?? null}
         primary={primary}
         secondary={secondary}
         onSwap={() => {
@@ -928,7 +991,9 @@ export function App({
                 />
                 {hover.color === 0
                   ? "transparent"
-                  : `${hover.color} · ${hoverColor}`}
+                  : sprite
+                    ? colorLabel(sprite, hover.color)
+                    : ""}
               </span>
             </>
           )}

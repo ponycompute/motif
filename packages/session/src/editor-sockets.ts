@@ -191,6 +191,7 @@ export function createEditorSockets(
             palette: message.keepPalette
               ? current.palette.colors.slice(1)
               : [...DEFAULT_PALETTE],
+            colorMode: message.colorMode,
           });
           if (message.frameMs !== undefined) {
             sprite.frames[0].durationMs = message.frameMs;

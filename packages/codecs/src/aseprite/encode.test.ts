@@ -4,6 +4,7 @@ import {
   celKey,
   createSprite,
   flattenFrame,
+  packRgba,
   type Sprite,
 } from "@motif/core";
 import { unzlibSync } from "fflate";
@@ -324,4 +325,56 @@ test("groups and blend modes are written and read back", () => {
       ...flattenFrame(original, frame.id),
     ]);
   }
+});
+
+function manyColours(mode: "rgb" | "grayscale"): Sprite {
+  const sprite = createSprite({
+    id: "s",
+    name: "many",
+    width: 32,
+    height: 16,
+    palette: ["#ff0000"],
+    colorMode: mode,
+  });
+  const pixels = [];
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 32; x++) {
+      // 512 different colours; in grayscale, 256 greys at two alphas.
+      const grey = (y * 32 + x) % 256;
+      pixels.push({
+        x,
+        y,
+        color:
+          mode === "rgb"
+            ? packRgba(x * 8, y * 16, (x * y) % 256)
+            : packRgba(grey, grey, grey, y < 8 ? 255 : 128),
+      });
+    }
+  }
+  applyOps(sprite, [
+    { type: "set_pixels", target: { layer: "L1", frame: "F1" }, pixels },
+  ]);
+  return sprite;
+}
+
+test("an rgb sprite exports as RGBA and reads back with every colour", () => {
+  const original = manyColours("rgb");
+  const bytes = encodeAseprite(original);
+  expect(bytes[12] | (bytes[13] << 8)).toBe(32);
+  const { sprite, warnings } = decodeAseprite(bytes, { id: "s", name: "many" });
+  expect(warnings).toEqual([]);
+  expect(sprite.colorMode).toBe("rgb");
+  expect(sprite.palette.colors).toEqual(original.palette.colors);
+  expect(sprite.cels.get(celKey({ layer: "L1", frame: "F1" }))?.pixels).toEqual(
+    original.cels.get(celKey({ layer: "L1", frame: "F1" }))?.pixels,
+  );
+});
+
+test("a grayscale sprite exports as grey and alpha and reads back the same", () => {
+  const original = manyColours("grayscale");
+  const bytes = encodeAseprite(original);
+  expect(bytes[12] | (bytes[13] << 8)).toBe(16);
+  const { sprite } = decodeAseprite(bytes, { id: "s", name: "many" });
+  expect(sprite.colorMode).toBe("grayscale");
+  expect(flattenFrame(sprite, "F1")).toEqual(flattenFrame(original, "F1"));
 });

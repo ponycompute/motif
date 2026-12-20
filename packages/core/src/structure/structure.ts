@@ -1,3 +1,4 @@
+import type { ColorMode } from "../sprite/color-mode";
 import type { ExportTarget, Frame, Layer, Sprite, Tag } from "../sprite/sprite";
 
 /** Everything about a sprite's shape other than pixels and palette. */
@@ -5,6 +6,8 @@ export interface Structure {
   name: string;
   width: number;
   height: number;
+  /** Absent from structures sent by older servers, which were all indexed. */
+  colorMode?: ColorMode;
   layers: Layer[];
   frames: Frame[];
   tags: Tag[];
@@ -18,6 +21,7 @@ export function captureStructure(sprite: Structure): Structure {
     name: sprite.name,
     width: sprite.width,
     height: sprite.height,
+    colorMode: sprite.colorMode ?? "indexed",
     layers: sprite.layers.map((layer) => ({ ...layer })),
     frames: sprite.frames.map((frame) => ({ ...frame })),
     tags: sprite.tags.map((tag) => ({ ...tag })),
@@ -35,6 +39,7 @@ export function restoreStructure(sprite: Sprite, structure: Structure): void {
   sprite.name = copy.name;
   sprite.width = copy.width;
   sprite.height = copy.height;
+  sprite.colorMode = copy.colorMode ?? "indexed";
   sprite.layers = copy.layers;
   sprite.frames = copy.frames;
   sprite.tags = copy.tags;
@@ -49,6 +54,7 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
       structure.name,
       structure.width,
       structure.height,
+      structure.colorMode ?? "indexed",
       structure.layers.map((layer) => [
         layer.id,
         layer.name,

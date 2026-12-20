@@ -2,9 +2,11 @@ import {
   BLEND_MODES,
   celKey,
   layerDepth,
+  type PixelData,
   parseHexColor,
   type Sprite,
   type TagDirection,
+  unpackRgba,
 } from "@motif/core";
 import { zlibSync } from "fflate";
 import { ByteWriter } from "./byte-writer";
@@ -24,6 +26,8 @@ const CHUNK_TAGS = 0x2018;
 const CHUNK_PALETTE = 0x2019;
 
 const INDEXED_DEPTH = 8;
+const GRAYSCALE_DEPTH = 16;
+const RGBA_DEPTH = 32;
 const HEADER_LAYER_OPACITY_VALID = 1;
 const HEADER_GROUP_OPACITY_VALID = 2;
 const LAYER_TYPE_IMAGE = 0;
@@ -133,6 +137,51 @@ function tagsChunk(sprite: Sprite): Uint8Array[] {
   return [chunk(CHUNK_TAGS, body)];
 }
 
+/** Bytes per pixel in the file for each colour mode: indices, grey and alpha, or RGBA. */
+function fileDepth(sprite: Sprite): number {
+  return sprite.colorMode === "rgb"
+    ? RGBA_DEPTH
+    : sprite.colorMode === "grayscale"
+      ? GRAYSCALE_DEPTH
+      : INDEXED_DEPTH;
+}
+
+/** A rectangle of a cel's pixels as the file stores them. */
+function celBytes(
+  sprite: Sprite,
+  pixels: PixelData,
+  left: number,
+  top: number,
+  celWidth: number,
+  celHeight: number,
+): Uint8Array {
+  const { width } = sprite;
+  const bytesPerPixel = fileDepth(sprite) / 8;
+  const drawn = new Uint8Array(celWidth * celHeight * bytesPerPixel);
+  let at = 0;
+  for (let row = 0; row < celHeight; row++) {
+    const start = (top + row) * width + left;
+    for (let column = 0; column < celWidth; column++) {
+      const value = pixels[start + column];
+      if (bytesPerPixel === 1) {
+        drawn[at++] = value;
+        continue;
+      }
+      const { r, g, b, a } = unpackRgba(value);
+      if (bytesPerPixel === 2) {
+        drawn[at++] = r;
+        drawn[at++] = a;
+        continue;
+      }
+      drawn[at++] = r;
+      drawn[at++] = g;
+      drawn[at++] = b;
+      drawn[at++] = a;
+    }
+  }
+  return drawn;
+}
+
 /** One layer's cel on a frame, cut down to the pixels that are drawn; nothing for an empty cel. */
 function celChunk(
   sprite: Sprite,
@@ -190,11 +239,7 @@ function celChunk(
   }
   const celWidth = right - left + 1;
   const celHeight = bottom - top + 1;
-  const drawn = new Uint8Array(celWidth * celHeight);
-  for (let row = 0; row < celHeight; row++) {
-    const start = (top + row) * width + left;
-    drawn.set(pixels.subarray(start, start + celWidth), row * celWidth);
-  }
+  const drawn = celBytes(sprite, pixels, left, top, celWidth, celHeight);
   return [
     chunk(
       CHUNK_CEL,
@@ -214,8 +259,8 @@ function celChunk(
 }
 
 /**
- * Writes the sprite as an indexed-colour Aseprite file: every layer, frame, duration and tag,
- * with the palette in the same order. Everything in a Motif sprite has a place in the format,
+ * Writes the sprite as an Aseprite file in the same colour mode (indexed, grayscale or RGBA):
+ * every layer, frame, duration and tag, with the palette in the same order. Everything in a Motif sprite has a place in the format,
  * so nothing of the drawing is lost.
  */
 export function encodeAseprite(sprite: Sprite): Uint8Array {
@@ -258,7 +303,7 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
     .u16(sprite.frames.length)
     .u16(sprite.width)
     .u16(sprite.height)
-    .u16(INDEXED_DEPTH)
+    .u16(fileDepth(sprite))
     .u32(HEADER_LAYER_OPACITY_VALID | HEADER_GROUP_OPACITY_VALID)
     .u16(sprite.frames[0].durationMs) // the old file-wide speed; each frame has its own
     .zeros(8)

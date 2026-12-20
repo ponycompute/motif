@@ -4,12 +4,14 @@ import {
   flattenFrame,
   floodFill,
   isLayerShown,
+  type PixelData,
   type Point,
   type Rect,
   type Sprite,
 } from "@motif/core";
 import type { Settings } from "@motif/session";
 import { useEffect, useRef, useState } from "react";
+import { colorRamp } from "../palette/sprite-colors";
 import {
   containsPoint,
   type Floating,
@@ -42,19 +44,14 @@ import {
   shapePoints,
   stampBrush,
 } from "../tools/brush";
-import {
-  ditherHit,
-  gradientColor,
-  rampBetween,
-  shadeColor,
-} from "../tools/ink";
+import { ditherHit, gradientColor, shadeColor } from "../tools/ink";
 import { insideCanvas, linePoints } from "../tools/shapes";
 import { isSelectTool, strokeLabel, type Tool } from "../tools/tools";
 import { composeOnion } from "./onion";
 import type { Viewport } from "./use-viewport";
 
 export interface HoverInfo extends Point {
-  /** The palette index showing at this pixel, across visible layers. */
+  /** The colour showing at this pixel, across visible layers: an index, or an RGBA word. */
   color: number;
 }
 
@@ -108,7 +105,7 @@ interface Stroke {
   /** The palette run that shading and gradients step through. */
   ramp: number[];
   /** The cel as it was when the stroke began, which shading reads. */
-  base: Uint8Array | null;
+  base: PixelData | null;
   /** Gradient: the pixels it fills. */
   region: Point[];
   pixels: Pixel[];
@@ -598,8 +595,8 @@ export function CanvasView({
           back: useSecondary,
           ramp:
             tool === "gradient"
-              ? rampBetween(color, alt)
-              : rampBetween(primary, secondary),
+              ? colorRamp(sprite, color, alt)
+              : colorRamp(sprite, primary, secondary),
           base: cel?.pixels.slice() ?? null,
           region,
           pixels: [],

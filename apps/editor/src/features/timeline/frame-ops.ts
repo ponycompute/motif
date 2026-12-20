@@ -1,4 +1,12 @@
-import { celKey, type PixelWrite, type Sprite } from "@motif/core";
+import {
+  blankCelPixels,
+  type ColorMode,
+  celKey,
+  convertPixels,
+  type PixelData,
+  type PixelWrite,
+  type Sprite,
+} from "@motif/core";
 
 type MoveFrameOp = { type: "move_frame"; frame: string; index: number };
 
@@ -73,14 +81,17 @@ export function inRange(
 export interface CelBlock {
   width: number;
   height: number;
-  rows: Uint8Array[][];
+  rows: PixelData[][];
+  /** The colour mode and palette they were copied in, to convert them on paste. */
+  colorMode: ColorMode;
+  palette: string[];
 }
 
 export function copyCels(sprite: Sprite, range: CelRange): CelBlock {
   const { layers, frames } = normalizeRange(range);
-  const rows: Uint8Array[][] = [];
+  const rows: PixelData[][] = [];
   for (let layer = layers[1]; layer >= layers[0]; layer--) {
-    const row: Uint8Array[] = [];
+    const row: PixelData[] = [];
     for (let frame = frames[0]; frame <= frames[1]; frame++) {
       const cel = sprite.cels.get(
         celKey({
@@ -88,13 +99,17 @@ export function copyCels(sprite: Sprite, range: CelRange): CelBlock {
           frame: sprite.frames[frame].id,
         }),
       );
-      row.push(
-        cel ? cel.pixels.slice() : new Uint8Array(sprite.width * sprite.height),
-      );
+      row.push(cel ? cel.pixels.slice() : blankCelPixels(sprite));
     }
     rows.push(row);
   }
-  return { width: sprite.width, height: sprite.height, rows };
+  return {
+    width: sprite.width,
+    height: sprite.height,
+    rows,
+    colorMode: sprite.colorMode,
+    palette: [...sprite.palette.colors],
+  };
 }
 
 type PasteOp =
@@ -128,7 +143,18 @@ export function pasteCelOps(
     if (!layer || layer.group) {
       return;
     }
-    row.forEach((pixels, column) => {
+    row.forEach((copied, column) => {
+      const pixels =
+        block.colorMode === sprite.colorMode
+          ? copied
+          : convertPixels(
+              copied,
+              block.colorMode,
+              sprite.colorMode,
+              block.colorMode === "indexed"
+                ? block.palette
+                : sprite.palette.colors,
+            );
       const frame = frameIds[at.frame + column];
       const target = { layer: layer.id, frame };
       const current = sprite.cels.get(celKey(target))?.pixels;

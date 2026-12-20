@@ -1,4 +1,5 @@
 import { MotifError } from "../errors";
+import type { PixelData } from "./color-mode";
 import { MAX_SPRITE_SIZE } from "./sprite";
 
 /** Where the old canvas sits inside the resized one. */
@@ -61,12 +62,15 @@ export function anchorOffset(
 
 /** A cel's pixels on a canvas of another size, moved by `offset` and cut to fit. */
 export function resizePixels(
-  pixels: Uint8Array,
+  pixels: PixelData,
   from: CanvasSize,
   to: CanvasSize,
   offset: { x: number; y: number },
-): Uint8Array {
-  const output = new Uint8Array(to.width * to.height);
+): PixelData {
+  const output =
+    pixels instanceof Uint32Array
+      ? new Uint32Array(to.width * to.height)
+      : new Uint8Array(to.width * to.height);
   const left = Math.max(0, offset.x);
   const right = Math.min(to.width, from.width + offset.x);
   if (right <= left) {

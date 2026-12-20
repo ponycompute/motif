@@ -1,11 +1,16 @@
-import { isCelEmpty as celIsEmpty, celToRgba, type Sprite } from "@motif/core";
+import {
+  isCelEmpty as celIsEmpty,
+  celToRgba,
+  type PixelData,
+  type Sprite,
+} from "@motif/core";
 import { useEffect, useRef } from "react";
 
 interface CelThumbnailProps {
   sprite: Sprite;
   /** Bumped when pixels change in place. */
   revision: number;
-  pixels: Uint8Array | undefined;
+  pixels: PixelData | undefined;
 }
 
 /** One cel drawn on its own, small, for the timeline grid. */
@@ -31,6 +36,6 @@ export function CelThumbnail({ sprite, revision, pixels }: CelThumbnailProps) {
   );
 }
 
-export function isEmptyCel(pixels: Uint8Array | undefined): boolean {
+export function isEmptyCel(pixels: PixelData | undefined): boolean {
   return celIsEmpty(pixels);
 }

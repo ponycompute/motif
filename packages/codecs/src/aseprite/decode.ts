@@ -848,12 +848,12 @@ export function decodeAseprite(
   }));
 
   // An indexed file's palette order matters to its author; the transparent index becomes 0.
-  const paletteSeed =
-    header.depth === 8
-      ? (file.frames[0]?.palette ?? [])
-          .filter((_, index) => index !== header.transparentIndex)
-          .map(hex)
-      : [];
+  const filePalette = (file.frames[0]?.palette ?? [])
+    .filter(
+      (_, index) => header.depth !== 8 || index !== header.transparentIndex,
+    )
+    .map(hex);
+  const paletteSeed = header.depth === 8 ? filePalette : [];
 
   return buildSprite(
     {
@@ -864,6 +864,9 @@ export function decodeAseprite(
       frameDurationsMs: file.frames.map((frame) => frame.durationMs),
       tags: draftTags(file.tags, warnings),
       paletteSeed,
+      // A file with too many colours to index keeps them all, with its palette as swatches.
+      directWhenTooMany: header.depth === 16 ? "grayscale" : "rgb",
+      swatches: filePalette,
     },
     options,
     warnings,

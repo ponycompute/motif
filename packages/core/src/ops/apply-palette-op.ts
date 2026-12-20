@@ -5,6 +5,10 @@ import type { PaletteOp, PalettePatch } from "./op";
 
 /** The largest palette index any cel uses. */
 export function highestIndexInUse(sprite: Sprite): number {
+  if (sprite.colorMode !== "indexed") {
+    // Pixels hold their own colours, so any swatch can go.
+    return 0;
+  }
   let highest = 0;
   for (const cel of sprite.cels.values()) {
     for (const color of cel.pixels) {
