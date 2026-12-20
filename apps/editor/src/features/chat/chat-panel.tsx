@@ -7,6 +7,9 @@ import {
   MAX_CHAT_MESSAGE_LENGTH,
   type PermissionRequest,
 } from "@motif/session";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { AgentIcon } from "../activity/agent-icon";
+import type { DocumentClient } from "../session/document-client";
 import {
   Check,
   CircleAlert,
@@ -16,10 +19,7 @@ import {
   Send,
   Square,
   X,
-} from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { AgentIcon } from "../activity/agent-icon";
-import type { DocumentClient } from "../session/document-client";
+} from "../ui/pixel-icons";
 
 const STATUS_TEXT: Record<ChatState["status"], string> = {
   idle: "Not started",
@@ -222,7 +222,7 @@ export function ChatPanel({
 
       {chat.entries.length === 0 && !chat.error ? (
         <div className="empty-state">
-          <MessageSquare size={22} strokeWidth={1.5} aria-hidden />
+          <MessageSquare size={22} aria-hidden />
           <p>
             Chat with your coding agent here. It draws in this project through
             Motif, so each change shows up in Activity, where you can revert it.

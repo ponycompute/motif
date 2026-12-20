@@ -20,7 +20,7 @@ export const LOW_CONFIDENCE_EXIT = 3;
 export interface RestoreRequest {
   /** The PNG or GIF to restore, absolute or relative to `workingDirectory`. */
   input: string;
-  /** .png, .gif, .aseprite or .ase to write; without it, the project's document. */
+  /** .png, .gif, .aseprite or .ase to write; without it, a new tab in the project. */
   output?: string;
   options: GridRestoreOptions;
   /**
@@ -32,7 +32,7 @@ export interface RestoreRequest {
 
 export interface RestoreReport {
   input: string;
-  /** Where the art went: a file, or "document" for the project's document. */
+  /** Where the art went: a file, or "document" for a new tab in the project. */
   output: string;
   sourceWidth: number;
   sourceHeight: number;
@@ -55,7 +55,7 @@ export interface RestoreOutcome {
 
 /**
  * Restores the pixel grid of a PNG or GIF (each of its frames, for a GIF or animated PNG) and writes the art at one pixel per art pixel, with no
- * editor or daemon. `daemonRunning` guards the project's document: a running daemon owns it
+ * editor or daemon. `daemonRunning` guards the project's documents: a running daemon owns them
  * and would overwrite a change made behind its back.
  */
 export async function restoreImage(
@@ -86,7 +86,7 @@ export async function restoreImage(
   }
   if (!outputPath && context.daemonRunning) {
     throw new Error(
-      "Motif is running for this project, so the restored art cannot replace its document from here. Give an output file (such as art.png), ask your agent to open the image with restoreGrid, or run `motif stop` first.",
+      "Motif is running for this project, so the restored art cannot be added to it from here. Give an output file (such as art.png), ask your agent to open the image with restoreGrid, or run `motif stop` first.",
     );
   }
 
@@ -102,7 +102,7 @@ export async function restoreImage(
   }
 
   if (!outputPath) {
-    await context.files.saveDocument(serializeSprite(sprite));
+    await context.files.addDocument(serializeSprite(sprite));
   } else if (outputKind === ".gif") {
     const frames = sprite.frames.map((frame) => ({
       rgba: new Uint8ClampedArray(flattenFrame(sprite, frame.id)),
@@ -152,7 +152,7 @@ export async function restoreImage(
 export function describeRestore(report: RestoreReport): string[] {
   const where =
     report.output === "document"
-      ? "the project's document"
+      ? "a new tab in the project"
       : `${report.output}`;
   const lines = [
     `Restored ${report.input}: ${report.sourceWidth}x${report.sourceHeight} screen pixels became ${report.frames > 1 ? `${report.frames} frames of ` : ""}${report.width}x${report.height} art pixels, ${report.pixelSize.toFixed(1)} screen pixels each (confidence ${report.confidence.toFixed(2)}), ${report.colors} colours.${report.background === "checkerboard" ? " Made the painted checkerboard background transparent." : report.background ? ` Made the background (${report.background}) transparent.` : ""} Wrote ${where}.`,

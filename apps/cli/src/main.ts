@@ -26,7 +26,7 @@ Usage: motif <command> [--project <dir>]
   install <agent>      Connect a coding agent to Motif: ${AGENTS.join(", ")}.
   serve [--port <n>]   Run this project's Motif daemon and print the editor URL.
   mcp                  MCP server over stdio for coding agents. Starts the daemon if needed.
-  export [<path>...]   Write the document's remembered exports (or only those paths).
+  export [<path>...]   Write every tab's remembered exports (or only those paths).
                        Needs no daemon, so it works in build scripts and CI.
   restore <in.png|.gif> [<out>]
                        Bring pixel art drawn larger than its pixels (an AI-generated

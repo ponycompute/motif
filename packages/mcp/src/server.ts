@@ -1,7 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Actor } from "@motif/core";
-import type { Session } from "@motif/session";
+import type { Session, Workspace } from "@motif/session";
 import { registerAnimationTools } from "./tools/animation-tools";
+import { registerDocumentTools } from "./tools/document-tools";
 import { registerDrawTools } from "./tools/draw-tools";
 import {
   type ProjectFileAccess,
@@ -14,8 +15,17 @@ import { registerStructureTools } from "./tools/structure-tools";
 import { registerTilesetTools } from "./tools/tileset-tools";
 import { registerTransformTools } from "./tools/transform-tools";
 
+/** The project's tabs, where there are several documents. */
+export type DocumentTabs = Pick<
+  Workspace,
+  "list" | "activeId" | "open" | "switchTo"
+>;
+
 export interface MotifMcpOptions {
+  /** The document in front; with `documents`, whichever tab that is. */
   session: Session;
+  /** Lets agents see and switch tabs, and open new documents beside the others. */
+  documents?: DocumentTabs;
   /** Who this connection's edits are attributed to. Called per tool call. */
   actor: () => Actor;
   /** Where the human can watch the canvas, if an editor is being served. */
@@ -35,7 +45,8 @@ Conventions
 - Layers and frames have ids such as "L1" and "F1". While a sprite has one of each you can leave them out; once it has more, say which you mean.
 
 How to work
-1. get_document to see the size, palette, layers and frames. To change the canvas size and keep the drawing, resize_canvas; to start over at a new size, new_sprite (this replaces the whole document). For more colours, edit_palette.
+1. get_document to see the size, palette, layers and frames. To change the canvas size and keep the drawing, resize_canvas; to start something new, new_sprite. For more colours, edit_palette.
+   The user may have several documents open as tabs. Every tool works on the tab in front, which the user is looking at; list_documents shows the tabs and switch_document brings another to the front. new_sprite and open_file open a new tab and bring it to the front.
 2. paint_grid for anything detailed, draw for lines, rectangles, ellipses, fills and single pixels.
 3. screenshot to look at the result, then correct it. Do not assume a drawing looks right without looking.
 4. If something is in the wrong place or the wrong colour, transform it rather than repainting.
@@ -53,6 +64,9 @@ export function createMotifMcpServer(options: MotifMcpOptions): McpServer {
     { instructions: INSTRUCTIONS },
   );
   registerReadTools(server, options);
+  if (options.documents) {
+    registerDocumentTools(server, options.documents);
+  }
   registerDrawTools(server, options);
   registerTransformTools(server, options);
   registerStructureTools(server, options);

@@ -4,10 +4,10 @@ import {
   type Palette,
   type Sprite,
 } from "@motif/core";
-import { Plus, SwatchBook } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
+import { Plus, SwatchBook } from "../ui/pixel-icons";
 import { PaletteDialog } from "./palette-dialog";
 import {
   colorHex,

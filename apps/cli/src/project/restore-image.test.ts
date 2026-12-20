@@ -108,7 +108,7 @@ test("writes an .aseprite file, or the project's document", () =>
       context,
     );
     expect(report.output).toBe("document");
-    const document = await files.loadDocument();
+    const document = (await files.loadWorkspace()).documents.at(-1)?.document;
     expect(document).not.toBeNull();
     expect([document?.width, document?.height]).toEqual([6, 4]);
   }));

@@ -9,38 +9,55 @@ import type { ProjectFileAccess } from "@motif/mcp";
 import type { ProjectFiles } from "./project-files";
 
 /**
- * Writes the document's remembered exports, without a daemon or editor, so a build script
- * or CI job can regenerate game assets. Returns one line per export written.
+ * Writes the remembered exports of every document in the project, without a daemon or
+ * editor, so a build script or CI job can regenerate game assets. Returns one line per
+ * export written.
  */
 export async function runExports(
   project: ProjectFiles,
   files: ProjectFileAccess,
   onlyPaths: string[],
 ): Promise<string[]> {
-  const saved = await project.loadDocument();
-  if (!saved) {
+  const { documents } = await project.loadWorkspace();
+  if (documents.length === 0) {
     throw new MotifError(
       "invalid_argument",
       `There is no Motif document in ${project.directory}. Run \`motif serve\` or connect an agent first.`,
     );
   }
-  const sprite = deserializeSprite(saved);
-  const targets =
+  const sprites = documents.map(({ document }) => deserializeSprite(document));
+  const remembered = sprites.flatMap((sprite) =>
+    sprite.exportTargets.map((target) => ({ sprite, target })),
+  );
+  const wanted =
     onlyPaths.length === 0
-      ? sprite.exportTargets
-      : onlyPaths.map((wanted) => {
-          const target = sprite.exportTargets.find(
-            (candidate) => candidate.path === wanted,
-          );
-          if (!target) {
+      ? remembered
+      : onlyPaths.map((path) => {
+          const found = remembered.find(({ target }) => target.path === path);
+          if (!found) {
             throw new MotifError(
               "invalid_argument",
-              `No remembered export at "${wanted}". Remembered: ${sprite.exportTargets.map((candidate) => candidate.path).join(", ") || "none"}.`,
+              `No remembered export at "${path}". Remembered: ${remembered.map(({ target }) => target.path).join(", ") || "none"}.`,
             );
           }
-          return target;
+          return found;
         });
-  return writeExports(sprite, targets, files);
+  if (wanted.length === 0) {
+    throw new MotifError(
+      "invalid_argument",
+      "No document remembers an export. Ask your agent to export with remember: true, then run this again.",
+    );
+  }
+  const lines: string[] = [];
+  for (const sprite of sprites) {
+    const targets = wanted
+      .filter((entry) => entry.sprite === sprite)
+      .map((entry) => entry.target);
+    if (targets.length > 0) {
+      lines.push(...(await writeExports(sprite, targets, files)));
+    }
+  }
+  return lines;
 }
 
 /** Renders and writes the given exports of a sprite. Returns one line per export written. */

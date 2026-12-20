@@ -1,8 +1,8 @@
 import { describeExportTarget, type Sprite } from "@motif/core";
-import { Trash } from "lucide-react";
 import { useState } from "react";
 import type { DocumentClient, DocumentState } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
+import { Trash } from "../ui/pixel-icons";
 import { SettingRow } from "./controls";
 import { FILE_MANAGER } from "./shortcuts";
 

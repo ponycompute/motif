@@ -5,16 +5,16 @@ import {
   Grid2x2,
   Hand,
   Lasso,
-  type LucideIcon,
   PaintBucket,
   Pencil,
   Pipette,
+  type PixelIcon,
   Scissors,
   Slash,
   Square,
   SquareDashed,
   WandSparkles,
-} from "lucide-react";
+} from "../ui/pixel-icons";
 
 export type Tool =
   | "pencil"
@@ -37,7 +37,7 @@ export interface ToolInfo {
   label: string;
   /** The single-letter shortcut. */
   key: string;
-  icon: LucideIcon;
+  icon: PixelIcon;
   hint: string;
 }
 

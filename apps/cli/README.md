@@ -43,7 +43,7 @@ motif export [<path>...]                     Write remembered exports, no editor
 motif stop                                   Stop this project's background editor
 ```
 
-Every command takes `--project <dir>` (or `MOTIF_PROJECT`). The default is the current directory. Motif keeps the document in `<project>/.motif/`; commit `document.json` if you want the source art in git. A `.gitignore` there already keeps out the local access token.
+Every command takes `--project <dir>` (or `MOTIF_PROJECT`). The default is the current directory. Motif keeps the open documents in `<project>/.motif/`, one file per tab in `documents/` and their order in `tabs.json`; commit those if you want the source art in git. A project from before tabs has a single `document.json`, which opens as the first tab. A `.gitignore` there already keeps out the local access token.
 
 ## Requirements
 

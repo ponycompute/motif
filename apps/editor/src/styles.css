@@ -1,30 +1,71 @@
+@import "@fontsource/pixelify-sans/400.css";
+@import "@fontsource/pixelify-sans/600.css";
+@import "@fontsource/silkscreen/400.css";
+
+/*
+ * Classic desktop look in light and dark: black outlines, dithered
+ * patterns and pixel type. Each token holds its light value first; the theme setting
+ * picks the scheme, and "system" follows the operating system.
+ */
 :root {
-  color-scheme: dark;
-  --bg: #111216;
-  --surface: #191a1f;
-  --surface-2: #202228;
-  --surface-3: #2a2d35;
-  --border: #2c2f37;
-  --border-strong: #3a3e48;
-  --text: #e6e7eb;
-  --muted: #8d91a0;
-  --faint: #5f6371;
-  --accent: #7c9cff;
-  --accent-soft: rgb(124 156 255 / 16%);
-  --agent: #c58bff;
-  --agent-soft: rgb(197 139 255 / 14%);
-  --human: #5fd4a0;
-  --human-soft: rgb(95 212 160 / 14%);
-  --danger: #ff8a80;
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #232323);
+  --surface: light-dark(#ffffff, #232323);
+  --surface-2: light-dark(#ffffff, #171717);
+  --surface-3: light-dark(#e6e6e6, #333333);
+  --border: light-dark(#000000, #000000);
+  --border-strong: light-dark(#000000, #000000);
+  --ink: light-dark(#000000, #000000);
+  --text: light-dark(#000000, #ededed);
+  --muted: light-dark(#4f4f4f, #b0b0b0);
+  --faint: light-dark(#6b6b6b, #8e8e8e);
+  /* Pressed and selected things are drawn inverted, as on a one-bit screen. */
+  --accent: light-dark(#000000, #ededed);
+  --on-accent: light-dark(#ffffff, #111111);
+  --accent-soft: light-dark(
+    rgb(0 0 0 / 8%),
+    color-mix(in srgb, var(--text) 10%, transparent)
+  );
+  --agent: light-dark(#7a35c4, #c58bff);
+  --on-agent: light-dark(#ffffff, #1a0f26);
+  --agent-soft: light-dark(rgb(122 53 196 / 10%), rgb(197 139 255 / 14%));
+  --human: light-dark(#17703f, #7be38a);
+  --human-soft: light-dark(rgb(23 112 63 / 12%), rgb(123 227 138 / 14%));
+  --danger: light-dark(#c62828, #ff8a80);
+  --sel-row: light-dark(
+    rgb(0 0 0 / 7%),
+    color-mix(in srgb, var(--text) 8%, transparent)
+  );
+  --pattern-a: light-dark(#ffffff, #171717);
+  --pattern-b: light-dark(#000000, #4a4a4a);
+  --desk-a: light-dark(#c4c4c4, #161616);
+  --desk-b: light-dark(#8e8e8e, #2b2b2b);
+  --canvas-bg: light-dark(#e4e4e4, #1b1b1b);
   --checker-light: #c8c8c8;
   --checker-dark: #9a9a9a;
   --layer-column: 232px;
-  --cel-size: 34px;
+  --cel-size: 36px;
+  --font-label: "Silkscreen", ui-monospace, monospace;
+  --dither:
+    conic-gradient(
+      var(--pattern-b) 25%,
+      var(--pattern-a) 0 50%,
+      var(--pattern-b) 0 75%,
+      var(--pattern-a) 0
+    )
+    0 0 / 2px 2px;
   font:
-    12px / 1.4 system-ui,
-    -apple-system,
-    "Segoe UI",
+    14px / 1.3 "Pixelify Sans",
+    system-ui,
     sans-serif;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 * {
@@ -49,17 +90,19 @@ select {
 button {
   background: none;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 0;
   padding: 0;
   cursor: pointer;
 }
 
 input,
-select {
+select,
+textarea {
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
   padding: 2px 6px;
+  box-shadow: inset 1px 1px 0 var(--surface-3);
 }
 
 button:focus-visible,
@@ -106,22 +149,24 @@ button:disabled {
 }
 
 .icon-button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .text-button {
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  color: var(--muted);
 }
 
 .text-button:hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 /* Layout: tools down the left, canvas and timeline in the middle, panels on the right. */
@@ -135,6 +180,7 @@ button:disabled {
     "status status status" 26px
     / 48px 1fr 288px;
   height: 100vh;
+  background: var(--desk-a);
 }
 
 .topbar {
@@ -144,7 +190,7 @@ button:disabled {
   gap: 12px;
   padding: 0 10px 0 12px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--ink);
 }
 
 .brand {
@@ -170,11 +216,79 @@ button:disabled {
 
 .document-title {
   flex: 1;
+  align-self: stretch;
   display: flex;
-  justify-content: center;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+/* Tabs stand on the top bar's lower edge; the one in front opens into the editor below. */
+.document-tabs {
+  align-self: flex-end;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  margin-bottom: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.document-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 200px;
+  height: 30px;
+  border: 1px solid var(--ink);
+  border-radius: 5px 5px 0 0;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.document-tab.active {
+  border-bottom-color: var(--surface);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.document-tab-name {
+  height: 100%;
+  min-width: 0;
+  padding: 0 4px 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-tab.active .document-tab-name {
+  font-weight: 600;
+}
+
+.document-tab-close,
+.document-tab-new {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+.document-tab-close {
+  margin-right: 5px;
+}
+
+.document-tab-new {
+  align-self: center;
+  margin: 0 4px;
+}
+
+.document-tab-close:hover,
+.document-tab-new:hover {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .project-name {
@@ -230,22 +344,22 @@ button:disabled {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--muted);
+  border-radius: 0;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  color: var(--text);
 }
 
 .connection .dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--faint);
 }
 
 .connection.open .dot {
   background: var(--human);
-  box-shadow: 0 0 0 3px var(--human-soft);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 
 .connection.closed .dot {
@@ -261,7 +375,7 @@ button:disabled {
   gap: 2px;
   padding: 8px 0;
   background: var(--surface);
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--ink);
 }
 
 .tool {
@@ -279,7 +393,7 @@ button:disabled {
 
 .tool[aria-pressed="true"] {
   background: var(--accent);
-  color: #0d1020;
+  color: var(--on-accent);
 }
 
 .rail-colors {
@@ -293,9 +407,9 @@ button:disabled {
   position: absolute;
   width: 22px;
   height: 22px;
-  border: 2px solid var(--surface);
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--border-strong);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--surface);
 }
 
 .chip.primary {
@@ -342,10 +456,7 @@ button:disabled {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 4%) 1px, transparent 0)
-    0 0 / 16px 16px,
-    var(--bg);
+  background: var(--canvas-bg);
   touch-action: none;
 }
 
@@ -383,8 +494,8 @@ button:disabled {
     transparent 0
   );
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 60%),
-    0 12px 40px rgb(0 0 0 / 45%);
+    0 0 0 1px var(--ink),
+    3px 3px 0 1px var(--ink);
 }
 
 .canvas {
@@ -441,7 +552,7 @@ button:disabled {
   position: absolute;
   transform: translateY(-100%);
   padding: 0 4px;
-  border-radius: 3px 3px 0 0;
+  border-radius: 0;
   color: #fff;
   font-size: 10px;
   line-height: 14px;
@@ -481,28 +592,26 @@ button:disabled {
   outline-color: var(--accent);
 }
 
-.remote-change {
+/* Agents at work: a named pixel pointer on each agent's latest edit, over the area it changed. */
+.agent-presence {
   position: absolute;
+  inset: 0;
   pointer-events: none;
-  outline: 2px solid var(--agent);
-  animation: remote-change 1.6s ease-out forwards;
+  transition: opacity 2s;
 }
 
-.remote-change span {
+.agent-presence.idle {
+  opacity: 0;
+}
+
+.agent-area {
   position: absolute;
-  left: -2px;
-  bottom: 100%;
-  margin-bottom: 2px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--agent);
-  color: #1a0f26;
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
+  outline: 1px dashed var(--agent-color);
+  background: color-mix(in srgb, var(--agent-color) 14%, transparent);
+  animation: agent-area 2.4s ease-out forwards;
 }
 
-@keyframes remote-change {
+@keyframes agent-area {
   0%,
   60% {
     opacity: 1;
@@ -512,10 +621,60 @@ button:disabled {
   }
 }
 
+/* The pointer's tip sits on the transform origin; it glides from edit to edit. */
+.agent-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  transition: transform 0.35s ease-out;
+}
+
+.agent-arrow {
+  display: block;
+  /* The arrow's tip is 3 px into its box; this puts it on the edit. */
+  margin: -3px 0 0 -3px;
+}
+
+.agent-tag {
+  position: absolute;
+  left: 16px;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 220px;
+  padding: 3px 8px 4px;
+  background: var(--agent-color);
+  color: #111111;
+  border: 1px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.agent-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.agent-doing {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .remote-change {
+  .agent-cursor,
+  .agent-presence {
+    transition: none;
+  }
+
+  .agent-area {
     animation-duration: 0.01s;
-    animation-delay: 1.6s;
+    animation-delay: 2.4s;
   }
 }
 
@@ -526,30 +685,38 @@ button:disabled {
   flex-direction: column;
   min-height: 0;
   background: var(--surface);
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--ink);
 }
 
 .panel {
-  padding: 10px 12px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 0 10px 10px;
+  border-bottom: 1px solid var(--ink);
 }
 
+/* Each panel heads with a title bar, like a palette window. */
 .panel-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 24px;
-  margin-bottom: 8px;
+  margin: 0 -10px 8px;
+  padding: 0 8px 0 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--ink);
 }
 
 .panel-header h2 {
-  margin: 0;
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   flex: 1;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .panel-meta {
@@ -573,7 +740,8 @@ button:disabled {
   display: grid;
   place-items: center;
   height: 160px;
-  border-radius: 6px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
   background-color: var(--checker-light);
   background-image: conic-gradient(
     var(--checker-dark) 25%,
@@ -600,8 +768,8 @@ button:disabled {
 .swatch {
   position: relative;
   aspect-ratio: 1;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  border: 1px solid var(--ink);
+  border-radius: 0;
 }
 
 .swatch.transparent {
@@ -609,12 +777,11 @@ button:disabled {
 }
 
 .swatch:hover {
-  transform: scale(1.12);
-  z-index: 1;
+  box-shadow: inset 0 0 0 1px var(--surface);
 }
 
 .swatch.primary {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--text);
   outline-offset: 1px;
   z-index: 2;
 }
@@ -627,8 +794,8 @@ button:disabled {
   width: 0;
   height: 0;
   border-left: 6px solid transparent;
-  border-bottom: 6px solid #fff;
-  filter: drop-shadow(0 0 1px #000);
+  border-bottom: 6px solid var(--text);
+  filter: drop-shadow(0 0 1px var(--surface));
 }
 
 .color-edit {
@@ -698,7 +865,7 @@ button:disabled {
   align-items: flex-start;
   gap: 8px;
   padding: 6px;
-  border-radius: 6px;
+  border-radius: 0;
 }
 
 .entry:hover {
@@ -711,7 +878,7 @@ button:disabled {
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: 0;
 }
 
 .entry.agent .avatar {
@@ -816,7 +983,7 @@ button:disabled {
   flex-direction: column;
   min-width: 0;
   background: var(--surface);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ink);
 }
 
 .timeline-bar {
@@ -860,6 +1027,10 @@ button:disabled {
 }
 
 .layers-head {
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   grid-column: 1;
   position: sticky;
   left: 0;
@@ -869,25 +1040,25 @@ button:disabled {
   justify-content: space-between;
   padding: 0 4px 0 10px;
   background: var(--surface);
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .tag {
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   align-self: end;
   margin: 0 2px 3px;
   padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--accent-soft);
-  border-left: 2px solid var(--accent);
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: 0;
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  color: var(--text);
+  text-transform: uppercase;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -928,7 +1099,7 @@ button:disabled {
 }
 
 .layer-row.active {
-  background: #252a38;
+  background: var(--sel-row);
 }
 
 .eye {
@@ -995,11 +1166,11 @@ button:disabled {
   place-items: center;
   margin: 1px;
   padding: 2px;
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 .cel.cross {
-  background: rgb(255 255 255 / 3%);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
 
 .cel:hover {
@@ -1008,15 +1179,15 @@ button:disabled {
 
 .cel.active {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .cel-thumbnail {
   max-width: 100%;
   max-height: 100%;
   image-rendering: pixelated;
-  background: rgb(255 255 255 / 6%);
-  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-radius: 0;
 }
 
 /* An empty cel shows as a hollow dot, as in Aseprite. */
@@ -1026,9 +1197,9 @@ button:disabled {
 
 .cel.empty::after {
   content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
   border: 1px solid var(--faint);
 }
 
@@ -1038,16 +1209,19 @@ button:disabled {
 
 /* Status bar */
 .statusbar {
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   grid-area: status;
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 0 12px;
   background: var(--surface);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ink);
   color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
 }
 
 .connection-text.closed,
@@ -1070,7 +1244,7 @@ button:disabled {
 .mini-swatch {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: 0;
   background-size: 4px 4px;
   box-shadow: 0 0 0 1px var(--border-strong);
 }
@@ -1091,17 +1265,19 @@ button:disabled {
   gap: 16px;
   max-width: min(640px, calc(100vw - 32px));
   padding: 10px 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+  background: var(--surface);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 var(--ink);
   z-index: 10;
 }
 
 .notice button {
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
   padding: 3px 10px;
-  background: var(--surface-3);
-  border-color: var(--border-strong);
 }
 
 .notice-text ul {
@@ -1124,13 +1300,13 @@ button:disabled {
   padding: 18px 20px;
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
 }
 
 .dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 55%));
 }
 
 .dialog h2 {
@@ -1201,12 +1377,17 @@ button:disabled {
 }
 
 .dialog-actions button {
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
   height: 30px;
   padding: 0 14px;
 }
 
 .presets button,
 .anchor-grid button {
+  border: 1px solid var(--ink);
   height: 28px;
   padding: 0 10px;
   background: var(--surface-2);
@@ -1259,7 +1440,7 @@ button:disabled {
   place-items: center;
   width: 112px;
   height: 112px;
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--bg);
 }
 
@@ -1271,7 +1452,7 @@ button:disabled {
 
 .resize-old {
   position: absolute;
-  background: rgb(255 255 255 / 18%);
+  background: color-mix(in srgb, var(--text) 18%, transparent);
   outline: 1px solid var(--muted);
 }
 
@@ -1283,7 +1464,7 @@ button:disabled {
 .warning {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 0;
   background: rgb(255 138 128 / 10%);
   color: var(--danger);
 }
@@ -1305,8 +1486,6 @@ button:disabled {
 }
 
 .dialog-actions .primary {
-  background: var(--accent);
-  color: #0d1020;
   font-weight: 600;
 }
 
@@ -1394,10 +1573,11 @@ button:disabled {
 }
 
 .settings-section h3 {
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   margin: 0 0 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1417,7 +1597,7 @@ button:disabled {
 }
 
 .setting-row + .setting-row {
-  border-top: 1px solid rgb(255 255 255 / 4%);
+  border-top: 1px solid color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .setting-text {
@@ -1447,7 +1627,7 @@ button:disabled {
   position: relative;
   width: 34px;
   height: 20px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--surface-3);
   border-color: var(--border-strong);
   transition: background 0.15s;
@@ -1459,7 +1639,7 @@ button:disabled {
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--muted);
   transition:
     transform 0.15s,
@@ -1473,7 +1653,7 @@ button:disabled {
 
 .switch[aria-checked="true"] .switch-thumb {
   transform: translateX(14px);
-  background: #0d1020;
+  background: var(--on-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1488,7 +1668,7 @@ button:disabled {
   margin: 0;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -1499,8 +1679,8 @@ button:disabled {
 }
 
 .segment[aria-pressed="true"] {
-  background: var(--surface-3);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .alpha-color,
@@ -1542,10 +1722,12 @@ button:disabled {
 }
 
 .small-button {
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
   height: 28px;
   padding: 0 12px;
-  background: var(--surface-2);
-  border-color: var(--border);
   white-space: nowrap;
 }
 
@@ -1554,14 +1736,7 @@ button:disabled {
 }
 
 .small-button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #0d1020;
   font-weight: 600;
-}
-
-.small-button.primary:not(:disabled):hover {
-  background: #9bb3ff;
 }
 
 .settings-footer {
@@ -1591,7 +1766,7 @@ button:disabled {
 
 .settings-body code {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -1601,7 +1776,7 @@ button:disabled {
 
 .command {
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: 0;
   background: var(--bg);
   border: 1px solid var(--border);
 }
@@ -1612,7 +1787,7 @@ button:disabled {
   gap: 10px;
   margin: 0 0 12px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 0;
   border: 1px solid var(--border);
 }
 
@@ -1666,7 +1841,7 @@ button:disabled {
   align-items: center;
   gap: 16px;
   padding: 10px 0;
-  border-top: 1px solid rgb(255 255 255 / 4%);
+  border-top: 1px solid color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .agent-main {
@@ -1696,7 +1871,7 @@ button:disabled {
 
 .status-chip {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 10px;
   font-weight: 600;
   background: var(--surface-3);
@@ -1718,14 +1893,14 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 6px 0;
-  border-top: 1px solid rgb(255 255 255 / 4%);
+  border-top: 1px solid color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .format {
   flex: none;
   min-width: 78px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--surface-3);
   color: var(--muted);
   font-size: 10px;
@@ -1784,7 +1959,7 @@ button:disabled {
 
 kbd {
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-bottom-width: 2px;
@@ -1819,13 +1994,14 @@ kbd {
 }
 
 .side-tab {
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   position: relative;
   padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .side-tab:hover {
@@ -1833,8 +2009,8 @@ kbd {
 }
 
 .side-tab[aria-selected="true"] {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* The agent is waiting for an answer while the chat is out of sight. */
@@ -1844,7 +2020,7 @@ kbd {
   right: 1px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--agent);
 }
 
@@ -1919,8 +2095,10 @@ kbd {
   align-self: flex-end;
   max-width: 88%;
   padding: 6px 10px;
-  border-radius: 10px 10px 2px;
-  background: var(--accent-soft);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface-2);
+  box-shadow: 2px 2px 0 var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1938,7 +2116,7 @@ kbd {
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--surface-3);
 }
 
@@ -1963,7 +2141,7 @@ kbd {
 
 .chat-entry.chat-tool {
   padding: 3px 8px;
-  border-radius: 5px;
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -2005,8 +2183,9 @@ kbd {
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border-radius: 8px;
-  border: 1px solid rgb(197 139 255 / 35%);
+  border-radius: 0;
+  border: 1px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
   background: var(--agent-soft);
 }
 
@@ -2034,8 +2213,8 @@ kbd {
   font: inherit;
   color: inherit;
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
   user-select: text;
 }
 
@@ -2049,9 +2228,13 @@ kbd {
   place-items: center;
   width: 30px;
   height: 30px;
+  border: 1px solid var(--ink);
   border-radius: 6px;
-  background: var(--accent);
-  color: #0d1020;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--text);
 }
 
 /* The bar over the canvas: brush, mirrors, flips and rotations for the current tool. */
@@ -2064,8 +2247,7 @@ kbd {
   padding: 0 8px;
   overflow-x: auto;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  border-bottom: 1px solid var(--ink);
   color: var(--muted);
 }
 
@@ -2095,7 +2277,7 @@ kbd {
   padding: 0 4px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--text);
   font: inherit;
   text-align: center;
@@ -2105,7 +2287,7 @@ kbd {
   height: 24px;
   min-width: 24px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--muted);
 }
 
@@ -2115,8 +2297,8 @@ kbd {
 }
 
 .option-toggle[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* Timeline: tags you can loop and edit, runs of selected cels, and dragging frames. */
@@ -2131,12 +2313,12 @@ kbd {
 }
 
 .tag:hover {
-  filter: brightness(1.2);
+  background: var(--surface-3);
 }
 
 .tag.looping {
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
 }
 
 .tag-direction {
@@ -2166,7 +2348,7 @@ kbd {
   padding: 0 4px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -2198,7 +2380,7 @@ kbd {
   right: 3px;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
 }
 
@@ -2208,7 +2390,7 @@ kbd {
   left: -3px;
   width: 6px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: 0;
   transform: translateY(-50%);
 }
 
@@ -2251,7 +2433,7 @@ kbd {
   display: flex;
   height: 10px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 .palette-choice-actions,
@@ -2300,7 +2482,7 @@ kbd {
   padding: 0 4px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--text);
   font: inherit;
 }
@@ -2329,7 +2511,7 @@ kbd {
   background: repeating-linear-gradient(
     135deg,
     transparent 0 4px,
-    rgb(255 255 255 / 4%) 4px 8px
+    color-mix(in srgb, var(--text) 4%, transparent) 4px 8px
   );
   pointer-events: none;
 }
@@ -2394,7 +2576,7 @@ kbd {
   aspect-ratio: 1;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--surface-2);
   display: grid;
   place-items: center;
@@ -2417,7 +2599,7 @@ kbd {
   width: 70%;
   height: 70%;
   border: 1px dashed var(--faint);
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 .opacity-row .short-number {
@@ -2436,7 +2618,7 @@ kbd {
   height: 28px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--surface-2);
 }
 
@@ -2446,4 +2628,44 @@ kbd {
   color: var(--accent);
   font-size: 11px;
   cursor: pointer;
+}
+
+/* Classic look: rules that reach across the features above, so they come last. */
+.small-button.primary,
+.dialog-actions .primary {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--text);
+}
+
+.text-button:not(:disabled):active,
+.small-button:not(:disabled):active,
+.dialog-actions button:not(:disabled):active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Patterned scroll bars, with a plain thumb. */
+::-webkit-scrollbar {
+  width: 15px;
+  height: 15px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--dither);
+  border-left: 1px solid var(--ink);
+}
+
+::-webkit-scrollbar-track:horizontal {
+  border-left: none;
+  border-top: 1px solid var(--ink);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--surface);
+  border: 1px solid var(--ink);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--surface);
 }

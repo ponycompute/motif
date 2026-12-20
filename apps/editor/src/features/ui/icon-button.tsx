@@ -1,7 +1,7 @@
-import type { LucideIcon } from "lucide-react";
+import type { PixelIcon } from "./pixel-icons";
 
 interface IconButtonProps {
-  icon: LucideIcon;
+  icon: PixelIcon;
   /** Shown as the tooltip and read by screen readers. */
   label: string;
   shortcut?: string;
@@ -32,7 +32,7 @@ export function IconButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon size={size} strokeWidth={1.75} aria-hidden />
+      <Icon size={size} aria-hidden />
     </button>
   );
 }

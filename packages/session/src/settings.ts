@@ -8,6 +8,8 @@ const side = z.number().int().min(1).max(MAX_SPRITE_SIZE);
 /** The user's preferences, shared by every project and by the browser and desktop editors. */
 export const settingsSchema = z.object({
   editor: z.object({
+    /** "system" follows the operating system's light or dark appearance. */
+    theme: z.enum(["system", "light", "dark"]),
     showGrid: z.boolean(),
     /** "#rrggbbaa": the grid is drawn over the art, so it is usually faint. */
     gridColor: colorWithAlpha,
@@ -44,6 +46,7 @@ export type Settings = z.infer<typeof settingsSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
   editor: {
+    theme: "system",
     showGrid: true,
     gridColor: "#00000024",
     checkerLight: "#c8c8c8",

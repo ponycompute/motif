@@ -11,16 +11,6 @@ import {
   rgbaToPixels,
   tilesetOfLayer,
 } from "@motif/core";
-import {
-  FilePlus,
-  Grid3x3,
-  Maximize,
-  Redo2,
-  Settings as SettingsIcon,
-  Undo2,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CanvasView,
@@ -34,6 +24,7 @@ import {
   COLOR_MODE_LABELS,
   ColorModeSelect,
 } from "./features/document/color-mode-select";
+import { DocumentTabs } from "./features/document/document-tabs";
 import { NewSpriteDialog } from "./features/document/new-sprite-dialog";
 import {
   OpenedNotice,
@@ -91,6 +82,17 @@ import { ToolOptions } from "./features/tools/tool-options";
 import { ToolRail } from "./features/tools/tool-rail";
 import { isSelectTool, type Tool, toolForKey } from "./features/tools/tools";
 import { IconButton } from "./features/ui/icon-button";
+import {
+  FilePlus,
+  Grid3x3,
+  Maximize,
+  Redo2,
+  Settings as SettingsIcon,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from "./features/ui/pixel-icons";
+import { useDocumentTheme } from "./features/window/theme";
 import { folderName, useWindowTitleBar } from "./features/window/title-bar";
 
 const STATUS_TEXT = {
@@ -163,11 +165,12 @@ export function App({
     null,
   );
   const { sprite, settings } = state;
-  const hasWork = state.history.length > 0;
-  const opener = useFileOpener(client, hasWork);
+  const opener = useFileOpener(client);
   const drop = useFileDrop(opener);
   const viewport = useViewport(sprite?.width ?? 0, sprite?.height ?? 0);
   const titleBar = useWindowTitleBar();
+  // The website's live demo keeps the page's own look.
+  useDocumentTheme(settings.editor.theme, !embedded);
   const project = state.hello?.projectDirectory;
 
   // A selection can outlive what it points at: an agent may delete the layer or frame.
@@ -828,7 +831,7 @@ export function App({
             title="Start a new, empty sprite"
             onClick={() => setDialog("new")}
           >
-            <FilePlus size={15} strokeWidth={1.75} aria-hidden />
+            <FilePlus size={15} aria-hidden />
             New…
           </button>
           <OpenFileButton opener={opener} />
@@ -859,7 +862,28 @@ export function App({
                   </span>
                 </>
               )}
-              <span className="sprite-name">{sprite.name}</span>
+              {state.tabs ? (
+                <DocumentTabs
+                  documents={state.tabs.documents}
+                  active={state.tabs.active}
+                  onSwitch={(id) => {
+                    setSelection(null);
+                    client.switchDocument(id);
+                  }}
+                  onClose={(document) => {
+                    if (
+                      window.confirm(
+                        `Close ${document.name}? Its drawing and history are discarded, for you and any connected agent.`,
+                      )
+                    ) {
+                      client.closeDocument(document.id);
+                    }
+                  }}
+                  onNew={() => setDialog("new")}
+                />
+              ) : (
+                <span className="sprite-name">{sprite.name}</span>
+              )}
               <button
                 type="button"
                 className="sprite-size"
@@ -1094,7 +1118,6 @@ export function App({
 
       {dialog === "new" && (
         <NewSpriteDialog
-          hasWork={hasWork}
           defaults={settings.defaults}
           onCreate={(options) => {
             setSelection(null);

@@ -59,3 +59,9 @@ export {
   settingsPatchSchema,
   settingsSchema,
 } from "./settings";
+export {
+  createWorkspace,
+  type DocumentInfo,
+  type Workspace,
+  type WorkspaceEvent,
+} from "./workspace";

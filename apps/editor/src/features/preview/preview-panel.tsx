@@ -1,7 +1,7 @@
 import { flattenFrame, type Sprite } from "@motif/core";
-import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "../ui/icon-button";
+import { Pause, Play } from "../ui/pixel-icons";
 
 interface PreviewPanelProps {
   sprite: Sprite;

@@ -3,9 +3,9 @@ import {
   type AgentName,
   type AgentStatusReport,
 } from "@motif/session";
-import { CircleCheck, CircleX, Info } from "lucide-react";
 import { useEffect } from "react";
 import type { DocumentClient, DocumentState } from "../session/document-client";
+import { CircleCheck, CircleX, Info } from "../ui/pixel-icons";
 import { CopyButton, SettingRow, Toggle } from "./controls";
 import { shortPath } from "./paths";
 

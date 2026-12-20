@@ -18,8 +18,8 @@ import {
   summarizeTransaction,
   toWirePatches,
 } from "./protocol";
-import type { Session } from "./session";
 import type { Settings, SettingsPatch } from "./settings";
+import type { Workspace } from "./workspace";
 
 const HUMAN: Actor = { kind: "human", id: "human", name: "You" };
 
@@ -75,13 +75,14 @@ export interface EditorSockets {
 }
 
 /**
- * Keeps every open editor in step with the session: a snapshot on connect, then each
- * committed transaction, whoever made it.
+ * Keeps every open editor in step with the workspace: the tabs and a snapshot of the one in
+ * front on connect, then each committed transaction, whoever made it.
  */
 export function createEditorSockets(
-  session: Session,
+  workspace: Workspace,
   context: EditorContext,
 ): EditorSockets {
+  const { session } = workspace;
   const sockets = new Set<EditorSocket>();
   // Set while a socket's own submission is being applied, so its echo can carry clientRef.
   let submitting: { socket: EditorSocket; clientRef: string } | null = null;
@@ -121,6 +122,16 @@ export function createEditorSockets(
       send(socket, message);
     }
   };
+  const tabs = (): ServerMessage => ({
+    type: "tabs",
+    documents: workspace.list(),
+    active: workspace.activeId(),
+  });
+  workspace.subscribe((event) => {
+    if (event.type === "tabs") {
+      broadcast(tabs());
+    }
+  });
   context.chat?.subscribe((event) => broadcast({ type: "chat", event }));
   const chat = (): ChatController => {
     if (!context.chat) {
@@ -177,7 +188,7 @@ export function createEditorSockets(
             message.sheet,
             message.restore,
           );
-          session.reset(sprite);
+          workspace.open(sprite);
           send(socket, { type: "opened", name: message.name, warnings });
           return;
         }
@@ -196,9 +207,15 @@ export function createEditorSockets(
           if (message.frameMs !== undefined) {
             sprite.frames[0].durationMs = message.frameMs;
           }
-          session.reset(sprite);
+          workspace.open(sprite);
           return;
         }
+        case "switch_document":
+          workspace.switchTo(message.id);
+          return;
+        case "close_document":
+          workspace.close(message.id);
+          return;
         case "update_settings":
           later(
             socket,
@@ -276,6 +293,7 @@ export function createEditorSockets(
   return {
     add(socket) {
       sockets.add(socket);
+      send(socket, tabs());
       send(socket, snapshot());
       send(socket, {
         type: "hello",

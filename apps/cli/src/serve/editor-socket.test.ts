@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { encodePng, importFile } from "@motif/codecs";
-import { bytesToBase64, createSprite } from "@motif/core";
+import { bytesToBase64, createSprite, type Sprite } from "@motif/core";
 import {
   type ChatController,
   type ChatEvent,
-  createSession,
+  createWorkspace,
   DEFAULT_SETTINGS,
   EMPTY_CHAT,
   mergeSettings,
@@ -45,6 +45,14 @@ function testContext(overrides: Partial<EditorContext> = {}): EditorContext {
   };
 }
 
+/** A project with one tab, as a fresh daemon has. */
+function singleWorkspace({ sprite }: { sprite: Sprite }) {
+  return createWorkspace({
+    documents: [{ id: "D1", sprite }],
+    blank: () => sprite,
+  });
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function fakeSocket() {
@@ -65,7 +73,7 @@ function fakeSocket() {
 }
 
 test("an editor can open a Pixelorama file, and every editor gets the new document", async () => {
-  const session = createSession({
+  const workspace = singleWorkspace({
     sprite: createSprite({
       id: "s",
       name: "old",
@@ -74,7 +82,7 @@ test("an editor can open a Pixelorama file, and every editor gets the new docume
       palette: [],
     }),
   });
-  const sockets = createEditorSockets(session, testContext());
+  const sockets = createEditorSockets(workspace, testContext());
   const opener = fakeSocket();
   const watcher = fakeSocket();
   sockets.add(opener.socket);
@@ -92,8 +100,10 @@ test("an editor can open a Pixelorama file, and every editor gets the new docume
     data: bytesToBase64(new Uint8Array(bytes)),
   });
 
-  expect(session.getSprite().name).toBe("animated_layer_effect");
-  const [snapshot, opened] = opener.received.slice(-2);
+  expect(workspace.session.getSprite().name).toBe("animated_layer_effect");
+  const [snapshot, opened] = opener.received
+    .filter((message) => message.type !== "tabs")
+    .slice(-2);
   expect(snapshot.type).toBe("snapshot");
   expect(opened).toMatchObject({
     type: "opened",
@@ -105,7 +115,7 @@ test("an editor can open a Pixelorama file, and every editor gets the new docume
 });
 
 test("an editor can open a PNG as one image or cut into frames, and a bad cut changes nothing", () => {
-  const session = createSession({
+  const workspace = singleWorkspace({
     sprite: createSprite({
       id: "s",
       name: "old",
@@ -114,7 +124,7 @@ test("an editor can open a PNG as one image or cut into frames, and a bad cut ch
       palette: [],
     }),
   });
-  const sockets = createEditorSockets(session, testContext());
+  const sockets = createEditorSockets(workspace, testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
   // Two 2x2 frames side by side: red, then blue.
@@ -125,8 +135,11 @@ test("an editor can open a PNG as one image or cut into frames, and a bad cut ch
   const data = bytesToBase64(encodePng(rgba, 4, 2));
 
   editor.message({ type: "open_file", name: "hero.png", data });
-  expect(session.getSprite()).toMatchObject({ name: "hero", width: 4 });
-  expect(session.getSprite().frames).toHaveLength(1);
+  expect(workspace.session.getSprite()).toMatchObject({
+    name: "hero",
+    width: 4,
+  });
+  expect(workspace.session.getSprite().frames).toHaveLength(1);
 
   editor.message({
     type: "open_file",
@@ -134,8 +147,8 @@ test("an editor can open a PNG as one image or cut into frames, and a bad cut ch
     data,
     sheet: { frameWidth: 2, frameHeight: 2 },
   });
-  expect(session.getSprite()).toMatchObject({ width: 2, height: 2 });
-  expect(session.getSprite().frames).toHaveLength(2);
+  expect(workspace.session.getSprite()).toMatchObject({ width: 2, height: 2 });
+  expect(workspace.session.getSprite().frames).toHaveLength(2);
   expect(editor.received.at(-1)).toEqual({
     type: "opened",
     name: "hero.png",
@@ -152,7 +165,9 @@ test("an editor can open a PNG as one image or cut into frames, and a bad cut ch
       }),
     },
   });
-  expect(session.getSprite().frames).toEqual([{ id: "F1", durationMs: 250 }]);
+  expect(workspace.session.getSprite().frames).toEqual([
+    { id: "F1", durationMs: 250 },
+  ]);
 
   editor.message({
     type: "open_file",
@@ -164,11 +179,13 @@ test("an editor can open a PNG as one image or cut into frames, and a bad cut ch
     type: "rejected",
     message: "Frames of 3x3 do not fit in this 4x2 image.",
   });
-  expect(session.getSprite().frames).toEqual([{ id: "F1", durationMs: 250 }]);
+  expect(workspace.session.getSprite().frames).toEqual([
+    { id: "F1", durationMs: 250 },
+  ]);
 });
 
 test("a file Motif cannot read is rejected and the document stays", () => {
-  const session = createSession({
+  const workspace = singleWorkspace({
     sprite: createSprite({
       id: "s",
       name: "old",
@@ -177,18 +194,18 @@ test("a file Motif cannot read is rejected and the document stays", () => {
       palette: [],
     }),
   });
-  const sockets = createEditorSockets(session, testContext());
+  const sockets = createEditorSockets(workspace, testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
   editor.message({ type: "open_file", name: "hero.aseprite", data: "AQID" });
-  expect(session.getSprite().name).toBe("old");
+  expect(workspace.session.getSprite().name).toBe("old");
   expect(
     editor.received.filter((message) => message.type === "rejected"),
   ).toHaveLength(1);
 });
 
 test("an editor can start a new sprite, keeping the palette or not", () => {
-  const session = createSession({
+  const workspace = singleWorkspace({
     sprite: createSprite({
       id: "s",
       name: "old",
@@ -197,7 +214,7 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
       palette: ["#123456"],
     }),
   });
-  const sockets = createEditorSockets(session, testContext());
+  const sockets = createEditorSockets(workspace, testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
 
@@ -208,10 +225,12 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
     height: 24,
     keepPalette: true,
   });
-  const kept = session.getSprite();
+  const kept = workspace.session.getSprite();
   expect([kept.name, kept.width, kept.height]).toEqual(["Hero", 48, 24]);
   expect(kept.palette.colors.slice(1)).toEqual(["#123456"]);
-  expect(editor.received.at(-1)?.type).toBe("snapshot");
+  expect(
+    editor.received.filter((message) => message.type !== "tabs").at(-1)?.type,
+  ).toBe("snapshot");
 
   editor.message({
     type: "new_sprite",
@@ -219,7 +238,9 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
     height: 8,
     keepPalette: false,
   });
-  expect(session.getSprite().palette.colors.length).toBeGreaterThan(10);
+  expect(workspace.session.getSprite().palette.colors.length).toBeGreaterThan(
+    10,
+  );
 
   editor.message({
     type: "new_sprite",
@@ -230,11 +251,11 @@ test("an editor can start a new sprite, keeping the palette or not", () => {
   expect(
     editor.received.filter((message) => message.type === "rejected"),
   ).toHaveLength(1);
-  expect(session.getSprite().width).toBe(8);
+  expect(workspace.session.getSprite().width).toBe(8);
 });
 
-function blankSession() {
-  return createSession({
+function blankWorkspace() {
+  return singleWorkspace({
     sprite: createSprite({
       id: "s",
       name: "old",
@@ -246,16 +267,17 @@ function blankSession() {
 }
 
 test("a new editor gets the document, who it is talking to, and the settings", async () => {
-  const sockets = createEditorSockets(blankSession(), testContext());
+  const sockets = createEditorSockets(blankWorkspace(), testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
   await settle();
   expect(editor.received.map((message) => message.type)).toEqual([
+    "tabs",
     "snapshot",
     "hello",
     "settings",
   ]);
-  expect(editor.received[1]).toEqual({
+  expect(editor.received[2]).toEqual({
     type: "hello",
     version: "9.9.9",
     projectDirectory: "/games/knight",
@@ -264,7 +286,7 @@ test("a new editor gets the document, who it is talking to, and the settings", a
 });
 
 test("a settings change reaches every editor", async () => {
-  const sockets = createEditorSockets(blankSession(), testContext());
+  const sockets = createEditorSockets(blankWorkspace(), testContext());
   const changer = fakeSocket();
   const other = fakeSocket();
   sockets.add(changer.socket);
@@ -293,7 +315,7 @@ test("a settings change reaches every editor", async () => {
 test("connecting an agent reports what was written, then the new status", async () => {
   const connected: string[] = [];
   const sockets = createEditorSockets(
-    blankSession(),
+    blankWorkspace(),
     testContext({
       connectAgent: async (agent) => {
         connected.push(agent);
@@ -320,7 +342,7 @@ test("connecting an agent reports what was written, then the new status", async 
 test("exports run from the editor, and a failure comes back as a rejection", async () => {
   let fail = false;
   const sockets = createEditorSockets(
-    blankSession(),
+    blankWorkspace(),
     testContext({
       runExports: async () => {
         if (fail) {
@@ -348,8 +370,8 @@ test("exports run from the editor, and a failure comes back as a rejection", asy
 });
 
 test("the editor can rename the document and start one with its own frame length", () => {
-  const session = blankSession();
-  const sockets = createEditorSockets(session, testContext());
+  const workspace = blankWorkspace();
+  const sockets = createEditorSockets(workspace, testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
   editor.message({
@@ -358,7 +380,7 @@ test("the editor can rename the document and start one with its own frame length
     label: "Rename",
     ops: [{ type: "set_sprite_name", name: "Knight" }],
   });
-  expect(session.getSprite().name).toBe("Knight");
+  expect(workspace.session.getSprite().name).toBe("Knight");
   editor.message({
     type: "new_sprite",
     width: 8,
@@ -366,7 +388,7 @@ test("the editor can rename the document and start one with its own frame length
     keepPalette: true,
     frameMs: 150,
   });
-  expect(session.getSprite().frames[0].durationMs).toBe(150);
+  expect(workspace.session.getSprite().frames[0].durationMs).toBe(150);
 });
 
 function fakeChat() {
@@ -390,14 +412,14 @@ function fakeChat() {
 test("an editor gets the chat as it is, then every change to it", async () => {
   const fake = fakeChat();
   const sockets = createEditorSockets(
-    blankSession(),
+    blankWorkspace(),
     testContext({ chat: fake.chat }),
   );
   const editor = fakeSocket();
   sockets.add(editor.socket);
   await settle();
-  expect(editor.received[1]).toMatchObject({ type: "hello", chat: true });
-  expect(editor.received[2]).toEqual({
+  expect(editor.received[2]).toMatchObject({ type: "hello", chat: true });
+  expect(editor.received[3]).toEqual({
     type: "chat",
     event: {
       type: "reset",
@@ -414,7 +436,7 @@ test("an editor gets the chat as it is, then every change to it", async () => {
 test("chat messages reach the chat", async () => {
   const fake = fakeChat();
   const sockets = createEditorSockets(
-    blankSession(),
+    blankWorkspace(),
     testContext({ chat: fake.chat }),
   );
   const editor = fakeSocket();
@@ -439,7 +461,7 @@ test("chat messages reach the chat", async () => {
 });
 
 test("a daemon without a chat refuses chat messages", async () => {
-  const sockets = createEditorSockets(blankSession(), testContext());
+  const sockets = createEditorSockets(blankWorkspace(), testContext());
   const editor = fakeSocket();
   sockets.add(editor.socket);
   editor.message({ type: "chat_start", agent: "claude" });

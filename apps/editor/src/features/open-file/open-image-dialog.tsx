@@ -11,7 +11,6 @@ interface OpenImageDialogProps {
   /** A GIF or animated PNG: its frames come from the file, so it is never cut as a sheet. */
   animated: boolean;
   /** Something has been drawn, so opening the image loses it. */
-  hasWork: boolean;
   /**
    * `sheet` cuts the image into frames; `restore` brings pixel art drawn larger back to one
    * pixel per art pixel. Neither opens the image as it is.
@@ -32,7 +31,6 @@ export function OpenImageDialog({
   width,
   height,
   animated,
-  hasWork,
   onOpen,
   onClose,
 }: OpenImageDialogProps) {
@@ -210,12 +208,6 @@ export function OpenImageDialog({
             {animated
               ? "an animation this large opens only as an AI animation."
               : "an image this large opens only as a sheet."}
-          </p>
-        )}
-        {hasWork && (
-          <p className="warning">
-            This replaces the current drawing and its history, for you and any
-            connected agent.
           </p>
         )}
         <div className="dialog-actions">

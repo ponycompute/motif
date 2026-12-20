@@ -7,6 +7,10 @@ import {
   type Sprite,
   type Tag as SpriteTag,
 } from "@motif/core";
+import { useRef, useState } from "react";
+import type { DocumentClient } from "../session/document-client";
+import { TilemapLayerDialog } from "../tilemap/tilemap-layer-dialog";
+import { IconButton } from "../ui/icon-button";
 import {
   ArrowDown,
   ArrowUp,
@@ -34,11 +38,7 @@ import {
   Tag,
   Trash,
   Unlink,
-} from "lucide-react";
-import { useRef, useState } from "react";
-import type { DocumentClient } from "../session/document-client";
-import { TilemapLayerDialog } from "../tilemap/tilemap-layer-dialog";
-import { IconButton } from "../ui/icon-button";
+} from "../ui/pixel-icons";
 import { CelThumbnail, isEmptyCel } from "./cel-thumbnail";
 import {
   type CelRange,

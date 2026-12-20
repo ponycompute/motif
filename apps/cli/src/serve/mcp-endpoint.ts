@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { createMotifMcpServer, type ProjectFileAccess } from "@motif/mcp";
-import type { Session } from "@motif/session";
+import type { Workspace } from "@motif/session";
 import { agentDisplayName } from "@motif/session";
 import { VERSION } from "../install/package-name";
 
@@ -49,7 +49,7 @@ export interface McpEndpoint {
  * its own identity in the document's history.
  */
 export function createMcpEndpoint(
-  session: Session,
+  workspace: Workspace,
   editorUrl: string,
   files: ProjectFileAccess,
 ): McpEndpoint {
@@ -70,7 +70,8 @@ export function createMcpEndpoint(
       lastSeen.delete(sessionId);
     };
     const server = createMotifMcpServer({
-      session,
+      session: workspace.session,
+      documents: workspace,
       editorUrl,
       files,
       version: VERSION,

@@ -14,6 +14,7 @@ import {
   type ChatState,
   type ClientMessage,
   DEFAULT_SETTINGS,
+  type DocumentInfo,
   EMPTY_CHAT,
   type GridRestoreChoice,
   MAX_OPEN_FILE_BYTES,
@@ -41,6 +42,14 @@ export interface PendingStroke {
   pixels: { x: number; y: number; color: number }[];
 }
 
+export interface RemoteChange {
+  seq: number;
+  rect: Rect;
+  actorName: string;
+  /** What the edit was, as the agent named it: "Idle bob 2". */
+  label: string;
+}
+
 export interface DocumentState {
   status: "connecting" | "open" | "closed";
   sprite: Sprite | null;
@@ -48,13 +57,15 @@ export interface DocumentState {
   revision: number;
   history: TransactionSummary[];
   pending: PendingStroke[];
-  /** The latest change made by someone else, so the canvas can point it out. */
-  remoteChange: { seq: number; rect: Rect; actorName: string } | null;
+  /** The latest change made by an agent, so the canvas can show where it is working. */
+  remoteChange: RemoteChange | null;
   lastError: string | null;
   /** The file this editor opened most recently, and what could not be carried over from it. */
   opened: { name: string; warnings: string[] } | null;
   /** The user's settings; the defaults until the daemon sends the saved ones. */
   settings: Settings;
+  /** The open documents, in tab order, and the one in front: what the sprite above is. */
+  tabs: { documents: DocumentInfo[]; active: string } | null;
   /** The daemon this editor talks to. */
   hello: { version: string; projectDirectory: string; chat: boolean } | null;
   /** The project's agent chat, as the daemon keeps it. */
@@ -92,7 +103,7 @@ export interface DocumentClient {
   /** Tells the server what the user is looking at, so an agent can be pointed at it. */
   setPresence(presence: Presence): void;
   /**
-   * Asks the server to replace the document with a file; `sheet` cuts a PNG into frames, and
+   * Asks the server to open a file in a new tab; `sheet` cuts a PNG into frames, and
    * `restore` brings a PNG of pixel art drawn larger back to one pixel per art pixel.
    */
   openFile(
@@ -115,8 +126,12 @@ export interface DocumentClient {
   cancelChat(): void;
   /** Answers the agent's request to use a tool; null declines it. */
   answerChat(permissionId: string, optionId: string | null): void;
-  /** Asks the server to replace the document with an empty sprite. */
+  /** Asks the server to open an empty sprite in a new tab. */
   newSprite(options: NewSpriteOptions): void;
+  /** Brings another open document to the front, for every editor and agent. */
+  switchDocument(id: string): void;
+  /** Closes a tab; its drawing is discarded. */
+  closeDocument(id: string): void;
   dismissOpened(): void;
 }
 
@@ -147,6 +162,7 @@ export function createDocumentClient(dependencies: {
     lastError: null,
     opened: null,
     settings: DEFAULT_SETTINGS,
+    tabs: null,
     hello: null,
     chat: EMPTY_CHAT,
     agentStatus: null,
@@ -201,11 +217,17 @@ export function createDocumentClient(dependencies: {
                   seq: transaction.seq,
                   rect: transaction.bounds,
                   actorName: transaction.actor.name,
+                  label: transaction.label,
                 }
               : state.remoteChange,
         });
         return;
       }
+      case "tabs":
+        update({
+          tabs: { documents: message.documents, active: message.active },
+        });
+        return;
       case "hello":
         update({
           hello: {
@@ -376,6 +398,8 @@ export function createDocumentClient(dependencies: {
       send({ type: "run_exports" });
     },
     revealProject: () => void send({ type: "reveal_project" }),
+    switchDocument: (id) => void send({ type: "switch_document", id }),
+    closeDocument: (id) => void send({ type: "close_document", id }),
     startChat: (agent) => void send({ type: "chat_start", agent }),
     stopChat: () => void send({ type: "chat_stop" }),
     sendChat(text) {
