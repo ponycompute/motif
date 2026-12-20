@@ -6,6 +6,8 @@ import {
   type PixelWrite,
   type Point,
   type Rect,
+  type RotateScaleOptions,
+  rotateScaleGrid,
 } from "@motif/core";
 import type { Selection } from "./mask";
 
@@ -283,4 +285,26 @@ export function clearWrites(
     }
   }
   return writes;
+}
+
+/**
+ * Floating pixels turned by any angle and scaled about their centre. Always start from
+ * the pixels as they were picked up, so repeated changes do not wear the art down.
+ */
+export function rotateScaleFloating(
+  base: Floating,
+  options: RotateScaleOptions,
+): Floating {
+  const { grid, offset } = rotateScaleGrid(base.grid, options);
+  const mask =
+    base.mask &&
+    (rotateScaleGrid({ ...base.grid, pixels: base.mask }, options).grid
+      .pixels as Uint8Array);
+  return {
+    ...base,
+    grid,
+    mask,
+    x: base.x + offset.x,
+    y: base.y + offset.y,
+  };
 }

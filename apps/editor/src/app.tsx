@@ -8,6 +8,7 @@ import {
   type PixelData,
   type PixelGrid,
   type Rect,
+  rgbaToPixels,
   tilesetOfLayer,
 } from "@motif/core";
 import {
@@ -51,11 +52,20 @@ import {
   isGridEmpty,
   liftFloating,
   liftSelection,
+  rotateScaleFloating,
   TRANSFORM_LABELS,
   type Transform,
   transformFloating,
 } from "./features/selection/floating";
 import type { Selection } from "./features/selection/mask";
+import {
+  gridToRgba,
+  markClipboard,
+  pastedImage,
+  sameImage,
+  writeGridToClipboard,
+} from "./features/selection/system-clipboard";
+import { TransformDialog } from "./features/selection/transform-dialog";
 import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
@@ -68,6 +78,7 @@ import {
   pasteCelOps,
   rangeSize,
 } from "./features/timeline/frame-ops";
+import { decodeImageFile } from "./features/timeline/reference-image";
 import { Timeline } from "./features/timeline/timeline";
 import { usePlayback } from "./features/timeline/use-playback";
 import {
@@ -129,6 +140,11 @@ export function App({
   const [tileMode, setTileMode] = useState<TileMode>("none");
   /** The slice open in the slice dialog. */
   const [editingSlice, setEditingSlice] = useState<string | null>(null);
+  /** Rotate and scale is open: the floating pixels as they were, and whether it lifted them. */
+  const [rotating, setRotating] = useState<{
+    base: Floating;
+    lifted: boolean;
+  } | null>(null);
   /** The tile the tile tool places on a tilemap layer. */
   const [selectedTile, setSelectedTile] = useState(1);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
@@ -276,29 +292,39 @@ export function App({
     setTool(next);
   };
 
+  /** Copies pixels to the page's clipboard and, as a PNG, to the system's. */
+  const copyGrid = (grid: PixelGrid): void => {
+    clipboardRef.current = grid;
+    pasteCelsRef.current = false;
+    if (sprite) {
+      void writeGridToClipboard(grid, sprite.palette);
+    }
+  };
+
   const edit = {
     copy(): boolean {
       if (floating) {
-        clipboardRef.current = floating.grid;
-        pasteCelsRef.current = false;
+        copyGrid(floating.grid);
         return true;
       }
       if (sprite && celRange && rangeSize(celRange) > 1) {
         celClipboardRef.current = copyCels(sprite, celRange);
         pasteCelsRef.current = true;
+        void markClipboard("Motif cels");
         return true;
       }
-      pasteCelsRef.current = false;
       if (!sprite || !activeCel) {
         return false;
       }
-      clipboardRef.current = liftSelection(
-        activeCel.pixels,
-        sprite.width,
-        currentSelection ?? {
-          rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
-          mask: null,
-        },
+      copyGrid(
+        liftSelection(
+          activeCel.pixels,
+          sprite.width,
+          currentSelection ?? {
+            rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
+            mask: null,
+          },
+        ),
       );
       return true;
     },
@@ -361,7 +387,44 @@ export function App({
         return;
       }
       const grid = clipboardRef.current;
-      if (!grid || !sprite || isGridEmpty(grid)) {
+      if (grid) {
+        edit.pasteGrid(grid);
+      }
+    },
+    /**
+     * A picture pasted from another app: Motif's own copy when it is the same picture,
+     * otherwise its colours, matched to the palette in an indexed sprite.
+     */
+    pasteImage(image: {
+      width: number;
+      height: number;
+      rgba: Uint8ClampedArray;
+    }): void {
+      if (!sprite) {
+        return;
+      }
+      const own = clipboardRef.current;
+      if (
+        own &&
+        !pasteCelsRef.current &&
+        sameImage(image, own, gridToRgba(own, sprite.palette))
+      ) {
+        edit.pasteGrid(own);
+        return;
+      }
+      pasteCelsRef.current = false;
+      edit.pasteGrid({
+        width: image.width,
+        height: image.height,
+        pixels: rgbaToPixels(
+          sprite.colorMode,
+          sprite.palette.colors,
+          image.rgba,
+        ),
+      });
+    },
+    pasteGrid(grid: PixelGrid): void {
+      if (!sprite || isGridEmpty(grid)) {
         return;
       }
       if (floating) {
@@ -416,6 +479,32 @@ export function App({
       if (selection) {
         applySelection(floatingSelection(turned, sprite.width, sprite.height));
       }
+    },
+    /** Opens rotate and scale on the floating pixels, the selection, or else the whole cel. */
+    rotateScale(): void {
+      if (floating) {
+        setRotating({ base: floating, lifted: false });
+        return;
+      }
+      if (!sprite || !activeCel) {
+        return;
+      }
+      const lifted = liftFloating(
+        activeCel.pixels,
+        sprite.width,
+        currentSelection ?? {
+          rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
+          mask: null,
+        },
+        target,
+        false,
+        "Rotate and scale",
+      );
+      if (isGridEmpty(lifted.grid)) {
+        return;
+      }
+      setFloating(lifted);
+      setRotating({ base: lifted, lifted: true });
     },
     /** Arrow keys: moves floating pixels, or lifts the selection's pixels and moves them. */
     nudge(dx: number, dy: number): boolean {
@@ -550,8 +639,7 @@ export function App({
           event.preventDefault();
           actions.cut();
         } else if (key === "v") {
-          event.preventDefault();
-          actions.paste();
+          // Left to the paste event, which can read pictures from other apps.
         } else if (key === "a") {
           event.preventDefault();
           actions.selectAll();
@@ -576,6 +664,11 @@ export function App({
         if (actions.nudge(arrow[0] * step, arrow[1] * step)) {
           event.preventDefault();
         }
+        return;
+      }
+      if (event.shiftKey && key === "t") {
+        event.preventDefault();
+        actions.rotateScale();
         return;
       }
       if (event.shiftKey && (key === "h" || key === "v" || key === "r")) {
@@ -640,10 +733,44 @@ export function App({
     };
     const onBlur = (): void => setSpaceHeld(false);
     window.addEventListener("keydown", onKeyDown);
+    const onPaste = (event: ClipboardEvent): void => {
+      if (isTyping(event.target) || document.querySelector("dialog[open]")) {
+        return;
+      }
+      event.preventDefault();
+      const actions = editRef.current;
+      const file = pastedImage(event.clipboardData);
+      if (!file) {
+        actions.paste();
+        return;
+      }
+      decodeImageFile(file).then(
+        (image) => editRef.current.pasteImage(image),
+        () => editRef.current.paste(),
+      );
+    };
+    window.addEventListener("paste", onPaste);
+    // The desktop app's Edit menu sends these instead of key presses.
+    const onCopy = (event: ClipboardEvent): void => {
+      if (isTyping(event.target) || document.querySelector("dialog[open]")) {
+        return;
+      }
+      event.preventDefault();
+      if (event.type === "cut") {
+        editRef.current.cut();
+      } else {
+        editRef.current.copy();
+      }
+    };
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCopy);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("copy", onCopy);
+      window.removeEventListener("cut", onCopy);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
@@ -851,6 +978,7 @@ export function App({
           floating ? "floating" : selection ? "selection" : "layer"
         }
         onTransform={edit.transform}
+        onRotateScale={edit.rotateScale}
       />
 
       {sprite ? (
@@ -965,6 +1093,25 @@ export function App({
             });
           }}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {rotating && (
+        <TransformDialog
+          onChange={(options) =>
+            setFloating(rotateScaleFloating(rotating.base, options))
+          }
+          onApply={() => {
+            setRotating(null);
+            commitFloating();
+          }}
+          onCancel={() => {
+            setRotating(null);
+            if (rotating.lifted) {
+              cancelFloating();
+            } else {
+              setFloating(rotating.base);
+            }
+          }}
         />
       )}
       {(() => {

@@ -1,5 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CelTarget, Op, Rect } from "@motif/core";
+import {
+  type CelTarget,
+  MAX_TRANSFORM_SCALE,
+  type Op,
+  type Rect,
+} from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
 import { screenshotContent } from "./screenshot";
@@ -33,6 +38,33 @@ const stepSchema = z.discriminatedUnion("type", [
     ...regionShape,
   }),
   z.object({
+    type: z.literal("rotate"),
+    angle: z
+      .number()
+      .min(-360)
+      .max(360)
+      .describe("Degrees clockwise, such as 90 or -15."),
+    scaleX: z
+      .number()
+      .positive()
+      .max(MAX_TRANSFORM_SCALE)
+      .optional()
+      .describe("Width factor: 2 doubles, 0.5 halves. Defaults to 1."),
+    scaleY: z
+      .number()
+      .positive()
+      .max(MAX_TRANSFORM_SCALE)
+      .optional()
+      .describe("Height factor. Defaults to 1."),
+    smooth: z
+      .boolean()
+      .optional()
+      .describe(
+        "Keep diagonal edges clean when turning by odd angles (default true); false samples plain nearest pixels.",
+      ),
+    ...regionShape,
+  }),
+  z.object({
     type: z.literal("replace_color"),
     from: colorSchema,
     to: colorSchema,
@@ -49,9 +81,9 @@ export function registerTransformTools(
   server.registerTool(
     "transform",
     {
-      title: "Move, flip or recolour",
+      title: "Move, flip, rotate, scale or recolour",
       description:
-        "Changes pixels that are already there, in order, as one undoable step. move shifts a region by (dx, dy): the region is left transparent and its pixels land on top of what was at the destination. flip mirrors a region in place. replace_color swaps one palette index for another. Each step's region (x, y, width, height) defaults to the whole canvas. Use this instead of repainting when part of a drawing is in the wrong place.",
+        "Changes pixels that are already there, in order, as one undoable step. move shifts a region by (dx, dy): the region is left transparent and its pixels land on top of what was at the destination. flip mirrors a region in place. rotate turns a region by any angle and scales it about its centre, without new colours; the region is cleared and the result lands on top. replace_color swaps one palette index for another. Each step's region (x, y, width, height) defaults to the whole canvas. Use this instead of repainting when part of a drawing is in the wrong place.",
       inputSchema: {
         label: z
           .string()
@@ -79,6 +111,17 @@ export function registerTransformTools(
           }
           if (step.type === "flip") {
             return { type: "flip", target, rect, axis: step.axis };
+          }
+          if (step.type === "rotate") {
+            return {
+              type: "rotate",
+              target,
+              rect,
+              angle: step.angle,
+              scaleX: step.scaleX,
+              scaleY: step.scaleY,
+              smooth: step.smooth,
+            };
           }
           return {
             type: "replace_color",

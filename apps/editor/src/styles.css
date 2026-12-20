@@ -2419,3 +2419,7 @@ kbd {
   border: 1px dashed var(--faint);
   border-radius: 2px;
 }
+
+.opacity-row .short-number {
+  flex: 0 0 64px;
+}

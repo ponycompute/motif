@@ -4,6 +4,7 @@ import { rasterEllipse } from "../raster/ellipse";
 import { floodFill } from "../raster/flood-fill";
 import { rasterLine } from "../raster/line";
 import { rasterRect } from "../raster/rect";
+import { rotateScaleGrid } from "../raster/rotate-scale";
 import { type PixelData, resolveModeColor } from "../sprite/color-mode";
 import { celKey, getCel, type Sprite } from "../sprite/sprite";
 import type { PixelOp, PixelPatch } from "./op";
@@ -195,6 +196,28 @@ function draw(
             region.y + row,
             original[sourceRow * region.width + sourceColumn],
           );
+        }
+      }
+      return;
+    }
+    case "rotate": {
+      const region = requireRegion(sprite, op.type, op.rect);
+      const original = copyRegion(pixels, sprite.width, region);
+      const { grid, offset } = rotateScaleGrid(
+        { width: region.width, height: region.height, pixels: original },
+        op,
+      );
+      rasterRect(region, true, (x, y) => writer.set(x, y, 0));
+      for (let row = 0; row < grid.height; row++) {
+        for (let column = 0; column < grid.width; column++) {
+          const color = grid.pixels[row * grid.width + column];
+          if (color !== 0) {
+            writer.set(
+              region.x + offset.x + column,
+              region.y + offset.y + row,
+              color,
+            );
+          }
         }
       }
       return;
