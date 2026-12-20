@@ -117,6 +117,7 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
         target.layout,
         target.mergeDuplicates,
         target.splitLayers,
+        target.tileset,
       ]),
       structure.nextLayerNumber,
       structure.nextFrameNumber,

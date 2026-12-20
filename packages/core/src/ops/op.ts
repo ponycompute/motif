@@ -192,11 +192,22 @@ export type StructureOp =
    * 0 is always empty and cannot be set.
    */
   | { type: "set_tile"; tileset: string; tile?: number; pixels: number[] }
-  /** Puts tiles in a tilemap cel's grid; tile 0 empties a cell. */
+  /**
+   * Puts tiles in a tilemap cel's grid; tile 0 empties a cell. A tile can be placed
+   * flipped: `diagonal` swaps x and y first (square tiles only), so diagonal + flipX is a
+   * quarter turn clockwise.
+   */
   | {
       type: "set_tiles";
       target: CelTarget;
-      cells: { column: number; row: number; tile: number }[];
+      cells: {
+        column: number;
+        row: number;
+        tile: number;
+        flipX?: boolean;
+        flipY?: boolean;
+        diagonal?: boolean;
+      }[];
     }
   /**
    * Changes the canvas size. Every cel keeps its pixels, with the old canvas placed by

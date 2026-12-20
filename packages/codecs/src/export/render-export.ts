@@ -9,6 +9,7 @@ import { encodeAseprite } from "../aseprite/encode";
 import { encodeGif } from "../gif/encode";
 import { encodePng } from "../png/encode";
 import { buildSpriteSheet, scaleNearest } from "../spritesheet/sprite-sheet";
+import { buildTilesetSheet } from "../spritesheet/tileset-sheet";
 
 export interface ExportFile {
   /** Relative to the project root. */
@@ -84,6 +85,33 @@ export function renderExport(
           },
         ],
         summary: `${sheet.metadata.frames.length} ${target.splitLayers ? "layer cells" : "frames"} as a ${sheet.width}x${sheet.height} sprite sheet with frame data`,
+      };
+    }
+    case "tileset": {
+      const tileset =
+        sprite.tilesets.find((candidate) => candidate.id === target.tileset) ??
+        sprite.tilesets[0];
+      const sheet = buildTilesetSheet(sprite, tileset, {
+        columns: target.columns,
+        scale,
+        imageName: target.path.split("/").pop() ?? target.path,
+      });
+      const { tileCount } = sheet.metadata.tileset;
+      return {
+        target,
+        files: [
+          {
+            path: target.path,
+            bytes: encodePng(sheet.rgba, sheet.width, sheet.height),
+          },
+          {
+            path: `${target.path.slice(0, -4)}.json`,
+            bytes: new TextEncoder().encode(
+              `${JSON.stringify(sheet.metadata, null, 2)}\n`,
+            ),
+          },
+        ],
+        summary: `${tileCount} tile${tileCount === 1 ? "" : "s"} of tileset ${tileset.id} as a ${sheet.width}x${sheet.height} PNG, with ${sheet.metadata.tilemaps.length} tilemap grid${sheet.metadata.tilemaps.length === 1 ? "" : "s"} in the JSON`,
       };
     }
     case "aseprite": {

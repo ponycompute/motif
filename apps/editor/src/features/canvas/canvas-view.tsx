@@ -8,6 +8,8 @@ import {
   type Point,
   type Rect,
   type Sprite,
+  tileFlips,
+  tileId,
   tilesetOfLayer,
 } from "@motif/core";
 import type { Settings } from "@motif/session";
@@ -84,7 +86,7 @@ interface CanvasViewProps {
   onHover(hover: HoverInfo | null): void;
   /** The slice tool clicked a slice: open it for editing. */
   onEditSlice(name: string): void;
-  /** The tile the tile tool places on a tilemap layer; 0 clears. */
+  /** The grid cell the tile tool places on a tilemap layer: a tile and its flips; 0 clears. */
   selectedTile?: number;
   viewport: Viewport;
   settings: Settings;
@@ -512,14 +514,15 @@ export function CanvasView({
     if (drag?.kind === "tiles") {
       setPlacing([]);
       if (drag.cells.size > 0) {
-        client.submit(drag.tile === 0 ? "Clear tiles" : "Place tiles", [
+        client.submit(tileId(drag.tile) === 0 ? "Clear tiles" : "Place tiles", [
           {
             type: "set_tiles",
             target,
             cells: [...drag.cells.values()].map(([column, row]) => ({
               column,
               row,
-              tile: drag.tile,
+              tile: tileId(drag.tile),
+              ...tileFlips(drag.tile),
             })),
           },
         ]);

@@ -38,7 +38,10 @@ import {
   setTilemapGrid,
   syncTilemaps,
   type Tileset,
+  tileCell,
+  tileId,
   tilemapSize,
+  tilePixelIndex,
   tilesetOfLayer,
 } from "../sprite/tilemap";
 import { captureStructure, structuresEqual } from "../structure/structure";
@@ -703,7 +706,13 @@ function mutate(sprite: Sprite, op: StructureOp): void {
             `set_tiles: tileset "${tileset.id}" has tiles 0 to ${tileset.tiles.length - 1}; got ${cell.tile}.`,
           );
         }
-        grid[cell.row * columns + cell.column] = cell.tile;
+        if (cell.diagonal && tileset.tileWidth !== tileset.tileHeight) {
+          throw new MotifError(
+            "invalid_argument",
+            "set_tiles: only square tiles can be flipped diagonally or turned a quarter.",
+          );
+        }
+        grid[cell.row * columns + cell.column] = tileCell(cell.tile, cell);
       }
       setTilemapGrid(sprite, key, grid);
       return;
@@ -891,7 +900,8 @@ function drawIntoTiles(sprite: Sprite, key: CelKey, drawn: PixelPatch): void {
       const y = rect.y + row;
       const cell =
         Math.floor(y / tileHeight) * columns + Math.floor(x / tileWidth);
-      let tile = grid[cell];
+      const placed = grid[cell];
+      let tile = tileId(placed);
       if (tile === 0) {
         if (value === 0) {
           continue;
@@ -910,7 +920,15 @@ function drawIntoTiles(sprite: Sprite, key: CelKey, drawn: PixelPatch): void {
         tiles[tile] = tiles[tile].slice();
         copied.add(tile);
       }
-      tiles[tile][(y % tileHeight) * tileWidth + (x % tileWidth)] = value;
+      tiles[tile][
+        tilePixelIndex(
+          placed,
+          x % tileWidth,
+          y % tileHeight,
+          tileWidth,
+          tileHeight,
+        )
+      ] = value;
     }
   }
   replaceTileset(sprite, { ...tileset, tiles });

@@ -163,7 +163,7 @@ export function playOrder(
 
 /** Where `export` and `motif export` write the sprite in the user's project. */
 export interface ExportTarget {
-  format: "png" | "spritesheet" | "gif" | "aseprite";
+  format: "png" | "spritesheet" | "gif" | "aseprite" | "tileset";
   /**
    * Relative to the project root; ends in .png, .gif for "gif", or .aseprite or .ase for
    * "aseprite". Identifies the target.
@@ -175,7 +175,7 @@ export interface ExportTarget {
   tag?: string;
   /** png: the frame to write. Defaults to the first. */
   frame?: string;
-  /** spritesheet: frames per row. Defaults to one row. */
+  /** spritesheet and tileset: cells per row. Defaults to one row for a sheet. */
   columns?: number;
   /** spritesheet: cut each cell down to its drawn pixels. */
   trim?: boolean;
@@ -187,6 +187,8 @@ export interface ExportTarget {
   mergeDuplicates?: boolean;
   /** spritesheet: one cell per visible layer per frame. */
   splitLayers?: boolean;
+  /** tileset: which tileset ("T1"). Defaults to the first. */
+  tileset?: string;
 }
 
 export type CelKey = `${string}:${string}`;

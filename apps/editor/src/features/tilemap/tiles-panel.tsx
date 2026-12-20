@@ -1,7 +1,14 @@
 import type { Sprite, Tileset } from "@motif/core";
-import { Plus } from "lucide-react";
+import { FlipHorizontal2, FlipVertical2, Plus, RotateCw } from "lucide-react";
 import type { DocumentClient } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
+import {
+  flipShownX,
+  flipShownY,
+  orientationFor,
+  type TileOrientation,
+  turnShown,
+} from "./tile-orientation";
 import { TileThumbnail } from "./tile-thumbnail";
 
 /**
@@ -14,14 +21,22 @@ export function TilesPanel({
   tileset,
   selected,
   onSelect,
+  orientation,
+  onOrient,
 }: {
   client: DocumentClient;
   sprite: Sprite;
   tileset: Tileset;
   selected: number;
   onSelect(tile: number): void;
+  /** How the tile tool turns the tile it places. */
+  orientation: TileOrientation;
+  onOrient(orientation: TileOrientation): void;
 }) {
   const { tileWidth, tileHeight, tiles } = tileset;
+  const square = tileWidth === tileHeight;
+  // A quarter turn needs a square tile; a turned choice is dropped for other tilesets.
+  const shown = orientationFor(tileset, orientation);
   return (
     <section className="panel tiles-panel">
       <header className="panel-header">
@@ -72,6 +87,57 @@ export function TilesPanel({
           </button>
         ))}
       </div>
+      {selected > 0 && (
+        <div className="tile-placing-row">
+          <span
+            className="tile-placing-preview"
+            title="The tile as it will be placed"
+          >
+            <TileThumbnail
+              sprite={sprite}
+              tile={tiles[selected]}
+              width={tileWidth}
+              height={tileHeight}
+              orientation={shown}
+            />
+          </span>
+          <IconButton
+            icon={FlipHorizontal2}
+            label="Place flipped left to right"
+            size={14}
+            className="compact"
+            onClick={() => onOrient(flipShownX(shown))}
+          />
+          <IconButton
+            icon={FlipVertical2}
+            label="Place flipped top to bottom"
+            size={14}
+            className="compact"
+            onClick={() => onOrient(flipShownY(shown))}
+          />
+          <IconButton
+            icon={RotateCw}
+            label={
+              square
+                ? "Place turned a quarter clockwise"
+                : "Only square tiles can be turned"
+            }
+            size={14}
+            className="compact"
+            disabled={!square}
+            onClick={() => onOrient(turnShown(shown))}
+          />
+          {shown !== 0 && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => onOrient(0)}
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      )}
       <p className="hint">
         The tile tool (T) places the chosen tile, right click clears. Drawing on
         this layer edits its tiles everywhere they are placed.

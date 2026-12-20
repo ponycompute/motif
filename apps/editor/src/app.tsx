@@ -70,6 +70,7 @@ import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
 import { SliceDialog } from "./features/slices/slice-dialog";
+import { orientationFor } from "./features/tilemap/tile-orientation";
 import { TilesPanel } from "./features/tilemap/tiles-panel";
 import {
   type CelBlock,
@@ -147,6 +148,8 @@ export function App({
   } | null>(null);
   /** The tile the tile tool places on a tilemap layer. */
   const [selectedTile, setSelectedTile] = useState(1);
+  /** How the tile tool turns the tile it places, as flip flags. */
+  const [tileOrientation, setTileOrientation] = useState(0);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
   const clipboardRef = useRef<PixelGrid | null>(null);
   /** Cels copied from the timeline, and whether they, not pixels, were copied last. */
@@ -1005,7 +1008,13 @@ export function App({
           embedded={embedded}
           tileMode={tileMode}
           onEditSlice={setEditingSlice}
-          selectedTile={placedTile}
+          selectedTile={
+            placedTile === 0 || !activeTileset
+              ? placedTile
+              : (placedTile |
+                  orientationFor(activeTileset, tileOrientation)) >>>
+                0
+          }
         />
       ) : (
         <div className="canvas-area empty" ref={viewport.containerRef}>
@@ -1032,6 +1041,8 @@ export function App({
                 tileset={activeTileset}
                 selected={placedTile}
                 onSelect={setSelectedTile}
+                orientation={tileOrientation}
+                onOrient={setTileOrientation}
               />
             )}
           </>

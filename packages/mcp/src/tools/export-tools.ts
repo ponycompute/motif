@@ -40,13 +40,13 @@ export function registerExportTools(
       title: "Export to the project",
       description: [
         "Writes the sprite into the user's project as game-ready files, overwriting what is at the path.",
-        '"png" writes one frame. "spritesheet" writes the frames (all, or one tag\'s) in one PNG plus a .json beside it with frame rectangles, durations and tags, in the layout Aseprite exports and most engines read. "gif" writes a looping animated GIF to preview or share. "aseprite" writes the whole sprite (every layer, frame and tag, and the palette) as an .aseprite file to keep editing in Aseprite or other tools that open it.',
+        '"png" writes one frame. "spritesheet" writes the frames (all, or one tag\'s) in one PNG plus a .json beside it with frame rectangles, durations and tags, in the layout Aseprite exports and most engines read. "gif" writes a looping animated GIF to preview or share. "aseprite" writes the whole sprite (every layer, frame and tag, and the palette) as an .aseprite file to keep editing in Aseprite or other tools that open it. "tileset" writes a tileset\'s tiles in one PNG grid (tile n at cell n - 1) plus a .json with the tile size and every tilemap layer\'s grid of tile numbers, for building levels in an engine.',
         "Pass remember: true to save the export in the document, so that calling export with no arguments, or `motif export` in a terminal or build script, writes it again after later edits.",
         "Call with no arguments to re-run every remembered export. Pass a path and forget: true to stop remembering one.",
       ].join(" "),
       inputSchema: {
         format: z
-          .enum(["png", "spritesheet", "gif", "aseprite"])
+          .enum(["png", "spritesheet", "gif", "aseprite", "tileset"])
           .optional()
           .describe(
             "Leave out (with no path) to re-run the remembered exports.",
@@ -83,7 +83,7 @@ export function registerExportTools(
           .min(1)
           .optional()
           .describe(
-            "spritesheet only: frames per row. Defaults to a single row.",
+            "spritesheet: frames per row, defaulting to a single row. tileset: tiles per row, defaulting to a near-square grid.",
           ),
         trim: z
           .boolean()
@@ -118,6 +118,12 @@ export function registerExportTools(
           .describe(
             'spritesheet only: one cell per visible layer per frame, named "<sprite> (<layer>) <n>", for engines that animate layers separately.',
           ),
+        tileset: z
+          .string()
+          .optional()
+          .describe(
+            'tileset only: which tileset, such as "T1". Defaults to the first.',
+          ),
         remember: z
           .boolean()
           .optional()
@@ -140,6 +146,7 @@ export function registerExportTools(
       layout,
       mergeDuplicates,
       splitLayers,
+      tileset,
       remember,
       forget,
     }) =>
@@ -198,6 +205,7 @@ export function registerExportTools(
           layout,
           mergeDuplicates,
           splitLayers,
+          tileset,
         };
         const rendered = renderExport(sprite, requested);
         const lines = [await writeExport(files, rendered)];

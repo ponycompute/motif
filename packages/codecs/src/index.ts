@@ -50,3 +50,7 @@ export {
   type SpriteSheetOptions,
   scaleNearest,
 } from "./spritesheet/sprite-sheet";
+export {
+  buildTilesetSheet,
+  type TilesetSheet,
+} from "./spritesheet/tileset-sheet";

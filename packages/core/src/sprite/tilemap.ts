@@ -21,6 +21,80 @@ export interface Tileset {
   tiles: number[][];
 }
 
+/**
+ * A grid cell is a tile number with flip flags in its top bits, laid out as .aseprite
+ * files store them. The diagonal flip swaps x and y (square tiles only) and applies first,
+ * then the x flip, then the y flip: a quarter turn clockwise is diagonal + x.
+ */
+export const TILE_ID_MASK = 0x1fffffff;
+export const TILE_FLIP_X = 0x20000000;
+export const TILE_FLIP_Y = 0x40000000;
+export const TILE_FLIP_DIAGONAL = 0x80000000;
+
+export interface TileFlips {
+  flipX?: boolean;
+  flipY?: boolean;
+  diagonal?: boolean;
+}
+
+/** The tile number of a grid cell, without its flips. */
+export function tileId(cell: number): number {
+  return cell & TILE_ID_MASK;
+}
+
+export function tileFlips(cell: number): Required<TileFlips> {
+  return {
+    flipX: (cell & TILE_FLIP_X) !== 0,
+    flipY: (cell & TILE_FLIP_Y) !== 0,
+    diagonal: (cell & TILE_FLIP_DIAGONAL) !== 0,
+  };
+}
+
+/** A grid cell for this tile turned this way. */
+export function tileCell(tile: number, flips: TileFlips = {}): number {
+  return (
+    (tile |
+      (flips.flipX ? TILE_FLIP_X : 0) |
+      (flips.flipY ? TILE_FLIP_Y : 0) |
+      (flips.diagonal ? TILE_FLIP_DIAGONAL : 0)) >>>
+    0
+  );
+}
+
+/**
+ * Which pixel of the stored tile shows at (column, row) of a placed cell, as an index into
+ * the tile's pixels.
+ */
+export function tilePixelIndex(
+  cell: number,
+  column: number,
+  row: number,
+  tileWidth: number,
+  tileHeight: number,
+): number {
+  let x = column;
+  let y = row;
+  // Undo the flips in reverse order: y, then x, then the diagonal.
+  if ((cell & TILE_FLIP_Y) !== 0) {
+    y = tileHeight - 1 - y;
+  }
+  if ((cell & TILE_FLIP_X) !== 0) {
+    x = tileWidth - 1 - x;
+  }
+  if ((cell & TILE_FLIP_DIAGONAL) !== 0 && tileWidth === tileHeight) {
+    [x, y] = [y, x];
+  }
+  return y * tileWidth + x;
+}
+
+/** Flip flags to try when matching pixels to tiles, plain first. */
+function flipVariants(square: boolean): number[] {
+  const plain = [0, TILE_FLIP_X, TILE_FLIP_Y, TILE_FLIP_X | TILE_FLIP_Y];
+  return square
+    ? [...plain, ...plain.map((flags) => (flags | TILE_FLIP_DIAGONAL) >>> 0)]
+    : plain;
+}
+
 export const MAX_TILESETS = 16;
 export const MAX_TILES = 1024;
 export const MAX_TILE_SIZE = 256;
@@ -79,7 +153,8 @@ export function renderTilemap(
   const pixels = blankPixels(sprite.colorMode, sprite.width * sprite.height);
   const { columns } = tilemapSize(sprite, tileset);
   const { tileWidth, tileHeight } = tileset;
-  grid.forEach((tileIndex, cell) => {
+  grid.forEach((value, cell) => {
+    const tileIndex = tileId(value);
     const tile = tileset.tiles[tileIndex];
     if (tileIndex === 0 || !tile) {
       return;
@@ -93,7 +168,7 @@ export function renderTilemap(
         column++
       ) {
         pixels[(top + row) * sprite.width + left + column] =
-          tile[row * tileWidth + column];
+          tile[tilePixelIndex(value, column, row, tileWidth, tileHeight)];
       }
     }
   });
@@ -125,9 +200,34 @@ function tileKey(tile: readonly number[]): string {
   return tile.join(",");
 }
 
+/** The cell that shows `cut` using a known tile, plain if possible, else flipped. */
+function matchTile(
+  cut: readonly number[],
+  known: ReadonlyMap<string, number>,
+  tileset: Pick<Tileset, "tileWidth" | "tileHeight">,
+): number | undefined {
+  const { tileWidth, tileHeight } = tileset;
+  for (const flags of flipVariants(tileWidth === tileHeight)) {
+    // The stored tile that, placed with these flips, shows `cut`.
+    const stored = new Array<number>(cut.length);
+    for (let row = 0; row < tileHeight; row++) {
+      for (let column = 0; column < tileWidth; column++) {
+        stored[tilePixelIndex(flags, column, row, tileWidth, tileHeight)] =
+          cut[row * tileWidth + column];
+      }
+    }
+    const index = known.get(tileKey(stored));
+    if (index !== undefined) {
+      return (index | flags) >>> 0;
+    }
+  }
+  return undefined;
+}
+
 /**
- * Cuts pixels into tiles: each cell becomes the first tile that looks the same, or a new
- * tile appended to `tileset.tiles` (which this replaces), or 0 when it is empty.
+ * Cuts pixels into tiles: each cell becomes the first tile that looks the same, plain or
+ * flipped, or a new tile appended to `tileset.tiles` (which this replaces), or 0 when it
+ * is empty.
  */
 export function deriveTilemap(
   sprite: Pick<Sprite, "width" | "height">,
@@ -157,14 +257,14 @@ export function deriveTilemap(
         grid.push(0);
         continue;
       }
-      const key = tileKey(tile);
-      let index = known.get(key);
-      if (index === undefined) {
-        index = tiles.length;
-        tiles.push(tile);
-        known.set(key, index);
+      const match = matchTile(tile, known, tileset);
+      if (match !== undefined) {
+        grid.push(match);
+        continue;
       }
-      grid.push(index);
+      known.set(tileKey(tile), tiles.length);
+      grid.push(tiles.length);
+      tiles.push(tile);
     }
   }
   tileset.tiles = tiles;
@@ -267,8 +367,8 @@ export function tilesInUse(sprite: Sprite, tilesetId: string): Set<number> {
       continue;
     }
     for (const frame of sprite.frames) {
-      for (const tile of sprite.tilemaps[`${layer.id}:${frame.id}`] ?? []) {
-        used.add(tile);
+      for (const cell of sprite.tilemaps[`${layer.id}:${frame.id}`] ?? []) {
+        used.add(tileId(cell));
       }
     }
   }
