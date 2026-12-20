@@ -125,7 +125,7 @@ export function pasteCelOps(
   }
   block.rows.forEach((row, rowIndex) => {
     const layer = sprite.layers[at.layer - rowIndex];
-    if (!layer) {
+    if (!layer || layer.group) {
       return;
     }
     row.forEach((pixels, column) => {

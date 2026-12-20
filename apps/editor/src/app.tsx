@@ -127,7 +127,7 @@ export function App({
   // A selection can outlive what it points at: an agent may delete the layer or frame.
   const activeLayer =
     sprite?.layers.find((layer) => layer.id === selectedLayer)?.id ??
-    sprite?.layers[sprite.layers.length - 1]?.id ??
+    [...(sprite?.layers ?? [])].reverse().find((layer) => !layer.group)?.id ??
     "";
   const activeFrame =
     sprite?.frames.find((frame) => frame.id === selectedFrame)?.id ??

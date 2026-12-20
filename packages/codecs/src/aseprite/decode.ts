@@ -1,5 +1,7 @@
 import {
+  type BlendMode,
   DEFAULT_FRAME_DURATION_MS,
+  BLEND_MODES as MOTIF_BLEND_MODES,
   MotifError,
   type TagDirection,
 } from "@motif/core";
@@ -10,7 +12,7 @@ import {
   type DraftLayer,
   type DraftTag,
 } from "../import/build-sprite";
-import { flattenGroups, type LayerNode } from "../import/layer-tree";
+import { type LayerNode, nestLayers } from "../import/layer-tree";
 import { placeImage, placeRgba, type RgbaPatch } from "../import/rgba-patch";
 import type { ImportOptions, ImportResult } from "../import/types";
 import { ImportWarnings } from "../import/warnings";
@@ -52,27 +54,7 @@ const TILESET_HAS_EXTERNAL_LINK = 1;
 const TILESET_HAS_TILES = 2;
 const TILESET_ZERO_IS_EMPTY = 4;
 
-const BLEND_MODES = [
-  "Normal",
-  "Multiply",
-  "Screen",
-  "Overlay",
-  "Darken",
-  "Lighten",
-  "Color Dodge",
-  "Color Burn",
-  "Hard Light",
-  "Soft Light",
-  "Difference",
-  "Exclusion",
-  "Hue",
-  "Saturation",
-  "Color",
-  "Luminosity",
-  "Addition",
-  "Subtract",
-  "Divide",
-];
+// Motif's BLEND_MODES list the blend modes in the file format's numbering, normal = 0.
 const TAG_DIRECTIONS = ["forward", "reverse", "ping-pong", "reverse ping-pong"];
 
 /** Larger cels are refused rather than allocated; Motif canvases are at most 1024x1024. */
@@ -736,22 +718,24 @@ function canImportLayer(
   return true;
 }
 
-function warnBlendMode(
+/** The layer's blend mode; a group's counts only where the file says group blending is valid. */
+function blendModeOf(
   file: AseFile,
   layer: AseLayer,
   warnings: ImportWarnings,
-): void {
+): BlendMode {
   const isGroup = layer.type === LAYER_GROUP;
-  if (
-    layer.blendMode === 0 ||
-    (isGroup && (file.header.flags & HEADER_GROUP_OPACITY_VALID) === 0)
-  ) {
-    return;
+  if (isGroup && (file.header.flags & HEADER_GROUP_OPACITY_VALID) === 0) {
+    return "normal";
   }
-  const mode = BLEND_MODES[layer.blendMode] ?? `number ${layer.blendMode}`;
-  warnings.add(
-    `${isGroup ? "Group" : "Layer"} "${layer.name}" uses the ${mode} blend mode; Motif only blends normally, so it was imported with normal blending.`,
-  );
+  const mode = MOTIF_BLEND_MODES[layer.blendMode];
+  if (!mode) {
+    warnings.add(
+      `${isGroup ? "Group" : "Layer"} "${layer.name}" uses blend mode number ${layer.blendMode}, which Motif does not know, so it was imported with normal blending.`,
+    );
+    return "normal";
+  }
+  return mode;
 }
 
 function draftCels(
@@ -847,27 +831,20 @@ export function decodeAseprite(
     );
   }
 
-  const flat = flattenGroups(
-    layerNodes(file),
-    (index) => {
-      const layer = file.layers[index];
-      const keep = canImportLayer(file, layer, warnings);
-      if (keep) {
-        warnBlendMode(file, layer, warnings);
-      }
-      return keep;
-    },
-    warnings,
+  const nested = nestLayers(layerNodes(file), (index) =>
+    canImportLayer(file, file.layers[index], warnings),
   );
-  for (const layer of file.layers) {
-    if (layer.type === LAYER_GROUP) {
-      warnBlendMode(file, layer, warnings);
-    }
-  }
   const decoder = new CelDecoder(file, warnings);
-  const layers: DraftLayer[] = [...flat].map(([index, layer]) => ({
-    ...layer,
-    cels: draftCels(file, index, layer.name, decoder, warnings),
+  const layers: DraftLayer[] = nested.map((layer) => ({
+    name: layer.name,
+    visible: layer.visible,
+    opacity: layer.opacity,
+    blendMode: blendModeOf(file, file.layers[layer.node], warnings),
+    ...(layer.isGroup ? { group: true } : {}),
+    ...(layer.parent >= 0 ? { parent: layer.parent } : {}),
+    cels: layer.isGroup
+      ? file.frames.map(() => undefined)
+      : draftCels(file, layer.node, layer.name, decoder, warnings),
   }));
 
   // An indexed file's palette order matters to its author; the transparent index becomes 0.

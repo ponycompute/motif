@@ -54,6 +54,9 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
         layer.name,
         layer.visible,
         layer.opacity,
+        layer.blendMode ?? "normal",
+        layer.group ?? false,
+        layer.parent ?? null,
       ]),
       structure.frames.map((frame) => [frame.id, frame.durationMs]),
       structure.tags.map((tag) => [

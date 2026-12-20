@@ -5,6 +5,7 @@ import {
   compositedLayers,
   flattenFrameReference,
   flattenIntoWasm,
+  usesLayerCompositing,
 } from "./flatten";
 
 /** One frame to draw faintly: its alpha scaled by `weight`, its colour pulled toward `tint`. */
@@ -40,7 +41,7 @@ function composeInWasm(
   tintStrength: number,
 ): Uint8ClampedArray | null {
   const core = coreWasm();
-  if (!core) {
+  if (!core || usesLayerCompositing(sprite)) {
     return null;
   }
   const pixelCount = sprite.width * sprite.height;

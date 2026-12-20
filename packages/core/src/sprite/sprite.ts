@@ -12,12 +12,67 @@ export interface Palette {
   colors: string[];
 }
 
+/** How a layer's colours mix with what is under it. Absent means normal. */
+export type BlendMode =
+  | "normal"
+  | "multiply"
+  | "screen"
+  | "overlay"
+  | "darken"
+  | "lighten"
+  | "color_dodge"
+  | "color_burn"
+  | "hard_light"
+  | "soft_light"
+  | "difference"
+  | "exclusion"
+  | "hue"
+  | "saturation"
+  | "color"
+  | "luminosity"
+  | "addition"
+  | "subtract"
+  | "divide";
+
+export const BLEND_MODES: readonly BlendMode[] = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color_dodge",
+  "color_burn",
+  "hard_light",
+  "soft_light",
+  "difference",
+  "exclusion",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+  "addition",
+  "subtract",
+  "divide",
+];
+
 export interface Layer {
   id: string;
   name: string;
   visible: boolean;
   /** 0 to 1. */
   opacity: number;
+  /** Absent means normal. */
+  blendMode?: BlendMode;
+  /**
+   * A group holds the layers listed directly under it whose `parent` is its id, and has no
+   * cels of its own. Its visibility and opacity apply to everything in it. With normal
+   * blending its layers blend straight onto what is below; with another blend mode they are
+   * composited together first, then blended as one image.
+   */
+  group?: boolean;
+  /** The group this layer is in; absent at the top level. */
+  parent?: string;
 }
 
 export interface Frame {
@@ -206,6 +261,15 @@ export function getCel(sprite: Sprite, target: CelTarget): Cel {
     );
   }
   const cel = sprite.cels.get(celKey(target));
+  if (
+    !cel &&
+    sprite.layers.some((layer) => layer.id === target.layer && layer.group)
+  ) {
+    throw new MotifError(
+      "invalid_argument",
+      `Layer "${target.layer}" is a group, which holds layers and has no pixels of its own. Draw on a layer inside it.`,
+    );
+  }
   if (!cel) {
     throw new MotifError(
       "cel_not_found",

@@ -65,12 +65,22 @@ export {
   restoreCels,
 } from "./sprite/cel-links";
 export {
+  ancestorsOf,
+  isLayerShown,
+  layerBlock,
+  layerDepth,
+  layerStep,
+  validateLayerTree,
+} from "./sprite/layer-tree";
+export {
   anchorOffset,
   CANVAS_ANCHORS,
   type CanvasAnchor,
   resizePixels,
 } from "./sprite/resize";
 export {
+  BLEND_MODES,
+  type BlendMode,
   type Cel,
   type CelKey,
   type CelTarget,
