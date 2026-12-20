@@ -131,7 +131,7 @@ export function registerImportTools(
     {
       title: "Open an Aseprite, Pixelorama, PNG or GIF file",
       description: [
-        "Replaces the document with a sprite read from a file in the project. The current drawing and its history are discarded, so confirm with the user first if they have unsaved work. Anything that could not be carried over exactly is listed in the reply.",
+        "Opens a sprite read from a file in the project. Where the editor has tabs it opens in a new tab in front and the other documents stay as they are; otherwise it replaces the document and its history, so confirm with the user first if they have unsaved work. Anything that could not be carried over exactly is listed in the reply.",
         ".aseprite, .ase and .pxo files bring their layers, frames, durations, tags and palette.",
         "A .png is one image on one layer. To open it as a sprite sheet, with one frame per cell, give frameWidth and frameHeight. A sheet with a .json of frame data beside it (as Aseprite, Motif's own export and most packers write) is cut by that data without being asked, which also brings frame durations and tags; frameData names such a file kept elsewhere. A .gif, or an animated .png, opens as an animation: one layer, one frame per frame of the file, with its durations.",
         "restoreGrid: true is for a PNG or GIF that shows pixel art drawn larger than its pixels, such as an AI-generated image or an upscaled screenshot, where each art pixel is a blurry, uneven block of screen pixels. Motif finds the grid and opens the art at one pixel per art pixel, with similar colours merged. If you know the art's size, give pixelSize or targetWidth and targetHeight; otherwise it is found. For an animation laid out as a sheet, also give frameWidth and frameHeight in the image's own pixels: every frame then shares one grid and palette, and targetWidth and targetHeight mean one frame's size. A GIF or animated PNG is restored the same way, its frames sharing one grid and palette, with no frame size needed.",
@@ -255,11 +255,14 @@ export function registerImportTools(
             : await sheetSlicing(files, path, sheet);
         const result = importFile(path, bytes, cut?.slicing, restore);
         const { sprite, warnings } = result;
-        session.reset(sprite);
+        const tab = options.documents?.open(sprite);
+        if (!tab) {
+          session.reset(sprite);
+        }
         const restoredText = restoredLine(path, result);
         const lines = [
           ...(restoredText ? [restoredText] : []),
-          `Opened ${path}${cut ? `, cut into frames by ${cut.from}` : ""}: ${sprite.width}x${sprite.height}, ${sprite.layers.length} layers, ${sprite.frames.length} frames, ${sprite.tags.length} tags, ${sprite.palette.colors.length - 1} colours. Call get_document for the details.`,
+          `Opened ${path}${tab ? ` in a new tab, ${tab}` : ""}${cut ? `, cut into frames by ${cut.from}` : ""}: ${sprite.width}x${sprite.height}, ${sprite.layers.length} layers, ${sprite.frames.length} frames, ${sprite.tags.length} tags, ${sprite.palette.colors.length - 1} colours. Call get_document for the details.`,
         ];
         if (warnings.length > 0) {
           lines.push(

@@ -11,7 +11,7 @@ import {
   deserializeSprite,
   type Sprite,
 } from "@motif/core";
-import { createSession } from "@motif/session";
+import { createWorkspace } from "@motif/session";
 import { WebSocketServer } from "ws";
 import { createChatHost } from "../chat/chat-host";
 import { createAgentLauncher } from "../chat/launch-agent";
@@ -119,11 +119,17 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
   const files = createProjectFiles(options.projectDirectory);
   const editorDirectory = options.editorDirectory ?? findEditorDirectory();
 
-  const saved = await files.loadDocument();
-  const session = createSession({
-    sprite: saved ? deserializeSprite(saved) : defaultSprite(),
+  const saved = await files.loadWorkspace();
+  const workspace = createWorkspace({
+    documents: saved.documents.map(({ id, document }) => ({
+      id,
+      sprite: deserializeSprite(document),
+    })),
+    active: saved.active ?? undefined,
+    blank: defaultSprite,
   });
-  const saveNow = startAutosave(session, files, (error) =>
+  const { session } = workspace;
+  const saveNow = startAutosave(workspace, files, (error) =>
     log(`Autosave failed: ${String(error)}`),
   );
 
@@ -175,7 +181,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     ],
     log,
   });
-  const sockets = createEditorSockets(session, {
+  const sockets = createEditorSockets(workspace, {
     version: VERSION,
     projectDirectory,
     settings,
@@ -276,7 +282,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
 
   port = await listen(server, options.port ?? DEFAULT_PORT);
   editorUrl = `http://127.0.0.1:${port}/?token=${token}`;
-  mcp = createMcpEndpoint(session, editorUrl, fileAccess);
+  mcp = createMcpEndpoint(workspace, editorUrl, fileAccess);
   await files.writeDaemon({ pid: process.pid, port, token });
 
   return {

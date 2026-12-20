@@ -42,7 +42,7 @@ test("writes every remembered export without a daemon", () =>
       },
     ]);
     const project = createProjectFiles(directory);
-    await project.saveDocument(serializeSprite(sprite));
+    await project.addDocument(serializeSprite(sprite));
 
     const lines = await runExports(
       project,
@@ -67,12 +67,12 @@ test("explains what to do when there is no document or nothing remembered", () =
     await expect(runExports(project, files, [])).rejects.toThrow(
       "There is no Motif document",
     );
-    await project.saveDocument(
+    await project.addDocument(
       serializeSprite(
         createSprite({ id: "s", name: "x", width: 1, height: 1, palette: [] }),
       ),
     );
     await expect(runExports(project, files, [])).rejects.toThrow(
-      "remembers no exports",
+      "No document remembers an export",
     );
   }));

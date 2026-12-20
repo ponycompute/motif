@@ -24,6 +24,24 @@ export function EditorTab({
   return (
     <>
       <section className="settings-section">
+        <h3>Appearance</h3>
+        <SettingRow
+          label="Theme"
+          hint="System follows your computer's light or dark mode."
+        >
+          <Segmented
+            label="Theme"
+            value={editor.theme}
+            options={[
+              { value: "system", label: "System" },
+              { value: "light", label: "Light" },
+              { value: "dark", label: "Dark" },
+            ]}
+            onChange={(theme) => set({ editor: { theme } })}
+          />
+        </SettingRow>
+      </section>
+      <section className="settings-section">
         <h3>Canvas</h3>
         <SettingRow
           label="Pixel grid"

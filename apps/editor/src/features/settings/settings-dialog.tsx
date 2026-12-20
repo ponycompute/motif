@@ -1,15 +1,15 @@
 import type { Sprite } from "@motif/core";
+import { useState } from "react";
+import type { DocumentClient, DocumentState } from "../session/document-client";
+import { Dialog } from "../ui/dialog";
 import {
   Bot,
   FolderCog,
   Info,
-  type LucideIcon,
+  type PixelIcon,
   SlidersHorizontal,
   X,
-} from "lucide-react";
-import { useState } from "react";
-import type { DocumentClient, DocumentState } from "../session/document-client";
-import { Dialog } from "../ui/dialog";
+} from "../ui/pixel-icons";
 import { AboutTab } from "./about-tab";
 import { AgentsTab } from "./agents-tab";
 import { EditorTab } from "./editor-tab";
@@ -17,7 +17,7 @@ import { ProjectTab } from "./project-tab";
 
 type Tab = "editor" | "agents" | "project" | "about";
 
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+const TABS: { id: Tab; label: string; icon: PixelIcon }[] = [
   { id: "editor", label: "Editor", icon: SlidersHorizontal },
   { id: "agents", label: "Agents", icon: Bot },
   { id: "project", label: "Project", icon: FolderCog },
@@ -66,7 +66,7 @@ export function SettingsDialog({
               aria-current={tab === id ? "page" : undefined}
               onClick={() => choose(id)}
             >
-              <Icon size={15} strokeWidth={1.75} aria-hidden />
+              <Icon size={15} aria-hidden />
               {label}
             </button>
           ))}

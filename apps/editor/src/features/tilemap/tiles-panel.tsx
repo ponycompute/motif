@@ -1,7 +1,12 @@
 import type { Sprite, Tileset } from "@motif/core";
-import { FlipHorizontal2, FlipVertical2, Plus, RotateCw } from "lucide-react";
 import type { DocumentClient } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
+import {
+  FlipHorizontal2,
+  FlipVertical2,
+  Plus,
+  RotateCw,
+} from "../ui/pixel-icons";
 import {
   flipShownX,
   flipShownY,

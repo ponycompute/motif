@@ -1,9 +1,9 @@
-import { ArrowLeftRight } from "lucide-react";
 import {
   type ColorSpace,
   colorHex,
   colorLabel,
 } from "../palette/sprite-colors";
+import { ArrowLeftRight } from "../ui/pixel-icons";
 import { TOOLS, type Tool } from "./tools";
 
 interface ToolRailProps {
@@ -57,7 +57,7 @@ export function ToolRail({
           title={`${label} (${key})\n${hint}`}
           onClick={() => onToolChange(id)}
         >
-          <Icon size={18} strokeWidth={1.75} aria-hidden />
+          <Icon size={24} aria-hidden />
         </button>
       ))}
       <div className="rail-colors">
@@ -80,7 +80,7 @@ export function ToolRail({
           title="Swap primary and secondary (X)"
           onClick={onSwap}
         >
-          <ArrowLeftRight size={11} aria-hidden />
+          <ArrowLeftRight size={12} aria-hidden />
         </button>
       </div>
     </nav>

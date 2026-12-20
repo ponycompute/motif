@@ -51,6 +51,7 @@ import {
 import { ditherHit, gradientColor, shadeColor } from "../tools/ink";
 import { insideCanvas, linePoints } from "../tools/shapes";
 import { isSelectTool, strokeLabel, type Tool } from "../tools/tools";
+import { AgentCursors } from "./agent-cursors";
 import { composeOnion } from "./onion";
 import { SliceOverlay } from "./slice-overlay";
 import type { Viewport } from "./use-viewport";
@@ -879,7 +880,6 @@ export function CanvasView({
     tool !== "tile" &&
     playingFrame === null;
   const gridVisible = editor.showGrid && scale >= MIN_GRID_SCALE;
-  const flash = state.remoteChange;
   const box = (rect: Rect) => ({
     left: rect.x * scale,
     top: rect.y * scale,
@@ -1018,15 +1018,7 @@ export function CanvasView({
             active={tool === "slice"}
           />
         )}
-        {flash && (
-          <div
-            key={flash.seq}
-            className="remote-change"
-            style={box(flash.rect)}
-          >
-            <span>{flash.actorName}</span>
-          </div>
-        )}
+        <AgentCursors change={state.remoteChange} scale={scale} />
       </div>
     </div>
   );

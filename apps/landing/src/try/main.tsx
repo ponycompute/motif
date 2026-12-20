@@ -5,7 +5,7 @@ import { createDocumentClient } from "@motif/editor/document-client";
 import {
   AGENT_NAMES,
   createEditorSockets,
-  createSession,
+  createWorkspace,
   DEFAULT_SETTINGS,
   type EditorContext,
   mergeSettings,
@@ -63,8 +63,12 @@ const context: EditorContext = {
   importFile,
 };
 
-const session = createSession({ sprite: blankDemoSprite() });
-const editors = createEditorSockets(session, context);
+const workspace = createWorkspace({
+  documents: [{ id: "D1", sprite: blankDemoSprite() }],
+  blank: blankDemoSprite,
+});
+const { session } = workspace;
+const editors = createEditorSockets(workspace, context);
 const client = createDocumentClient({
   createSocket: () => connectLocally(editors),
 });

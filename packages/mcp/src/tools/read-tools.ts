@@ -152,7 +152,7 @@ export function registerReadTools(
     {
       title: "New sprite",
       description:
-        "Replaces the whole document with an empty sprite of the given size and palette. The current drawing and its history are discarded, so only use it to start something new.",
+        "Starts an empty sprite of the given size and palette. Where the editor has tabs it opens in a new tab in front, and the other documents stay as they are; otherwise it replaces the document and its history.",
       inputSchema: {
         name: z.string().min(1).max(80).optional(),
         width: z.number().int().min(1).max(MAX_SPRITE_SIZE),
@@ -175,18 +175,22 @@ export function registerReadTools(
     },
     ({ name, width, height, palette, colorMode }) =>
       respond(() => {
-        session.reset(
-          createSprite({
-            id: crypto.randomUUID(),
-            name: name ?? "Untitled",
-            width,
-            height,
-            palette,
-            colorMode,
-          }),
-        );
+        const sprite = createSprite({
+          id: crypto.randomUUID(),
+          name: name ?? "Untitled",
+          width,
+          height,
+          palette,
+          colorMode,
+        });
+        const tab = options.documents
+          ? ` in a new tab, ${options.documents.open(sprite)}`
+          : "";
+        if (!options.documents) {
+          session.reset(sprite);
+        }
         return text(
-          `Created an empty ${width}x${height} sprite with ${palette.length} colours (indices 1..${palette.length}).`,
+          `Created an empty ${width}x${height} sprite${tab} with ${palette.length} colours (indices 1..${palette.length}).`,
         );
       }),
   );

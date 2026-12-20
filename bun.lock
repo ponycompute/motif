@@ -32,7 +32,7 @@
     },
     "apps/desktop": {
       "name": "@motif/desktop",
-      "version": "0.1.0",
+      "version": "0.1.4",
       "devDependencies": {
         "@motif/cli": "workspace:*",
         "@motif/codecs": "workspace:*",
@@ -47,10 +47,11 @@
       "name": "@motif/editor",
       "version": "0.0.0",
       "dependencies": {
+        "@fontsource/pixelify-sans": "^5.3.1",
+        "@fontsource/silkscreen": "^5.3.1",
         "@lobehub/icons-static-svg": "^1.106.0",
         "@motif/core": "workspace:*",
         "@motif/session": "workspace:*",
-        "lucide-react": "^1.81.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
@@ -250,6 +251,10 @@
     "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.0", "", {}, "sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA=="],
 
     "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.0", "", {}, "sha512-vBbuwDEo9AkrqADMXOrlAR3DFcJi4/JxeuU43FoiQERnNwsfXNnvxvReZG02cQKmyk4DZkZdBZX3oTDvy2zBAw=="],
+
+    "@fontsource/pixelify-sans": ["@fontsource/pixelify-sans@5.3.1", "", {}, "sha512-K0LXKpITSpGAGUhmIDyfyKG0ooPwqeunFn871emxD98YwWGIPWBMmfPwjObnbShxSQeq56BNvYP/ZGgUXPWtKA=="],
+
+    "@fontsource/silkscreen": ["@fontsource/silkscreen@5.3.1", "", {}, "sha512-NsQhXTDd00V2kmK4QdQs5SQBg6zM2aUM67yp5V2fBAiE95yYO5yR7WMJj7rC/N5tyCesZdzJBzWvcQcgvxFGXw=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 

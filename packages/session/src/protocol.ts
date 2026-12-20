@@ -22,6 +22,7 @@ import {
 import { z } from "zod";
 import { CHAT_AGENTS, type ChatEvent, MAX_CHAT_MESSAGE_LENGTH } from "./chat";
 import { type Settings, settingsPatchSchema } from "./settings";
+import type { DocumentInfo } from "./workspace";
 
 /** The coding agents Motif can connect, by the name `motif install` takes. */
 export const AGENT_NAMES = ["claude", "cursor", "codex", "gemini"] as const;
@@ -258,7 +259,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("undo") }),
   z.object({ type: z.literal("redo") }),
   z.object({ type: z.literal("revert"), transactionId: z.string() }),
-  /** Replaces the document with an .aseprite, .ase, .pxo or .png file the user picked. */
+  /** Opens an .aseprite, .ase, .pxo or .png file the user picked, in a new tab. */
   z.object({
     type: z.literal("open_file"),
     name: z.string().min(1).max(255),
@@ -269,18 +270,22 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     /** For a PNG that is pixel art drawn larger, such as an AI-generated image. */
     restore: gridRestore.optional(),
   }),
-  /** Replaces the document with an empty sprite, after the user agreed to lose the current one. */
+  /** Opens an empty sprite in a new tab. */
   z.object({
     type: z.literal("new_sprite"),
     name: name.optional(),
     width: canvasSide,
     height: canvasSide,
-    /** Keep the current palette rather than starting from the default one. */
+    /** Take the current tab's palette rather than starting from the default one. */
     keepPalette: z.boolean(),
     frameMs: z.number().int().min(1).max(60_000).optional(),
     /** Indexed when left out. */
     colorMode: z.enum(COLOR_MODES as [ColorMode, ...ColorMode[]]).optional(),
   }),
+  /** Brings another open document to the front, for every editor and agent. */
+  z.object({ type: z.literal("switch_document"), id: z.string().max(16) }),
+  /** Closes a tab; its drawing is discarded. */
+  z.object({ type: z.literal("close_document"), id: z.string().max(16) }),
   /** Changes the user's settings; every editor of this daemon gets the result. */
   z.object({ type: z.literal("update_settings"), patch: settingsPatchSchema }),
   /** Asks which agents this project is connected to. */
@@ -393,6 +398,8 @@ export type ServerMessage =
       /** This daemon can run an agent chat. */
       chat: boolean;
     }
+  /** The open documents, in tab order, and the one in front. Sent on connect and on change. */
+  | { type: "tabs"; documents: DocumentInfo[]; active: string }
   | { type: "settings"; settings: Settings }
   | { type: "agent_status"; status: AgentStatusReport }
   | {
@@ -404,7 +411,7 @@ export type ServerMessage =
     }
   /** The remembered exports were written; one line per export. */
   | { type: "exported"; lines: string[] }
-  /** A file this client asked to open replaced the document. The new snapshot arrives just before it. */
+  /** A file this client asked to open is in a new tab. Its snapshot arrives just before this. */
   | { type: "opened"; name: string; warnings: string[] }
   | { type: "chat"; event: ChatEvent }
   /** The submission was valid but changed nothing. */

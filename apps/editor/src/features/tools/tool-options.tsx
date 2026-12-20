@@ -1,3 +1,5 @@
+import type { Transform } from "../selection/floating";
+import { IconButton } from "../ui/icon-button";
 import {
   Circle,
   FlipHorizontal2,
@@ -8,9 +10,7 @@ import {
   RotateCw,
   Scaling,
   Square,
-} from "lucide-react";
-import type { Transform } from "../selection/floating";
-import { IconButton } from "../ui/icon-button";
+} from "../ui/pixel-icons";
 import {
   type BrushOptions,
   clampBrushSize,

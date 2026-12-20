@@ -8,15 +8,12 @@ import { ColorModeSelect } from "./color-mode-select";
 const PRESETS = [16, 24, 32, 48, 64, 128, 256];
 
 interface NewSpriteDialogProps {
-  /** Something has been drawn, so starting over loses it. */
-  hasWork: boolean;
   defaults: Settings["defaults"];
   onCreate(options: NewSpriteOptions): void;
   onClose(): void;
 }
 
 export function NewSpriteDialog({
-  hasWork,
   defaults,
   onCreate,
   onClose,
@@ -96,13 +93,6 @@ export function NewSpriteDialog({
           />
           Keep the current palette
         </label>
-        {hasWork && (
-          <p className="warning">
-            This replaces the current drawing and its history, for you and any
-            connected agent. To keep the drawing, change the canvas size
-            instead.
-          </p>
-        )}
         {!valid && (
           <p className="warning">
             Width and height go from 1 to {MAX_SPRITE_SIZE}.

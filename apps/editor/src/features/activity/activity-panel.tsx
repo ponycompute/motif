@@ -1,6 +1,6 @@
 import { agentBrand, type TransactionSummary } from "@motif/session";
-import { Bot, RotateCcw, User } from "lucide-react";
 import type { ReactNode } from "react";
+import { Bot, RotateCcw, User } from "../ui/pixel-icons";
 import { AgentIcon } from "./agent-icon";
 
 interface ActivityPanelProps {
@@ -46,7 +46,7 @@ export function ActivityPanel({ history, onRevert, tabs }: ActivityPanelProps) {
       </header>
       {edits.length === 0 ? (
         <div className="empty-state">
-          <Bot size={22} strokeWidth={1.5} aria-hidden />
+          <Bot size={22} aria-hidden />
           <p>
             Nothing yet. Draw on the canvas, or ask your coding agent to draw
             something. Its edits show up here as it makes them, and you can
@@ -72,7 +72,7 @@ export function ActivityPanel({ history, onRevert, tabs }: ActivityPanelProps) {
                   {entry.actor.kind === "agent" ? (
                     <AgentIcon name={entry.actor.name} />
                   ) : (
-                    <User size={13} strokeWidth={2} />
+                    <User size={13} />
                   )}
                 </span>
                 <div className="entry-body">

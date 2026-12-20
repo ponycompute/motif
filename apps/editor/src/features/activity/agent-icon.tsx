@@ -3,7 +3,7 @@ import cursorIcon from "@lobehub/icons-static-svg/icons/cursor.svg";
 import geminiIcon from "@lobehub/icons-static-svg/icons/gemini-color.svg";
 import openaiIcon from "@lobehub/icons-static-svg/icons/openai.svg";
 import { type AgentBrand, agentBrand } from "@motif/session";
-import { Bot } from "lucide-react";
+import { Bot } from "../ui/pixel-icons";
 
 /** LobeHub's logos. The single-colour ones take the text colour, so they show on any background. */
 const LOGOS: Record<AgentBrand, { src: string; mono: boolean }> = {
@@ -23,7 +23,7 @@ export function AgentIcon({
 }) {
   const brand = agentBrand(name);
   if (!brand) {
-    return <Bot size={size} strokeWidth={2} aria-hidden />;
+    return <Bot size={size} aria-hidden />;
   }
   const { src, mono } = LOGOS[brand];
   if (mono) {

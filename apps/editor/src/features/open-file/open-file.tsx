@@ -1,7 +1,7 @@
 import { MAX_FRAME_DATA_LENGTH, type SheetSlicing } from "@motif/session";
-import { FolderOpen } from "lucide-react";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
+import { FolderOpen } from "../ui/pixel-icons";
 import { OpenImageDialog } from "./open-image-dialog";
 import { imageInfo } from "./png-size";
 
@@ -41,21 +41,12 @@ export interface FileOpener {
 }
 
 /**
- * Reads files and asks the server to open them, after the user agrees to lose the current
- * drawing. A PNG or GIF alone is asked about first, since it may be one image, a sheet of
- * frames or an AI-generated image to restore.
+ * Reads files and asks the server to open them, each in a new tab. A PNG or GIF alone is
+ * asked about first, since it may be one image, a sheet of frames or an AI-generated image
+ * to restore.
  */
-export function useFileOpener(
-  client: DocumentClient,
-  hasWork: boolean,
-): FileOpener {
+export function useFileOpener(client: DocumentClient): FileOpener {
   const [pending, setPending] = useState<PendingImage | null>(null);
-
-  const agreesToReplace = (name: string): boolean =>
-    !hasWork ||
-    window.confirm(
-      `Open ${name}? It replaces the current drawing and its history, for you and any connected agent.`,
-    );
 
   const open = async (files: File[]): Promise<void> => {
     const file = files.find((candidate) => isOpenable(candidate.name));
@@ -68,9 +59,7 @@ export function useFileOpener(
     const bytes = new Uint8Array(await file.arrayBuffer());
     const isGif = hasExtension(file.name, ".gif");
     if (!hasExtension(file.name, ".png") && !isGif) {
-      if (agreesToReplace(file.name)) {
-        client.openFile(file.name, bytes);
-      }
+      client.openFile(file.name, bytes);
       return;
     }
     const frameData = files.find((candidate) =>
@@ -81,16 +70,14 @@ export function useFileOpener(
         window.alert(`${frameData.name} is too large to be frame data.`);
         return;
       }
-      if (agreesToReplace(file.name)) {
-        const sheet: SheetSlicing = { frameData: await frameData.text() };
-        client.openFile(file.name, bytes, sheet);
-      }
+      const sheet: SheetSlicing = { frameData: await frameData.text() };
+      client.openFile(file.name, bytes, sheet);
       return;
     }
     const info = imageInfo(bytes);
     if (info) {
       setPending({ name: file.name, bytes, ...info });
-    } else if (agreesToReplace(file.name)) {
+    } else {
       // Not a PNG or GIF inside; the server says so in the same words as for any other file.
       client.openFile(file.name, bytes);
     }
@@ -104,7 +91,6 @@ export function useFileOpener(
         width={pending.width}
         height={pending.height}
         animated={pending.animated}
-        hasWork={hasWork}
         onOpen={(sheet, restore) =>
           client.openFile(pending.name, pending.bytes, sheet, restore)
         }
@@ -124,7 +110,7 @@ export function OpenFileButton({ opener }: { opener: FileOpener }) {
         onClick={() => input.current?.click()}
         title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file, a PNG image or sprite sheet, or a GIF or animated PNG. Pick a sheet together with its .json to use its frame data. You can also drop files on the window."
       >
-        <FolderOpen size={15} strokeWidth={1.75} aria-hidden />
+        <FolderOpen size={15} aria-hidden />
         Open…
       </button>
       <input

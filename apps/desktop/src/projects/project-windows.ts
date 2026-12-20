@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BrowserWindow, shell, type WebContents } from "electron";
+import { BrowserWindow, nativeTheme, shell, type WebContents } from "electron";
 import { navigationAction } from "../window/navigation";
 import {
   editorUrlForWindow,
@@ -111,7 +111,8 @@ export function createProjectWindows(
       minHeight: 480,
       show: false,
       // The editor's background, so the window never flashes white while it loads.
-      backgroundColor: "#191a1f",
+      // The editor's window colour in each scheme, shown until the page paints.
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#232323" : "#ffffff",
       ...(usesInsetTitleBar(process.platform)
         ? {
             titleBarStyle: "hidden" as const,
