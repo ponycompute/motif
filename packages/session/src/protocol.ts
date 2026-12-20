@@ -229,6 +229,9 @@ export const clientOpSchema = z.discriminatedUnion("type", [
           column: z.number().int().min(0),
           row: z.number().int().min(0),
           tile: z.number().int().min(0),
+          flipX: z.boolean().optional(),
+          flipY: z.boolean().optional(),
+          diagonal: z.boolean().optional(),
         }),
       )
       .min(1)

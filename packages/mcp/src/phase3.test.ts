@@ -659,7 +659,17 @@ test("an agent builds a tilemap: a tileset, tiles, placements and a redraw", asy
   expect(placed.isError).toBe(false);
   const grid = await call("read_tiles", { layer: "L2" });
   expect(grid.text).toContain("2x2 cells");
-  expect(grid.text).toContain("0 0\n1 1");
+  expect(grid.text).toMatch(/0 +0\n +1 +1/);
+  await call("edit_tilesets", {
+    actions: [
+      {
+        type: "place",
+        layer: "L2",
+        cells: [{ column: 0, row: 0, tile: 1, diagonal: true, flipX: true }],
+      },
+    ],
+  });
+  expect((await call("read_tiles", { layer: "L2" })).text).toContain("1xd");
   // Redrawing the tile changes both places.
   await call("edit_tilesets", {
     actions: [
@@ -702,4 +712,66 @@ test("an agent rotates and scales a region with transform", async () => {
     steps: [{ type: "rotate", angle: 0, scaleX: 2, scaleY: 2 }],
   });
   expect(scaled.isError).toBe(false);
+});
+
+test("an agent exports a tileset as a PNG grid with the tilemap grids in JSON", async () => {
+  const { files, call } = await connect();
+  await call("edit_tilesets", {
+    actions: [
+      { type: "add", tileWidth: 4, tileHeight: 4 },
+      {
+        type: "set_tile",
+        tileset: "T1",
+        rows: ["1111", "1..1", "1..1", "1111"],
+      },
+      {
+        type: "set_tile",
+        tileset: "T1",
+        rows: ["2...", ".2..", "..2.", "...2"],
+      },
+    ],
+  });
+  await call("edit_layers", { actions: [{ type: "add", tileset: "T1" }] });
+  await call("edit_tilesets", {
+    actions: [
+      {
+        type: "place",
+        layer: "L2",
+        cells: [
+          { column: 1, row: 0, tile: 2, flipX: true },
+          { column: 0, row: 1, tile: 1 },
+        ],
+      },
+    ],
+  });
+  const exported = await call("export", {
+    format: "tileset",
+    path: "out/tiles.png",
+    columns: 2,
+  });
+  expect(exported.isError).toBe(false);
+  expect(exported.text).toContain("2 tiles of tileset T1 as a 8x4 PNG");
+  const png = decodePng(files.get("out/tiles.png") ?? new Uint8Array());
+  expect([png.width, png.height]).toEqual([8, 4]);
+  const json = JSON.parse(
+    new TextDecoder().decode(files.get("out/tiles.json")),
+  ) as {
+    tileset: { tileCount: number; columns: number; image: string };
+    tilemaps: { layer: string; cells: number[] }[];
+  };
+  expect(json.tileset).toMatchObject({
+    tileCount: 2,
+    columns: 2,
+    image: "tiles.png",
+  });
+  expect(json.tilemaps[0]).toMatchObject({
+    layer: "L2",
+    cells: [0, 0x20000002, 1, 0],
+  });
+  const none = await call("export", {
+    format: "tileset",
+    path: "out/x.png",
+    tileset: "T9",
+  });
+  expect(none.isError).toBe(true);
 });

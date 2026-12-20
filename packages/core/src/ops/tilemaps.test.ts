@@ -216,3 +216,60 @@ test("bad tile ops are refused", () => {
     applyOps(sprite, [{ type: "add_layer", tileset: "T9" }]),
   ).toThrow(/no tileset "T9"/);
 });
+
+test("tiles can be placed flipped and turned, and drawing on one edits the tile", () => {
+  const sprite = tilemapSprite();
+  applyOps(sprite, [
+    { type: "set_tile", tileset: "T1", pixels: [1, 2, 3, 0] },
+    {
+      type: "set_tiles",
+      target: MAP,
+      cells: [
+        { column: 0, row: 0, tile: 1, flipX: true },
+        { column: 1, row: 0, tile: 1, diagonal: true, flipX: true },
+        { column: 0, row: 1, tile: 1, flipX: true, flipY: true },
+      ],
+    },
+  ]);
+  const cel = pixels(sprite);
+  // Flipped x: [2,1 / 0,3].
+  expect([cel[0], cel[1], cel[4], cel[5]]).toEqual([2, 1, 0, 3]);
+  // A quarter turn clockwise: [3,1 / 0,2].
+  expect([cel[2], cel[3], cel[6], cel[7]]).toEqual([3, 1, 0, 2]);
+  // Half a turn: [0,3 / 2,1].
+  expect([cel[8], cel[9], cel[12], cel[13]]).toEqual([0, 3, 2, 1]);
+  expect(sprite.tilemaps["L2:F1"][0]).toBe(0x20000001);
+  // Drawing on the flipped copy's top-left changes the tile's top-right.
+  applyOps(sprite, [
+    { type: "set_pixels", target: MAP, pixels: [{ x: 0, y: 0, color: 3 }] },
+  ]);
+  expect(sprite.tilesets[0].tiles[1]).toEqual([1, 3, 3, 0]);
+});
+
+test("cutting pixels into tiles finds flipped copies of known tiles", () => {
+  const sprite = tilemapSprite();
+  applyOps(sprite, [
+    { type: "set_tile", tileset: "T1", pixels: [1, 2, 3, 0] },
+    {
+      type: "set_tiles",
+      target: MAP,
+      cells: [
+        { column: 0, row: 0, tile: 1 },
+        { column: 1, row: 1, tile: 1, flipY: true },
+      ],
+    },
+    // A copied frame has no grid yet, so it is cut from its pixels.
+    { type: "add_frame", copyOf: "F1" },
+  ]);
+  expect(sprite.tilemaps["L2:F2"]).toEqual([1, 0, 0, 0x40000001]);
+  expect(sprite.tilesets[0].tiles.length).toBe(2);
+  expect(() =>
+    applyOps(sprite, [
+      {
+        type: "set_tiles",
+        target: MAP,
+        cells: [{ column: 0, row: 0, tile: 1, diagonal: true }],
+      },
+    ]),
+  ).not.toThrow();
+});

@@ -8,6 +8,7 @@ const EXTENSIONS: Record<ExportTarget["format"], string[]> = {
   spritesheet: [".png"],
   gif: [".gif"],
   aseprite: [".aseprite", ".ase"],
+  tileset: [".png"],
 };
 
 function fail(message: string): never {
@@ -94,6 +95,26 @@ export function validateExportTarget(
   if (target.format !== "png" && target.tag !== undefined) {
     result.tag = target.tag;
   }
+  if (target.format === "tileset") {
+    const tileset =
+      target.tileset === undefined
+        ? sprite.tilesets[0]
+        : sprite.tilesets.find((candidate) => candidate.id === target.tileset);
+    if (!tileset) {
+      fail(
+        target.tileset === undefined
+          ? "This sprite has no tilesets to export. Make one with edit_tilesets."
+          : `No tileset "${target.tileset}". Tilesets: ${sprite.tilesets.map((candidate) => candidate.id).join(", ") || "none"}.`,
+      );
+    }
+    if (target.tileset !== undefined) {
+      result.tileset = target.tileset;
+    }
+    if (target.columns !== undefined) {
+      result.columns = target.columns;
+    }
+    delete result.tag;
+  }
   if (target.format === "spritesheet") {
     if (target.columns !== undefined && target.layout !== "packed") {
       result.columns = target.columns;
@@ -155,6 +176,7 @@ export function describeExportTarget(target: ExportTarget): string {
     target.padding && `${target.padding}px padding`,
     target.mergeDuplicates && "duplicates merged",
     target.splitLayers && "one cell per layer",
+    target.tileset && `tileset ${target.tileset}`,
   ].filter(Boolean);
   return `${target.format} → ${target.path}${details.length > 0 ? ` (${details.join(", ")})` : ""}`;
 }

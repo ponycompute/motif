@@ -1,4 +1,4 @@
-import { celToRgba, type Sprite } from "@motif/core";
+import { celToRgba, type Sprite, tilePixelIndex } from "@motif/core";
 import { useEffect, useRef } from "react";
 
 /** One tile of a tileset, drawn small. */
@@ -7,11 +7,14 @@ export function TileThumbnail({
   tile,
   width,
   height,
+  orientation = 0,
 }: {
   sprite: Sprite;
   tile: readonly number[];
   width: number;
   height: number;
+  /** Flip flags to show the tile with, as a grid cell carries them. */
+  orientation?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -20,13 +23,26 @@ export function TileThumbnail({
       return;
     }
     const image = context.createImageData(width, height);
+    const shown = Array.from({ length: width * height }, (_, index) =>
+      orientation === 0
+        ? tile[index]
+        : tile[
+            tilePixelIndex(
+              orientation,
+              index % width,
+              Math.floor(index / width),
+              width,
+              height,
+            )
+          ],
+    );
     const pixels =
       sprite.colorMode === "indexed"
-        ? Uint8Array.from(tile)
-        : Uint32Array.from(tile);
+        ? Uint8Array.from(shown)
+        : Uint32Array.from(shown);
     celToRgba(sprite.palette, pixels, image.data);
     context.putImageData(image, 0, 0);
-  }, [sprite, tile, width, height]);
+  }, [sprite, tile, width, height, orientation]);
   return (
     <canvas
       ref={canvasRef}

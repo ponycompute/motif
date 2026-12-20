@@ -438,6 +438,7 @@ test("tilemap layers are written with their tileset and read back as tilemaps", 
         { column: 0, row: 0, tile: 1 },
         { column: 2, row: 0, tile: 1 },
         { column: 1, row: 1, tile: 2 },
+        { column: 0, row: 1, tile: 1, flipX: true },
       ],
     },
   ]);

@@ -9,6 +9,8 @@ import {
   type Sprite,
   type Tileset,
   textGridModeFor,
+  tileFlips,
+  tileId,
   tilemapSize,
   tilesetOfLayer,
 } from "@motif/core";
@@ -70,6 +72,14 @@ const tilesetAction = z.discriminatedUnion("type", [
           column: z.number().int().min(0),
           row: z.number().int().min(0),
           tile: z.number().int().min(0).describe("0 empties the cell."),
+          flipX: z.boolean().optional().describe("Mirror left to right."),
+          flipY: z.boolean().optional().describe("Mirror top to bottom."),
+          diagonal: z
+            .boolean()
+            .optional()
+            .describe(
+              "Swap x and y first (square tiles only). With flipX it is a quarter turn clockwise, with flipY counter-clockwise.",
+            ),
         }),
       )
       .min(1)
@@ -133,6 +143,12 @@ export function describeTileset(tileset: Tileset): string {
   return `${tileset.id} "${tileset.name}" ${tileset.tileWidth}x${tileset.tileHeight} px tiles, ${count === 0 ? "no tiles yet" : `tiles 1..${count}`}`;
 }
 
+/** A grid cell as text: its tile number, then x, y or d for each flip. */
+function describeCell(cell: number): string {
+  const { flipX, flipY, diagonal } = tileFlips(cell);
+  return `${tileId(cell)}${flipX ? "x" : ""}${flipY ? "y" : ""}${diagonal ? "d" : ""}`;
+}
+
 /** The tile numbers of one cel's grid, one line per row. */
 function formatTilemap(sprite: Sprite, layer: string, frame: string): string {
   const tileset = tilesetOfLayer(sprite, layer);
@@ -150,11 +166,11 @@ function formatTilemap(sprite: Sprite, layer: string, frame: string): string {
     lines.push(
       grid
         .slice(row * columns, (row + 1) * columns)
-        .map((tile) => String(tile).padStart(width))
+        .map((cell) => describeCell(cell).padStart(width + 3))
         .join(" "),
     );
   }
-  return `Layer ${layer}, frame ${frame}: ${columns}x${rows} cells of ${describeTileset(tileset)}. Tile numbers by row (0 = empty):\n${lines.join("\n")}`;
+  return `Layer ${layer}, frame ${frame}: ${columns}x${rows} cells of ${describeTileset(tileset)}. Tile numbers by row (0 = empty; x, y and d after a number mark it flipped across x, y or the diagonal):\n${lines.join("\n")}`;
 }
 
 export function registerTilesetTools(
