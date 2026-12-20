@@ -8,6 +8,7 @@ import {
   PaintBucket,
   Pencil,
   Pipette,
+  Scissors,
   Slash,
   Square,
   SquareDashed,
@@ -26,6 +27,7 @@ export type Tool =
   | "select"
   | "lasso"
   | "wand"
+  | "slice"
   | "hand";
 
 export interface ToolInfo {
@@ -114,6 +116,13 @@ export const TOOLS: ToolInfo[] = [
     key: "W",
     icon: WandSparkles,
     hint: "Click to select the connected area of one colour on the active layer. Shift adds to the selection. Drag inside the selection to move its pixels.",
+  },
+  {
+    id: "slice",
+    label: "Slice",
+    key: "C",
+    icon: Scissors,
+    hint: "Drag to mark a named region for game engines: a nine-slice panel, a hit box, a pivot. Click a slice to edit it. Slices go into .aseprite files and sprite sheet data.",
   },
   {
     id: "hand",

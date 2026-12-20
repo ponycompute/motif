@@ -17,6 +17,7 @@ import type { MotifMcpOptions } from "../server";
 import { screenshotContent } from "./screenshot";
 import {
   describeRect,
+  describeSlice,
   frameSchema,
   layerSchema,
   regionShape,
@@ -91,6 +92,7 @@ export function registerReadTools(
             `Frames: ${sprite.frames.map((frame) => `${frame.id} (${frame.durationMs} ms)`).join(", ")}`,
             ...describeLinks(sprite),
             `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}${tag.direction && tag.direction !== "forward" ? ` (${tag.direction})` : ""}`).join(", ") || "none"}`,
+            `Slices: ${sprite.slices.map(describeSlice).join("; ") || "none"}`,
             `Palette (index, grid ${mode === "compact" ? "character" : "cell"}, colour):`,
             ...palette,
             `History: ${session.getHistory().length} transactions, latest seq ${session.getSeq()}.`,

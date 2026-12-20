@@ -33,6 +33,12 @@ const CHUNK_CEL = 0x2005;
 const CHUNK_TAGS = 0x2018;
 const CHUNK_PALETTE = 0x2019;
 const CHUNK_TILESET = 0x2023;
+const CHUNK_USER_DATA = 0x2020;
+const CHUNK_SLICE = 0x2022;
+const SLICE_NINE_PATCH = 1;
+const SLICE_HAS_PIVOT = 2;
+const USER_DATA_HAS_TEXT = 1;
+const USER_DATA_HAS_COLOR = 2;
 
 const HEADER_LAYER_OPACITY_VALID = 1;
 const HEADER_GROUP_OPACITY_VALID = 2;
@@ -135,6 +141,61 @@ interface AseFile {
   frames: AseFrame[];
   tags: AseTag[];
   tilesets: Map<number, AseTileset>;
+  slices: AseSlice[];
+}
+
+interface AseSlice {
+  name: string;
+  /** The first key's frame; Motif keeps one shape for every frame. */
+  keyCount: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  center?: { x: number; y: number; width: number; height: number };
+  pivot?: { x: number; y: number };
+  color?: string;
+}
+
+/** A slice chunk: its keys give its shape from a frame on; Motif keeps the first. */
+function readSlice(reader: ByteReader): AseSlice {
+  const keyCount = reader.u32();
+  const flags = reader.u32();
+  reader.skip(4);
+  const name = reader.string();
+  const slice: AseSlice = { name, keyCount, x: 0, y: 0, width: 1, height: 1 };
+  if (keyCount > 0) {
+    reader.u32(); // the frame the key starts at
+    slice.x = reader.i32();
+    slice.y = reader.i32();
+    slice.width = reader.u32();
+    slice.height = reader.u32();
+    if (flags & SLICE_NINE_PATCH) {
+      slice.center = {
+        x: reader.i32(),
+        y: reader.i32(),
+        width: reader.u32(),
+        height: reader.u32(),
+      };
+    }
+    if (flags & SLICE_HAS_PIVOT) {
+      slice.pivot = { x: reader.i32(), y: reader.i32() };
+    }
+  }
+  return slice;
+}
+
+/** The colour of a user data chunk, if it has one. */
+function readUserDataColor(reader: ByteReader): string | undefined {
+  const flags = reader.u32();
+  if (flags & USER_DATA_HAS_TEXT) {
+    reader.string();
+  }
+  if (!(flags & USER_DATA_HAS_COLOR)) {
+    return undefined;
+  }
+  const hex = (value: number) => value.toString(16).padStart(2, "0");
+  return `#${hex(reader.u8())}${hex(reader.u8())}${hex(reader.u8())}`;
 }
 
 function readHeader(bytes: Uint8Array): Header {
@@ -333,6 +394,7 @@ function readFile(bytes: Uint8Array): AseFile {
   const frames: AseFrame[] = [];
   const tags: AseTag[] = [];
   const tilesets = new Map<number, AseTileset>();
+  const slices: AseSlice[] = [];
   let palette: Palette = [];
   let offset = HEADER_SIZE;
 
@@ -360,6 +422,7 @@ function readFile(bytes: Uint8Array): AseFile {
     const newPalettes: ByteReader[] = [];
     const oldPalettes: [ByteReader, boolean][] = [];
     let at = offset + FRAME_HEADER_SIZE;
+    let previousType = 0;
     for (let chunk = 0; chunk < chunkCount && at < end; chunk++) {
       const chunkHeader = new ByteReader(bytes, at, end);
       const chunkSize = chunkHeader.u32();
@@ -392,12 +455,24 @@ function readFile(bytes: Uint8Array): AseFile {
           tilesets.set(id, tileset);
           break;
         }
+        case CHUNK_SLICE:
+          slices.push(readSlice(body));
+          break;
+        case CHUNK_USER_DATA: {
+          // User data right after a slice belongs to it; its colour is how it is drawn.
+          const last = slices[slices.length - 1];
+          if (previousType === CHUNK_SLICE && last) {
+            last.color = readUserDataColor(body);
+          }
+          break;
+        }
         default:
-          // User data, slices, colour profiles, external files and the like carry nothing
+          // Other user data, colour profiles, external files and the like carry nothing
           // Motif can use.
           break;
       }
       at += chunkSize;
+      previousType = type;
     }
 
     // The old palette chunks are only for readers that do not know the new one.
@@ -419,7 +494,7 @@ function readFile(bytes: Uint8Array): AseFile {
     });
     offset = end;
   }
-  return { header, layers, frames, tags, tilesets };
+  return { header, layers, frames, tags, tilesets, slices };
 }
 
 function inflate(
@@ -860,6 +935,18 @@ export function decodeAseprite(
       layers,
       frameDurationsMs: file.frames.map((frame) => frame.durationMs),
       tags: draftTags(file.tags, warnings),
+      slices: file.slices.flatMap((slice) => {
+        if (slice.keyCount === 0) {
+          return [];
+        }
+        if (slice.keyCount > 1) {
+          warnings.add(
+            `Slice "${slice.name}" changes shape over the animation; Motif keeps one shape per slice, the first.`,
+          );
+        }
+        const { keyCount: _, ...kept } = slice;
+        return [kept];
+      }),
       paletteSeed,
       // A file with too many colours to index keeps them all, with its palette as swatches.
       directWhenTooMany: header.depth === 16 ? "grayscale" : "rgb",

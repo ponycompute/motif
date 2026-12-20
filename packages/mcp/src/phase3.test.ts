@@ -590,3 +590,38 @@ test("an agent adds a reference image that exports leave out", async () => {
   const doc = await call("get_document");
   expect(doc.text).toContain("(reference: not exported)");
 });
+
+test("an agent sets a nine-slice and a pivot, and sees them in the document and the sheet", async () => {
+  const { files, call } = await connect();
+  const set = await call("edit_slices", {
+    actions: [
+      {
+        type: "set",
+        name: "panel",
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 8,
+        center: { x: 2, y: 2, width: 4, height: 4 },
+        pivot: { x: 4, y: 8 },
+      },
+    ],
+  });
+  expect(set.isError).toBe(false);
+  expect(set.text).toContain(
+    '"panel" 8x8 at (0, 0), nine-slice center 4x4 at (2, 2), pivot (4, 8)',
+  );
+  const doc = await call("get_document");
+  expect(doc.text).toContain('Slices: "panel" 8x8');
+  await call("export", { format: "spritesheet", path: "out/ui.png" });
+  const json = JSON.parse(
+    new TextDecoder().decode(files.get("out/ui.json")),
+  ) as {
+    meta: { slices: { name: string }[] };
+  };
+  expect(json.meta.slices.map((slice) => slice.name)).toEqual(["panel"]);
+  const removed = await call("edit_slices", {
+    actions: [{ type: "remove", name: "panel" }],
+  });
+  expect(removed.text).toContain("Slices: none");
+});

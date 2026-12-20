@@ -24,6 +24,8 @@ const CHUNK_CEL = 0x2005;
 const CHUNK_COLOR_PROFILE = 0x2007;
 const CHUNK_TAGS = 0x2018;
 const CHUNK_PALETTE = 0x2019;
+const CHUNK_USER_DATA = 0x2020;
+const CHUNK_SLICE = 0x2022;
 
 const INDEXED_DEPTH = 8;
 const GRAYSCALE_DEPTH = 16;
@@ -140,6 +142,38 @@ function tagsChunk(sprite: Sprite): Uint8Array[] {
       .string(tag.name);
   }
   return [chunk(CHUNK_TAGS, body)];
+}
+
+/** Each slice, with its colour in a user data chunk right after it, as Aseprite reads it. */
+function sliceChunks(sprite: Sprite): Uint8Array[] {
+  return sprite.slices.flatMap((slice) => {
+    const flags = (slice.center ? 1 : 0) | (slice.pivot ? 2 : 0);
+    const body = new ByteWriter()
+      .u32(1) // one key, from the first frame on
+      .u32(flags)
+      .u32(0)
+      .string(slice.name)
+      .u32(0)
+      .u32(slice.x)
+      .u32(slice.y)
+      .u32(slice.width)
+      .u32(slice.height);
+    if (slice.center) {
+      body
+        .u32(slice.center.x)
+        .u32(slice.center.y)
+        .u32(slice.center.width)
+        .u32(slice.center.height);
+    }
+    if (slice.pivot) {
+      body.u32(slice.pivot.x).u32(slice.pivot.y);
+    }
+    const { r, g, b } = parseHexColor(slice.color ?? "#0000ff");
+    return [
+      chunk(CHUNK_SLICE, body),
+      chunk(CHUNK_USER_DATA, new ByteWriter().u32(2).u8(r).u8(g).u8(b).u8(255)),
+    ];
+  });
 }
 
 /** Bytes per pixel in the file for each colour mode: indices, grey and alpha, or RGBA. */
@@ -281,6 +315,7 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
             ...paletteChunks(sprite),
             ...layerChunks(sprite, order),
             ...tagsChunk(sprite),
+            ...sliceChunks(sprite),
           ]
         : []),
       ...order.flatMap((layerIndex, fileIndex) =>

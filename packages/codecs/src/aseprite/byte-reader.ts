@@ -46,6 +46,10 @@ export class ByteReader {
     return this.#view.getInt16(this.#take(2), true);
   }
 
+  i32(): number {
+    return this.#view.getInt32(this.#take(4), true);
+  }
+
   u32(): number {
     return this.#view.getUint32(this.#take(4), true);
   }

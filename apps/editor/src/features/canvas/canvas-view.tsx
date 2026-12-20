@@ -48,6 +48,7 @@ import { ditherHit, gradientColor, shadeColor } from "../tools/ink";
 import { insideCanvas, linePoints } from "../tools/shapes";
 import { isSelectTool, strokeLabel, type Tool } from "../tools/tools";
 import { composeOnion } from "./onion";
+import { SliceOverlay } from "./slice-overlay";
 import type { Viewport } from "./use-viewport";
 
 export interface HoverInfo extends Point {
@@ -79,6 +80,8 @@ interface CanvasViewProps {
   onCommitFloating(): void;
   onPick(color: number, secondary: boolean): void;
   onHover(hover: HoverInfo | null): void;
+  /** The slice tool clicked a slice: open it for editing. */
+  onEditSlice(name: string): void;
   viewport: Viewport;
   settings: Settings;
   /** Embedded in another page: the wheel scrolls that page until the canvas is clicked. */
@@ -131,7 +134,8 @@ type Drag =
   | { kind: "lasso"; points: Point[]; base: Selection | null }
   | { kind: "move"; grab: Point; origin: Point }
   | { kind: "pan"; x: number; y: number }
-  | { kind: "pick"; secondary: boolean };
+  | { kind: "pick"; secondary: boolean }
+  | { kind: "slice"; start: Point; end: Point };
 
 /** The grid is drawn only once cells are big enough for lines not to swamp the art. */
 const MIN_GRID_SCALE = 6;
@@ -234,6 +238,7 @@ export function CanvasView({
   onCommitFloating,
   onPick,
   onHover,
+  onEditSlice,
   viewport,
   settings,
   embedded = false,
@@ -252,6 +257,11 @@ export function CanvasView({
   const [dragging, setDragging] = useState<Drag["kind"] | null>(null);
   /** The lasso's loop while it is being drawn. */
   const [lasso, setLasso] = useState<Point[] | null>(null);
+  /** The slice being marked out with the slice tool. */
+  const [sliceDraft, setSliceDraft] = useState<{
+    start: Point;
+    end: Point;
+  } | null>(null);
 
   const { view, containerRef } = viewport;
   const { scale } = view;
@@ -490,6 +500,45 @@ export function CanvasView({
     strokeRef.current = null;
     dragRef.current = null;
     setDragging(null);
+    if (drag?.kind === "slice") {
+      setSliceDraft(null);
+      const moved = drag.start.x !== drag.end.x || drag.start.y !== drag.end.y;
+      // A click on a slice opens it; a drag marks out a new one.
+      if (!moved) {
+        const hit = [...sprite.slices].reverse().find((slice) =>
+          containsPoint(
+            {
+              x: slice.x,
+              y: slice.y,
+              width: slice.width,
+              height: slice.height,
+            },
+            drag.start,
+          ),
+        );
+        if (hit) {
+          onEditSlice(hit.name);
+        }
+        return;
+      }
+      const rect = rectBetween(drag.start, drag.end);
+      const taken = new Set(sprite.slices.map((slice) => slice.name));
+      let number = sprite.slices.length + 1;
+      while (taken.has(`Slice ${number}`)) {
+        number++;
+      }
+      client.submit("Add slice", [
+        {
+          type: "set_slice",
+          name: `Slice ${number}`,
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        },
+      ]);
+      return;
+    }
     if (drag?.kind === "lasso") {
       setLasso(null);
       // A click without a loop clears the selection, as a click with the other tools does.
@@ -528,6 +577,19 @@ export function CanvasView({
     // Strokes keep the pointer's own path and wrap each pixel; everything else acts on
     // the sprite pixel under the pointer.
     const at = STROKE_TOOLS.includes(tool) ? pointer : wrapPoint(pointer);
+    if (tool === "slice") {
+      if (
+        event.button !== 0 ||
+        state.status !== "open" ||
+        playingFrame !== null ||
+        !insideArea(at)
+      ) {
+        return;
+      }
+      startDrag(event, { kind: "slice", start: at, end: at });
+      setSliceDraft({ start: at, end: at });
+      return;
+    }
     const onGroup =
       sprite.layers.find((layer) => layer.id === target.layer)?.group === true;
     const editable =
@@ -701,6 +763,10 @@ export function CanvasView({
         const box = { rect: rectBetween(drag.start, end), mask: null };
         onSelectionChange(unionSelections(drag.base, box, width, height));
       }
+    } else if (drag?.kind === "slice") {
+      const end = clampToCanvas(at);
+      dragRef.current = { ...drag, end };
+      setSliceDraft({ start: drag.start, end });
     } else if (drag?.kind === "lasso") {
       const point = clampToCanvas(at);
       const previous = drag.points[drag.points.length - 1];
@@ -747,6 +813,7 @@ export function CanvasView({
     !isSelectTool(tool) &&
     tool !== "gradient" &&
     tool !== "eyedropper" &&
+    tool !== "slice" &&
     playingFrame === null;
   const gridVisible = editor.showGrid && scale >= MIN_GRID_SCALE;
   const flash = state.remoteChange;
@@ -867,6 +934,16 @@ export function CanvasView({
               </g>
             ))}
           </svg>
+        )}
+        {(sprite.slices.length > 0 || sliceDraft) && (
+          <SliceOverlay
+            slices={sprite.slices}
+            draft={sliceDraft && rectBetween(sliceDraft.start, sliceDraft.end)}
+            width={width}
+            height={height}
+            scale={scale}
+            active={tool === "slice"}
+          />
         )}
         {flash && (
           <div

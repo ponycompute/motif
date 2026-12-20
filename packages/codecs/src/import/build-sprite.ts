@@ -14,6 +14,7 @@ import {
   MAX_SPRITE_SIZE,
   MotifError,
   packRgba,
+  type Slice,
   type Tag,
   type TagDirection,
   validateLayerTree,
@@ -67,6 +68,8 @@ export interface SpriteDraft {
   layers: DraftLayer[];
   frameDurationsMs: number[];
   tags: DraftTag[];
+  /** Named regions, kept as they are (names made unique). */
+  slices?: Slice[];
   /** The file's own palette, in order, to keep ahead of any other colours. */
   paletteSeed: string[];
   /**
@@ -357,6 +360,17 @@ export function buildSprite(
   sprite.frames = frames;
   sprite.cels = cels;
   sprite.tags = buildTags(draft.tags, frames, warnings);
+  const sliceNames = new Set<string>();
+  sprite.slices = (draft.slices ?? []).flatMap((slice) => {
+    if (slice.width < 1 || slice.height < 1 || sliceNames.has(slice.name)) {
+      warnings.add(
+        `Slice "${slice.name}" was left out: it is empty or its name is used twice.`,
+      );
+      return [];
+    }
+    sliceNames.add(slice.name);
+    return [slice];
+  });
   sprite.nextLayerNumber = layers.length + 1;
   sprite.nextFrameNumber = frames.length + 1;
   return { sprite, warnings: warnings.list() };

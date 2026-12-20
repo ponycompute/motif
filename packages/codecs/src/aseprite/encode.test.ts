@@ -397,3 +397,29 @@ test("reference layers are written as reference layers and read back", () => {
     flattenFrame({ ...original, layers: [original.layers[0]] }, "F1"),
   );
 });
+
+test("slices with nine-slice centres, pivots and colours survive a round trip", () => {
+  const original = knight();
+  applyOps(original, [
+    {
+      type: "set_slice",
+      name: "body",
+      x: -1,
+      y: 1,
+      width: 5,
+      height: 3,
+      center: { x: 1, y: 1, width: 3, height: 1 },
+      pivot: { x: 2, y: 3 },
+      color: "#12ab34",
+    },
+    { type: "set_slice", name: "hit", x: 0, y: 0, width: 2, height: 2 },
+  ]);
+  const { sprite, warnings } = decodeAseprite(encodeAseprite(original), {
+    id: "s",
+    name: "knight",
+  });
+  expect(warnings).toEqual([]);
+  expect(sprite.slices).toEqual(
+    original.slices.map((slice) => ({ color: "#0000ff", ...slice })),
+  );
+});

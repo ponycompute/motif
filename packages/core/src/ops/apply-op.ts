@@ -37,6 +37,8 @@ export function applyOp(
     case "move_frame":
     case "set_tag":
     case "remove_tag":
+    case "set_slice":
+    case "remove_slice":
     case "set_export_target":
     case "remove_export_target":
     case "resize_canvas":

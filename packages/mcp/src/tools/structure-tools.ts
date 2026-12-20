@@ -13,7 +13,7 @@ import {
 } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
-import { describeCommit, respond, text } from "./shared";
+import { describeCommit, describeSlice, respond, text } from "./shared";
 
 const layerId = z.string().describe('Layer id such as "L1".');
 const frameId = z.string().describe('Frame id such as "F1".');
@@ -328,6 +328,79 @@ export function registerStructureTools(
         });
         return text(
           `${describeCommit(transaction)} Layers, bottom first: ${listLayers(session.getSprite().layers)}.`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    "edit_slices",
+    {
+      title: "Edit slices",
+      description:
+        "Adds, changes or removes slices: named rectangles that game engines read from the sprite sheet JSON (meta.slices) and .aseprite files, such as a UI panel's nine-slice, a hit box, or a pivot where the sprite stands. One shape per slice for every frame. As one undoable step.",
+      inputSchema: {
+        label: z.string().min(1).max(80).optional(),
+        actions: z
+          .array(
+            z.discriminatedUnion("type", [
+              z.object({
+                type: z.literal("set"),
+                name: z
+                  .string()
+                  .min(1)
+                  .max(80)
+                  .describe(
+                    "Creates the slice, or changes the one with this name.",
+                  ),
+                rename: z.string().min(1).max(80).optional(),
+                x: z.number().int().optional(),
+                y: z.number().int().optional(),
+                width: z.number().int().min(1).optional(),
+                height: z.number().int().min(1).optional(),
+                center: z
+                  .object({
+                    x: z.number().int().min(0),
+                    y: z.number().int().min(0),
+                    width: z.number().int().min(1),
+                    height: z.number().int().min(1),
+                  })
+                  .nullable()
+                  .optional()
+                  .describe(
+                    "Nine-slice: the middle part that stretches, relative to the slice's top-left. null removes it.",
+                  ),
+                pivot: z
+                  .object({ x: z.number().int(), y: z.number().int() })
+                  .nullable()
+                  .optional()
+                  .describe(
+                    "The point engines place and rotate the sprite by, relative to the slice's top-left. null removes it.",
+                  ),
+                color: z
+                  .string()
+                  .optional()
+                  .describe('How the editor outlines it, "#rrggbb".'),
+              }),
+              z.object({ type: z.literal("remove"), name: z.string() }),
+            ]),
+          )
+          .min(1),
+      },
+    },
+    ({ label, actions }) =>
+      respond(() => {
+        const ops: Op[] = actions.map((action) =>
+          action.type === "remove"
+            ? { type: "remove_slice", name: action.name }
+            : { ...action, type: "set_slice" },
+        );
+        const transaction = session.submit(actor(), {
+          label: label ?? "Edit slices",
+          ops,
+        });
+        const { slices } = session.getSprite();
+        return text(
+          `${describeCommit(transaction)} Slices: ${slices.map(describeSlice).join("; ") || "none"}.`,
         );
       }),
   );

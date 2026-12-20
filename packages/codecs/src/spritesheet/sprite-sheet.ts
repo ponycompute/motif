@@ -69,6 +69,17 @@ export interface SpriteSheetMetadata {
       to: number;
       direction: TagDirection;
     }[];
+    /** Named regions, in Aseprite's layout: one key, for every frame, scaled with the sheet. */
+    slices: {
+      name: string;
+      color: string;
+      keys: {
+        frame: number;
+        bounds: SheetRect;
+        center?: SheetRect;
+        pivot?: { x: number; y: number };
+      }[];
+    }[];
     /** With split layers: the layers, in the order their cells repeat within each frame. */
     layers?: { name: string; opacity: number; blendMode: string }[];
   };
@@ -419,6 +430,39 @@ export function buildSpriteSheet(
             ]
           : [];
       }),
+      slices: sprite.slices.map((slice) => ({
+        name: slice.name,
+        color: `${slice.color ?? "#0000ff"}ff`,
+        keys: [
+          {
+            frame: 0,
+            bounds: {
+              x: slice.x * scale,
+              y: slice.y * scale,
+              w: slice.width * scale,
+              h: slice.height * scale,
+            },
+            ...(slice.center
+              ? {
+                  center: {
+                    x: slice.center.x * scale,
+                    y: slice.center.y * scale,
+                    w: slice.center.width * scale,
+                    h: slice.center.height * scale,
+                  },
+                }
+              : {}),
+            ...(slice.pivot
+              ? {
+                  pivot: {
+                    x: slice.pivot.x * scale,
+                    y: slice.pivot.y * scale,
+                  },
+                }
+              : {}),
+          },
+        ],
+      })),
       ...(options.splitLayers
         ? {
             layers: sources.map((source) => ({

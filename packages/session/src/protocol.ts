@@ -176,6 +176,30 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     direction: z.enum(["forward", "reverse", "pingpong"]).optional(),
   }),
   z.object({ type: z.literal("remove_tag"), name }),
+  z.object({
+    type: z.literal("set_slice"),
+    name,
+    rename: name.optional(),
+    x: z.number().int().optional(),
+    y: z.number().int().optional(),
+    width: z.number().int().min(1).optional(),
+    height: z.number().int().min(1).optional(),
+    center: z
+      .object({
+        x: z.number().int(),
+        y: z.number().int(),
+        width: z.number().int().min(1),
+        height: z.number().int().min(1),
+      })
+      .nullable()
+      .optional(),
+    pivot: z
+      .object({ x: z.number().int(), y: z.number().int() })
+      .nullable()
+      .optional(),
+    color: hexColor.optional(),
+  }),
+  z.object({ type: z.literal("remove_slice"), name }),
   z.object({ type: z.literal("set_sprite_name"), name }),
   z.object({ type: z.literal("remove_export_target"), path: z.string() }),
   z.object({

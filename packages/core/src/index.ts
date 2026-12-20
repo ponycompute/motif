@@ -128,6 +128,7 @@ export {
   MAX_SPRITE_SIZE,
   type Palette,
   playOrder,
+  type Slice,
   type Sprite,
   TAG_DIRECTIONS,
   type Tag,
