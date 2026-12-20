@@ -2349,3 +2349,73 @@ kbd {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* The tile grid of the active tilemap layer. */
+.tile-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.35;
+}
+
+.tile-grid.active {
+  opacity: 0.8;
+}
+
+.tile-grid-svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.tile-grid .tile-lines {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.tile-grid .tile-placing {
+  fill: color-mix(in srgb, var(--accent) 25%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.tile {
+  aspect-ratio: 1;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.tile.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tile-thumbnail {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.tile-empty {
+  width: 70%;
+  height: 70%;
+  border: 1px dashed var(--faint);
+  border-radius: 2px;
+}

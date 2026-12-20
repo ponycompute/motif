@@ -423,3 +423,34 @@ test("slices with nine-slice centres, pivots and colours survive a round trip", 
     original.slices.map((slice) => ({ color: "#0000ff", ...slice })),
   );
 });
+
+test("tilemap layers are written with their tileset and read back as tilemaps", () => {
+  const original = knight();
+  applyOps(original, [
+    { type: "add_tileset", name: "Bricks", tileWidth: 2, tileHeight: 2 },
+    { type: "add_layer", name: "Map", tileset: "T1" },
+    { type: "set_tile", tileset: "T1", pixels: [1, 2, 2, 1] },
+    { type: "set_tile", tileset: "T1", pixels: [3, 0, 0, 3] },
+    {
+      type: "set_tiles",
+      target: { layer: "L3", frame: "F1" },
+      cells: [
+        { column: 0, row: 0, tile: 1 },
+        { column: 2, row: 0, tile: 1 },
+        { column: 1, row: 1, tile: 2 },
+      ],
+    },
+  ]);
+  const bytes = encodeAseprite(original);
+  const { sprite, warnings } = decodeAseprite(bytes, {
+    id: "s",
+    name: "knight",
+  });
+  expect(warnings).toEqual([]);
+  expect(sprite.layers[2]).toMatchObject({ name: "Map", tileset: "T1" });
+  expect(sprite.tilesets).toEqual(original.tilesets);
+  expect(sprite.tilemaps["L3:F1"]).toEqual(original.tilemaps["L3:F1"]);
+  for (const frame of ["F1", "F2", "F3"]) {
+    expect(flattenFrame(sprite, frame)).toEqual(flattenFrame(original, frame));
+  }
+});

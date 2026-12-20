@@ -1,8 +1,9 @@
 import type { Rect } from "../geometry/rect";
 import type { Sprite } from "../sprite/sprite";
+import { tilesetOfLayer } from "../sprite/tilemap";
 import { applyPaletteOp } from "./apply-palette-op";
 import { applyPixelOp } from "./apply-pixel-op";
-import { applyStructureOp } from "./apply-structure-op";
+import { applyStructureOp, applyTilemapPixelOp } from "./apply-structure-op";
 import type { Op, Patch } from "./op";
 
 export interface ApplyOptions {
@@ -39,6 +40,11 @@ export function applyOp(
     case "remove_tag":
     case "set_slice":
     case "remove_slice":
+    case "add_tileset":
+    case "update_tileset":
+    case "remove_tileset":
+    case "set_tile":
+    case "set_tiles":
     case "set_export_target":
     case "remove_export_target":
     case "resize_canvas":
@@ -46,6 +52,10 @@ export function applyOp(
     case "set_color_mode":
       return applyStructureOp(sprite, op);
     default:
+      // Drawing on a tilemap layer draws into its tiles.
+      if (tilesetOfLayer(sprite, op.target.layer)) {
+        return applyTilemapPixelOp(sprite, op, options.clip);
+      }
       return applyPixelOp(sprite, op, options.clip);
   }
 }

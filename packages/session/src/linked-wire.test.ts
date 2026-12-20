@@ -77,3 +77,47 @@ test("a client follows a switch to rgb, rgb drawing and its undo", () => {
   expect(client.colorMode).toBe("indexed");
   expect(client.cels.get("L1:F1")?.pixels).toEqual(Uint8Array.from([1, 0]));
 });
+
+test("a client follows tile edits on a tilemap layer and their undo", () => {
+  const server = createSprite({
+    id: "s",
+    name: "s",
+    width: 4,
+    height: 2,
+    palette: ["#ff0000"],
+  });
+  applyOps(server, [
+    { type: "add_tileset", tileWidth: 2, tileHeight: 2 },
+    { type: "add_layer", tileset: "T1" },
+  ]);
+  const client = deserializeSprite(
+    JSON.parse(JSON.stringify(serializeSprite(server))),
+  );
+  const place = applyOps(server, [
+    { type: "set_tile", tileset: "T1", pixels: [1, 0, 0, 1] },
+    {
+      type: "set_tiles",
+      target: { layer: "L2", frame: "F1" },
+      cells: [
+        { column: 0, row: 0, tile: 1 },
+        { column: 1, row: 0, tile: 1 },
+      ],
+    },
+  ]);
+  applyWirePatches(client, JSON.parse(JSON.stringify(toWirePatches(place))));
+  const draw = applyOps(server, [
+    {
+      type: "set_pixels",
+      target: { layer: "L2", frame: "F1" },
+      pixels: [{ x: 1, y: 0, color: 1 }],
+    },
+  ]);
+  applyWirePatches(client, JSON.parse(JSON.stringify(toWirePatches(draw))));
+  expect(Array.from(client.cels.get("L2:F1")?.pixels ?? [])).toEqual([
+    1, 1, 1, 1, 0, 1, 0, 1,
+  ]);
+  const undo = revertPatches(server, draw).patches;
+  applyWirePatches(client, JSON.parse(JSON.stringify(toWirePatches(undo))));
+  expect(serializeSprite(client)).toEqual(serializeSprite(server));
+  expect(client.tilesets[0].tiles[1]).toEqual([1, 0, 0, 1]);
+});

@@ -11,6 +11,7 @@ import { registerHistoryTools } from "./tools/history-tools";
 import { registerImportTools } from "./tools/import-tools";
 import { registerReadTools } from "./tools/read-tools";
 import { registerStructureTools } from "./tools/structure-tools";
+import { registerTilesetTools } from "./tools/tileset-tools";
 import { registerTransformTools } from "./tools/transform-tools";
 
 export interface MotifMcpOptions {
@@ -55,6 +56,7 @@ export function createMotifMcpServer(options: MotifMcpOptions): McpServer {
   registerDrawTools(server, options);
   registerTransformTools(server, options);
   registerStructureTools(server, options);
+  registerTilesetTools(server, options);
   registerHistoryTools(server, options);
   registerAnimationTools(server, options);
   const { files } = options;

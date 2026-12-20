@@ -1,6 +1,7 @@
 import {
   type BlendMode,
   DEFAULT_FRAME_DURATION_MS,
+  MAX_TILE_SIZE,
   BLEND_MODES as MOTIF_BLEND_MODES,
   MotifError,
   type TagDirection,
@@ -11,6 +12,7 @@ import {
   type DraftCel,
   type DraftLayer,
   type DraftTag,
+  type SpriteDraft,
 } from "../import/build-sprite";
 import { type LayerNode, nestLayers } from "../import/layer-tree";
 import { placeImage, placeRgba, type RgbaPatch } from "../import/rgba-patch";
@@ -111,6 +113,7 @@ interface AseCel {
 }
 
 interface AseTileset {
+  name: string;
   count: number;
   tileWidth: number;
   tileHeight: number;
@@ -370,7 +373,7 @@ function readTileset(reader: ByteReader): [id: number, tileset: AseTileset] {
   const tileWidth = reader.u16();
   const tileHeight = reader.u16();
   reader.skip(16);
-  reader.string();
+  const name = reader.string();
   if (flags & TILESET_HAS_EXTERNAL_LINK) {
     reader.skip(8);
   }
@@ -379,6 +382,7 @@ function readTileset(reader: ByteReader): [id: number, tileset: AseTileset] {
   return [
     id,
     {
+      name,
       count,
       tileWidth,
       tileHeight,
@@ -904,6 +908,33 @@ export function decodeAseprite(
     canImportLayer(file, file.layers[index], warnings),
   );
   const decoder = new CelDecoder(file, warnings);
+  // Tilemap layers keep their grids where the tiles fit Motif's limits.
+  const tilesetIndex = new Map<number, number>();
+  const tilesets: NonNullable<SpriteDraft["tilesets"]> = [];
+  const tilesetOf = (layer: AseLayer): { tileset?: number } => {
+    const tileset = file.tilesets.get(layer.tilesetId);
+    if (
+      layer.type !== LAYER_TILEMAP ||
+      !tileset ||
+      tileset.tileWidth < 1 ||
+      tileset.tileHeight < 1 ||
+      tileset.tileWidth > MAX_TILE_SIZE ||
+      tileset.tileHeight > MAX_TILE_SIZE
+    ) {
+      return {};
+    }
+    let index = tilesetIndex.get(layer.tilesetId);
+    if (index === undefined) {
+      index = tilesets.length;
+      tilesets.push({
+        name: tileset.name,
+        tileWidth: tileset.tileWidth,
+        tileHeight: tileset.tileHeight,
+      });
+      tilesetIndex.set(layer.tilesetId, index);
+    }
+    return { tileset: index };
+  };
   const layers: DraftLayer[] = nested.map((layer) => ({
     name: layer.name,
     visible: layer.visible,
@@ -914,6 +945,7 @@ export function decodeAseprite(
     ...(!layer.isGroup && file.layers[layer.node].flags & LAYER_REFERENCE
       ? { reference: true }
       : {}),
+    ...tilesetOf(file.layers[layer.node]),
     cels: layer.isGroup
       ? file.frames.map(() => undefined)
       : draftCels(file, layer.node, layer.name, decoder, warnings),
@@ -947,6 +979,7 @@ export function decodeAseprite(
         const { keyCount: _, ...kept } = slice;
         return [kept];
       }),
+      tilesets,
       paletteSeed,
       // A file with too many colours to index keeps them all, with its palette as swatches.
       directWhenTooMany: header.depth === 16 ? "grayscale" : "rgb",

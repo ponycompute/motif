@@ -1,6 +1,7 @@
 import { MotifError } from "../errors";
 import { normalizeHexColor } from "../palette/color";
 import { blankPixels, type ColorMode, type PixelData } from "./color-mode";
+import type { Tileset } from "./tilemap";
 
 /** Palette index 0 is always transparent. */
 export const TRANSPARENT = 0;
@@ -79,6 +80,11 @@ export interface Layer {
    * it is left out of exports, screenshots and the flattened image.
    */
   reference?: boolean;
+  /**
+   * A tilemap layer: its cels are grids of this tileset's tiles (see `Sprite.tilemaps`),
+   * drawn into its pixels. Drawing on it edits the tiles under the brush.
+   */
+  tileset?: string;
 }
 
 /**
@@ -204,10 +210,18 @@ export interface Sprite {
   cels: Map<CelKey, Cel>;
   tags: Tag[];
   slices: Slice[];
+  tilesets: Tileset[];
+  /**
+   * Each tilemap layer cel's grid, by cel key: tile indices row by row, 0 for an empty
+   * cell, `ceil(width / tileWidth) * ceil(height / tileHeight)` long. Linked cels have
+   * equal grids. Treat each array as read-only; an edit replaces it.
+   */
+  tilemaps: Record<string, number[]>;
   exportTargets: ExportTarget[];
-  /** Counters behind the short, stable ids ("L1", "F1") that agents address. */
+  /** Counters behind the short, stable ids ("L1", "F1", "T1") that agents address. */
   nextLayerNumber: number;
   nextFrameNumber: number;
+  nextTilesetNumber: number;
 }
 
 export interface CreateSpriteOptions {
@@ -283,9 +297,12 @@ export function createSprite(options: CreateSpriteOptions): Sprite {
     cels: new Map(),
     tags: [],
     slices: [],
+    tilesets: [],
+    tilemaps: {},
     exportTargets: [],
     nextLayerNumber: 2,
     nextFrameNumber: 2,
+    nextTilesetNumber: 1,
   };
   sprite.cels.set(celKey({ layer: layer.id, frame: frame.id }), {
     pixels: blankPixels(sprite.colorMode, options.width * options.height),

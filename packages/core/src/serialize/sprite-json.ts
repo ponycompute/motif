@@ -14,6 +14,7 @@ import type {
   Sprite,
   Tag,
 } from "../sprite/sprite";
+import { copyTileset, type Tileset } from "../sprite/tilemap";
 import { copySlice } from "../structure/structure";
 import { base64ToPixels, pixelsToBase64 } from "./pixel-base64";
 
@@ -36,6 +37,11 @@ export interface SpriteJson {
   tags: Tag[];
   /** Absent in documents saved before slices existed. */
   slices?: Slice[];
+  /** Absent in documents without tilemaps. */
+  tilesets?: Tileset[];
+  /** Tilemap cels' grids by cel key; see Sprite.tilemaps. */
+  tilemaps?: Record<string, number[]>;
+  nextTilesetNumber?: number;
   /** Absent in documents saved before export targets existed. */
   exportTargets?: ExportTarget[];
   nextLayerNumber: number;
@@ -71,6 +77,13 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
     tags: sprite.tags.map((tag) => ({ ...tag })),
     ...(sprite.slices.length > 0
       ? { slices: sprite.slices.map(copySlice) }
+      : {}),
+    ...(sprite.tilesets.length > 0
+      ? {
+          tilesets: sprite.tilesets.map(copyTileset),
+          tilemaps: { ...sprite.tilemaps },
+          nextTilesetNumber: sprite.nextTilesetNumber,
+        }
       : {}),
     exportTargets: sprite.exportTargets.map((target) => ({ ...target })),
     nextLayerNumber: sprite.nextLayerNumber,
@@ -125,6 +138,10 @@ export function deserializeSprite(json: SpriteJson): Sprite {
     cels,
     tags: json.tags.map((tag) => ({ ...tag })),
     slices: (json.slices ?? []).map(copySlice),
+    tilesets: (json.tilesets ?? []).map(copyTileset),
+    tilemaps: { ...json.tilemaps },
+    nextTilesetNumber:
+      json.nextTilesetNumber ?? (json.tilesets?.length ?? 0) + 1,
     exportTargets: (json.exportTargets ?? []).map((target) => ({
       ...target,
     })),

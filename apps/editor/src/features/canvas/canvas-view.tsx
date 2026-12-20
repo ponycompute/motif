@@ -8,6 +8,7 @@ import {
   type Point,
   type Rect,
   type Sprite,
+  tilesetOfLayer,
 } from "@motif/core";
 import type { Settings } from "@motif/session";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +34,7 @@ import type {
   DocumentState,
   PendingStroke,
 } from "../session/document-client";
+import { TileGridOverlay } from "../tilemap/tile-grid-overlay";
 import {
   type BrushOptions,
   brushFootprint,
@@ -82,6 +84,8 @@ interface CanvasViewProps {
   onHover(hover: HoverInfo | null): void;
   /** The slice tool clicked a slice: open it for editing. */
   onEditSlice(name: string): void;
+  /** The tile the tile tool places on a tilemap layer; 0 clears. */
+  selectedTile?: number;
   viewport: Viewport;
   settings: Settings;
   /** Embedded in another page: the wheel scrolls that page until the canvas is clicked. */
@@ -135,7 +139,8 @@ type Drag =
   | { kind: "move"; grab: Point; origin: Point }
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean }
-  | { kind: "slice"; start: Point; end: Point };
+  | { kind: "slice"; start: Point; end: Point }
+  | { kind: "tiles"; tile: number; cells: Map<string, [number, number]> };
 
 /** The grid is drawn only once cells are big enough for lines not to swamp the art. */
 const MIN_GRID_SCALE = 6;
@@ -239,6 +244,7 @@ export function CanvasView({
   onPick,
   onHover,
   onEditSlice,
+  selectedTile = 1,
   viewport,
   settings,
   embedded = false,
@@ -262,6 +268,9 @@ export function CanvasView({
     start: Point;
     end: Point;
   } | null>(null);
+  /** Cells the tile tool is placing, as [column, row]. */
+  const [placing, setPlacing] = useState<[number, number][]>([]);
+  const activeTileset = tilesetOfLayer(sprite, target.layer);
 
   const { view, containerRef } = viewport;
   const { scale } = view;
@@ -500,6 +509,23 @@ export function CanvasView({
     strokeRef.current = null;
     dragRef.current = null;
     setDragging(null);
+    if (drag?.kind === "tiles") {
+      setPlacing([]);
+      if (drag.cells.size > 0) {
+        client.submit(drag.tile === 0 ? "Clear tiles" : "Place tiles", [
+          {
+            type: "set_tiles",
+            target,
+            cells: [...drag.cells.values()].map(([column, row]) => ({
+              column,
+              row,
+              tile: drag.tile,
+            })),
+          },
+        ]);
+      }
+      return;
+    }
     if (drag?.kind === "slice") {
       setSliceDraft(null);
       const moved = drag.start.x !== drag.end.x || drag.start.y !== drag.end.y;
@@ -561,6 +587,19 @@ export function CanvasView({
     }
   };
 
+  const addTileCell = (drag: Drag, at: Point): void => {
+    if (drag.kind !== "tiles" || !activeTileset) {
+      return;
+    }
+    const column = Math.floor(at.x / activeTileset.tileWidth);
+    const row = Math.floor(at.y / activeTileset.tileHeight);
+    const key = `${column},${row}`;
+    if (!drag.cells.has(key)) {
+      drag.cells.set(key, [column, row]);
+      setPlacing([...drag.cells.values()]);
+    }
+  };
+
   const startDrag = (event: React.PointerEvent, drag: Drag): void => {
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = drag;
@@ -577,6 +616,22 @@ export function CanvasView({
     // Strokes keep the pointer's own path and wrap each pixel; everything else acts on
     // the sprite pixel under the pointer.
     const at = STROKE_TOOLS.includes(tool) ? pointer : wrapPoint(pointer);
+    if (tool === "tile") {
+      if (
+        !activeTileset ||
+        (event.button !== 0 && event.button !== 2) ||
+        state.status !== "open" ||
+        playingFrame !== null ||
+        !insideArea(at)
+      ) {
+        return;
+      }
+      const tile = event.button === 2 ? 0 : selectedTile;
+      const drag: Drag = { kind: "tiles", tile, cells: new Map() };
+      startDrag(event, drag);
+      addTileCell(drag, at);
+      return;
+    }
     if (tool === "slice") {
       if (
         event.button !== 0 ||
@@ -763,6 +818,10 @@ export function CanvasView({
         const box = { rect: rectBetween(drag.start, end), mask: null };
         onSelectionChange(unionSelections(drag.base, box, width, height));
       }
+    } else if (drag?.kind === "tiles") {
+      if (insideArea(at)) {
+        addTileCell(drag, at);
+      }
     } else if (drag?.kind === "slice") {
       const end = clampToCanvas(at);
       dragRef.current = { ...drag, end };
@@ -814,6 +873,7 @@ export function CanvasView({
     tool !== "gradient" &&
     tool !== "eyedropper" &&
     tool !== "slice" &&
+    tool !== "tile" &&
     playingFrame === null;
   const gridVisible = editor.showGrid && scale >= MIN_GRID_SCALE;
   const flash = state.remoteChange;
@@ -934,6 +994,16 @@ export function CanvasView({
               </g>
             ))}
           </svg>
+        )}
+        {activeTileset && playingFrame === null && (
+          <TileGridOverlay
+            tileset={activeTileset}
+            width={width}
+            height={height}
+            scale={scale}
+            placing={placing}
+            active={tool === "tile"}
+          />
         )}
         {(sprite.slices.length > 0 || sliceDraft) && (
           <SliceOverlay

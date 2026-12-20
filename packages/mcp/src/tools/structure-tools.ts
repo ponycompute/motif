@@ -75,6 +75,12 @@ const layerAction = z.discriminatedUnion("type", [
       .describe(
         "A reference layer: a picture to trace or compare against. It shows in the editor but is left out of exports, screenshots and analysis.",
       ),
+    tileset: z
+      .string()
+      .optional()
+      .describe(
+        'Make a tilemap layer of this tileset ("T1"): a grid of its tiles, empty to start. Place tiles with edit_tilesets; drawing on it edits the tiles under the brush, everywhere they are used.',
+      ),
   }),
   z.object({
     type: z.literal("remove"),
@@ -197,6 +203,7 @@ function toLayerOp(action: z.infer<typeof layerAction>): Op {
         group: action.group,
         parent: action.parent,
         reference: action.reference,
+        tileset: action.tileset,
       };
     case "remove":
       return { type: "remove_layer", layer: action.layer };

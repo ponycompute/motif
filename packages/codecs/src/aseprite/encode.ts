@@ -1,11 +1,13 @@
 import {
   BLEND_MODES,
+  blankCelPixels,
   celKey,
   layerDepth,
   type PixelData,
   parseHexColor,
   type Sprite,
   type TagDirection,
+  tilemapSize,
   unpackRgba,
 } from "@motif/core";
 import { zlibSync } from "fflate";
@@ -26,6 +28,7 @@ const CHUNK_TAGS = 0x2018;
 const CHUNK_PALETTE = 0x2019;
 const CHUNK_USER_DATA = 0x2020;
 const CHUNK_SLICE = 0x2022;
+const CHUNK_TILESET = 0x2023;
 
 const INDEXED_DEPTH = 8;
 const GRAYSCALE_DEPTH = 16;
@@ -34,11 +37,19 @@ const HEADER_LAYER_OPACITY_VALID = 1;
 const HEADER_GROUP_OPACITY_VALID = 2;
 const LAYER_TYPE_IMAGE = 0;
 const LAYER_TYPE_GROUP = 1;
+const LAYER_TYPE_TILEMAP = 2;
 const LAYER_VISIBLE = 1;
 const LAYER_EDITABLE = 2;
 const LAYER_REFERENCE = 64;
 const CEL_LINKED = 1;
 const CEL_COMPRESSED = 2;
+const CEL_TILEMAP = 3;
+const TILESET_HAS_TILES = 2;
+const TILESET_ZERO_IS_EMPTY = 4;
+const TILE_ID_MASK = 0x1fffffff;
+const TILE_X_FLIP = 0x20000000;
+const TILE_Y_FLIP = 0x40000000;
+const TILE_DIAGONAL_FLIP = 0x80000000;
 const PROFILE_SRGB = 1;
 /** Aseprite's own grid for a new sprite; it only affects the editor's snapping. */
 const GRID_SIZE = 16;
@@ -99,21 +110,76 @@ function fileOrder(sprite: Sprite): number[] {
 function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
   return order.map((index) => {
     const layer = sprite.layers[index];
+    const tileset = tilesetIndex(sprite, layer.tileset);
+    const body = new ByteWriter()
+      .u16(
+        (layer.visible ? LAYER_VISIBLE : 0) |
+          LAYER_EDITABLE |
+          (layer.reference ? LAYER_REFERENCE : 0),
+      )
+      .u16(
+        layer.group
+          ? LAYER_TYPE_GROUP
+          : tileset >= 0
+            ? LAYER_TYPE_TILEMAP
+            : LAYER_TYPE_IMAGE,
+      )
+      .u16(layerDepth(sprite.layers, index))
+      .zeros(4)
+      .u16(Math.max(0, BLEND_MODES.indexOf(layer.blendMode ?? "normal")))
+      .u8(Math.round(layer.opacity * 255))
+      .zeros(3)
+      .string(layer.name);
+    if (tileset >= 0) {
+      body.u32(tileset);
+    }
+    return chunk(CHUNK_LAYER, body);
+  });
+}
+
+/** A tileset's number in the file: its place in the sprite's list, or -1. */
+function tilesetIndex(sprite: Sprite, id: string | undefined): number {
+  return id === undefined
+    ? -1
+    : sprite.tilesets.findIndex((tileset) => tileset.id === id);
+}
+
+/** Every tileset with its tiles stacked into one image, tile 0 (empty) first. */
+function tilesetChunks(sprite: Sprite): Uint8Array[] {
+  return sprite.tilesets.map((tileset, index) => {
+    const { tileWidth, tileHeight, tiles } = tileset;
+    const image = blankCelPixels({
+      ...sprite,
+      width: tileWidth,
+      height: tileHeight * tiles.length,
+    });
+    tiles.forEach((tile, tileIndex) => {
+      image.set(tile, tileIndex * tileWidth * tileHeight);
+    });
+    const compressed = zlibSync(
+      celBytes(
+        sprite,
+        image,
+        0,
+        0,
+        tileWidth,
+        image.length / tileWidth,
+        tileWidth,
+      ),
+    );
     return chunk(
-      CHUNK_LAYER,
+      CHUNK_TILESET,
       new ByteWriter()
-        .u16(
-          (layer.visible ? LAYER_VISIBLE : 0) |
-            LAYER_EDITABLE |
-            (layer.reference ? LAYER_REFERENCE : 0),
-        )
-        .u16(layer.group ? LAYER_TYPE_GROUP : LAYER_TYPE_IMAGE)
-        .u16(layerDepth(sprite.layers, index))
-        .zeros(4)
-        .u16(Math.max(0, BLEND_MODES.indexOf(layer.blendMode ?? "normal")))
-        .u8(Math.round(layer.opacity * 255))
-        .zeros(3)
-        .string(layer.name),
+        .u32(index)
+        .u32(TILESET_HAS_TILES | TILESET_ZERO_IS_EMPTY)
+        .u32(tiles.length)
+        .u16(tileWidth)
+        .u16(tileHeight)
+        .u16(1) // the first tile after the empty one is shown as 1
+        .zeros(14)
+        .string(tileset.name)
+        .u32(compressed.length)
+        .bytes(compressed),
     );
   });
 }
@@ -193,8 +259,9 @@ function celBytes(
   top: number,
   celWidth: number,
   celHeight: number,
+  /** Pixels per row of `pixels`. */
+  width = sprite.width,
 ): Uint8Array {
-  const { width } = sprite;
   const bytesPerPixel = fileDepth(sprite) / 8;
   const drawn = new Uint8Array(celWidth * celHeight * bytesPerPixel);
   let at = 0;
@@ -259,6 +326,42 @@ function celChunk(
       ),
     ];
   }
+  const grid = sprite.tilemaps[celKey({ layer: layerId, frame: frameId })];
+  const tileset = sprite.tilesets.find(
+    (candidate) => candidate.id === sprite.layers[layerIndex].tileset,
+  );
+  if (grid && tileset) {
+    if (grid.every((tile) => tile === 0)) {
+      return [];
+    }
+    const tiles = new ByteWriter();
+    for (const tile of grid) {
+      tiles.u32(tile);
+    }
+    const { columns, rows } = tilemapSize(sprite, tileset);
+    return [
+      chunk(
+        CHUNK_CEL,
+        new ByteWriter()
+          .u16(fileIndex)
+          .u16(0)
+          .u16(0)
+          .u8(255)
+          .u16(CEL_TILEMAP)
+          .u16(0)
+          .zeros(5)
+          .u16(columns)
+          .u16(rows)
+          .u16(32)
+          .u32(TILE_ID_MASK)
+          .u32(TILE_X_FLIP)
+          .u32(TILE_Y_FLIP)
+          .u32(TILE_DIAGONAL_FLIP)
+          .zeros(10)
+          .bytes(zlibSync(tiles.toBytes())),
+      ),
+    ];
+  }
   let left = width;
   let top = height;
   let right = -1;
@@ -313,6 +416,7 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
               new ByteWriter().u16(PROFILE_SRGB).zeros(14),
             ),
             ...paletteChunks(sprite),
+            ...tilesetChunks(sprite),
             ...layerChunks(sprite, order),
             ...tagsChunk(sprite),
             ...sliceChunks(sprite),

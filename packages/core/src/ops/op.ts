@@ -89,6 +89,8 @@ export type StructureOp =
       group?: boolean;
       parent?: string;
       reference?: boolean;
+      /** Makes a tilemap layer of this tileset: a grid of its tiles, empty to start. */
+      tileset?: string;
     }
   | { type: "remove_layer"; layer: string }
   | {
@@ -160,6 +162,28 @@ export type StructureOp =
       color?: string;
     }
   | { type: "remove_slice"; name: string }
+  /** Adds an empty tileset ("T1", "T2"…) for tilemap layers to use. */
+  | {
+      type: "add_tileset";
+      name?: string;
+      tileWidth: number;
+      tileHeight: number;
+    }
+  | { type: "update_tileset"; tileset: string; name: string }
+  /** Removes a tileset no tilemap layer uses. */
+  | { type: "remove_tileset"; tileset: string }
+  /**
+   * Sets one tile's pixels (row-major, tileWidth * tileHeight values in the sprite's colour
+   * storage), changing every place it is used. Without `tile` a new tile is appended. Tile
+   * 0 is always empty and cannot be set.
+   */
+  | { type: "set_tile"; tileset: string; tile?: number; pixels: number[] }
+  /** Puts tiles in a tilemap cel's grid; tile 0 empties a cell. */
+  | {
+      type: "set_tiles";
+      target: CelTarget;
+      cells: { column: number; row: number; tile: number }[];
+    }
   /**
    * Changes the canvas size. Every cel keeps its pixels, with the old canvas placed by
    * `anchor` (centre by default); whatever falls outside the new size is cut off.

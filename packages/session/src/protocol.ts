@@ -8,6 +8,7 @@ import {
   COLOR_MODES,
   type ColorMode,
   MAX_SPRITE_SIZE,
+  MAX_TILE_SIZE,
   type Patch,
   pixelsToBase64,
   type Rect,
@@ -123,6 +124,7 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     group: z.boolean().optional(),
     parent: z.string().optional(),
     reference: z.boolean().optional(),
+    tileset: z.string().optional(),
   }),
   z.object({ type: z.literal("remove_layer"), layer: z.string() }),
   z.object({
@@ -200,6 +202,38 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     color: hexColor.optional(),
   }),
   z.object({ type: z.literal("remove_slice"), name }),
+  z.object({
+    type: z.literal("add_tileset"),
+    name: name.optional(),
+    tileWidth: z.number().int().min(1).max(MAX_TILE_SIZE),
+    tileHeight: z.number().int().min(1).max(MAX_TILE_SIZE),
+  }),
+  z.object({
+    type: z.literal("update_tileset"),
+    tileset: z.string(),
+    name,
+  }),
+  z.object({ type: z.literal("remove_tileset"), tileset: z.string() }),
+  z.object({
+    type: z.literal("set_tile"),
+    tileset: z.string(),
+    tile: z.number().int().min(1).optional(),
+    pixels: z.array(color).max(MAX_TILE_SIZE * MAX_TILE_SIZE),
+  }),
+  z.object({
+    type: z.literal("set_tiles"),
+    target,
+    cells: z
+      .array(
+        z.object({
+          column: z.number().int().min(0),
+          row: z.number().int().min(0),
+          tile: z.number().int().min(0),
+        }),
+      )
+      .min(1)
+      .max(65_536),
+  }),
   z.object({ type: z.literal("set_sprite_name"), name }),
   z.object({ type: z.literal("remove_export_target"), path: z.string() }),
   z.object({

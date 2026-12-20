@@ -625,3 +625,63 @@ test("an agent sets a nine-slice and a pivot, and sees them in the document and 
   });
   expect(removed.text).toContain("Slices: none");
 });
+
+test("an agent builds a tilemap: a tileset, tiles, placements and a redraw", async () => {
+  const { session, call } = await connect();
+  const made = await call("edit_tilesets", {
+    actions: [
+      { type: "add", name: "Ground", tileWidth: 4, tileHeight: 4 },
+      {
+        type: "set_tile",
+        tileset: "T1",
+        rows: ["1111", "2222", "2222", "2222"],
+      },
+    ],
+  });
+  expect(made.isError).toBe(false);
+  expect(made.text).toContain('T1 "Ground" 4x4 px tiles, tiles 1..1');
+  const layer = await call("edit_layers", {
+    actions: [{ type: "add", name: "Level", tileset: "T1" }],
+  });
+  expect(layer.isError).toBe(false);
+  const placed = await call("edit_tilesets", {
+    actions: [
+      {
+        type: "place",
+        layer: "L2",
+        cells: [
+          { column: 0, row: 1, tile: 1 },
+          { column: 1, row: 1, tile: 1 },
+        ],
+      },
+    ],
+  });
+  expect(placed.isError).toBe(false);
+  const grid = await call("read_tiles", { layer: "L2" });
+  expect(grid.text).toContain("2x2 cells");
+  expect(grid.text).toContain("0 0\n1 1");
+  // Redrawing the tile changes both places.
+  await call("edit_tilesets", {
+    actions: [
+      {
+        type: "set_tile",
+        tileset: "T1",
+        tile: 1,
+        rows: ["3333", "2222", "2222", "2222"],
+      },
+    ],
+  });
+  const cel = session.getSprite().cels.get("L2:F1")?.pixels;
+  expect(cel?.[4 * 8]).toBe(3);
+  expect(cel?.[4 * 8 + 4]).toBe(3);
+  const tiles = await call("read_tiles", {});
+  expect(tiles.text).toContain("Tile 1:");
+  const doc = await call("get_document");
+  expect(doc.text).toContain("(tilemap of T1)");
+  expect(doc.text).toContain("Tilesets: T1");
+  const wrong = await call("edit_tilesets", {
+    actions: [{ type: "set_tile", tileset: "T1", rows: ["11"] }],
+  });
+  expect(wrong.isError).toBe(true);
+  expect(wrong.text).toContain("are 4x4");
+});

@@ -104,7 +104,7 @@ export function LayerDialog({
             ))}
           </select>
         </label>
-        {!layer.group && (
+        {!layer.group && layer.tileset === undefined && (
           <label className="check">
             <input
               type="checkbox"
