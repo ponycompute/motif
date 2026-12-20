@@ -2,7 +2,13 @@ import { MotifError } from "../errors";
 import { validateExportTarget } from "../export/export-target";
 import { normalizeHexColor } from "../palette/color";
 import { linkedKeys, linkTarget } from "../sprite/cel-links";
-import { COLOR_MODES, convertPixels } from "../sprite/color-mode";
+import {
+  blankPixels,
+  COLOR_MODES,
+  type ColorMode,
+  convertPixels,
+  resolveModeColor,
+} from "../sprite/color-mode";
 import { layerBlock, validateLayerTree } from "../sprite/layer-tree";
 import {
   anchorOffset,
@@ -16,14 +22,34 @@ import {
   type CelKey,
   celKey,
   DEFAULT_FRAME_DURATION_MS,
+  getCel,
   MAX_SPRITE_SIZE,
   type Slice,
   type Sprite,
   TAG_DIRECTIONS,
   type Tag,
 } from "../sprite/sprite";
+import {
+  emptyTile,
+  MAX_TILE_SIZE,
+  MAX_TILES,
+  MAX_TILESETS,
+  requireTileset,
+  setTilemapGrid,
+  syncTilemaps,
+  type Tileset,
+  tilemapSize,
+  tilesetOfLayer,
+} from "../sprite/tilemap";
 import { captureStructure, structuresEqual } from "../structure/structure";
-import type { CelSnapshot, StructureOp, StructurePatch } from "./op";
+import { applyPixelOp } from "./apply-pixel-op";
+import type {
+  CelSnapshot,
+  PixelOp,
+  PixelPatch,
+  StructureOp,
+  StructurePatch,
+} from "./op";
 
 export const MAX_LAYERS = 64;
 export const MAX_FRAMES = 256;
@@ -84,6 +110,34 @@ function requireDuration(opType: string, durationMs: number): void {
   }
 }
 
+function requireName(opType: string, value: string): string {
+  const name = value.trim();
+  if (name === "" || name.length > 80) {
+    throw new MotifError(
+      "invalid_argument",
+      `${opType}: the name must be 1 to 80 characters.`,
+    );
+  }
+  return name;
+}
+
+function replaceTileset(sprite: Sprite, tileset: Tileset): void {
+  sprite.tilesets = sprite.tilesets.map((candidate) =>
+    candidate.id === tileset.id ? tileset : candidate,
+  );
+}
+
+function convertTile(
+  tile: readonly number[],
+  from: ColorMode,
+  to: ColorMode,
+  palette: readonly string[],
+): number[] {
+  const pixels = blankPixels(from, tile.length);
+  pixels.set(tile);
+  return Array.from(convertPixels(pixels, from, to, palette));
+}
+
 /** Each case validates everything before it changes anything. */
 function mutate(sprite: Sprite, op: StructureOp): void {
   const blank = (): Cel => ({
@@ -106,6 +160,15 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         op.index ?? (parentIndex >= 0 ? parentIndex : undefined),
         sprite.layers.length,
       );
+      if (op.tileset !== undefined) {
+        requireTileset(sprite, op.type, op.tileset);
+        if (op.group || op.reference) {
+          throw new MotifError(
+            "invalid_argument",
+            "add_layer: a tilemap layer cannot be a group or a reference layer.",
+          );
+        }
+      }
       const id = `L${sprite.nextLayerNumber}`;
       const layers = sprite.layers.slice();
       layers.splice(index, 0, {
@@ -118,6 +181,7 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         ...(op.group ? { group: true } : {}),
         ...(op.parent !== undefined ? { parent: op.parent } : {}),
         ...(op.reference && !op.group ? { reference: true } : {}),
+        ...(op.tileset !== undefined ? { tileset: op.tileset } : {}),
       });
       validateLayerTree(layers, op.type);
       sprite.layers = layers;
@@ -168,10 +232,10 @@ function mutate(sprite: Sprite, op: StructureOp): void {
           `update_layer: blendMode must be one of ${BLEND_MODES.join(", ")}; got ${JSON.stringify(op.blendMode)}.`,
         );
       }
-      if (op.reference && layer.group) {
+      if (op.reference && (layer.group || layer.tileset !== undefined)) {
         throw new MotifError(
           "invalid_argument",
-          "update_layer: a group cannot be a reference layer.",
+          `update_layer: a ${layer.group ? "group" : "tilemap layer"} cannot be a reference layer.`,
         );
       }
       layer.name = op.name ?? layer.name;
@@ -510,6 +574,140 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       sprite.slices = sprite.slices.filter((slice) => slice.name !== op.name);
       return;
     }
+    case "add_tileset": {
+      if (sprite.tilesets.length >= MAX_TILESETS) {
+        throw new MotifError(
+          "invalid_argument",
+          `add_tileset: a sprite holds at most ${MAX_TILESETS} tilesets.`,
+        );
+      }
+      for (const [field, value] of [
+        ["tileWidth", op.tileWidth],
+        ["tileHeight", op.tileHeight],
+      ] as const) {
+        if (!Number.isInteger(value) || value < 1 || value > MAX_TILE_SIZE) {
+          throw new MotifError(
+            "invalid_argument",
+            `add_tileset: ${field} must be a whole number from 1 to ${MAX_TILE_SIZE}; got ${value}.`,
+          );
+        }
+      }
+      const name = requireName(
+        op.type,
+        op.name ?? `Tileset ${sprite.nextTilesetNumber}`,
+      );
+      const tileset: Tileset = {
+        id: `T${sprite.nextTilesetNumber}`,
+        name,
+        tileWidth: op.tileWidth,
+        tileHeight: op.tileHeight,
+        tiles: [],
+      };
+      tileset.tiles = [emptyTile(tileset)];
+      sprite.tilesets = [...sprite.tilesets, tileset];
+      sprite.nextTilesetNumber += 1;
+      return;
+    }
+    case "update_tileset": {
+      const tileset = requireTileset(sprite, op.type, op.tileset);
+      const name = requireName(op.type, op.name);
+      sprite.tilesets = sprite.tilesets.map((candidate) =>
+        candidate === tileset ? { ...tileset, name } : candidate,
+      );
+      return;
+    }
+    case "remove_tileset": {
+      requireTileset(sprite, op.type, op.tileset);
+      const user = sprite.layers.find((layer) => layer.tileset === op.tileset);
+      if (user) {
+        throw new MotifError(
+          "invalid_argument",
+          `remove_tileset: layer "${user.id}" uses tileset "${op.tileset}". Remove that layer first.`,
+        );
+      }
+      sprite.tilesets = sprite.tilesets.filter(
+        (tileset) => tileset.id !== op.tileset,
+      );
+      return;
+    }
+    case "set_tile": {
+      const tileset = requireTileset(sprite, op.type, op.tileset);
+      const size = tileset.tileWidth * tileset.tileHeight;
+      if (op.pixels.length !== size) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tile: a ${tileset.tileWidth}x${tileset.tileHeight} tile needs ${size} pixels; got ${op.pixels.length}.`,
+        );
+      }
+      const tile = op.tile ?? tileset.tiles.length;
+      if (!Number.isInteger(tile) || tile < 1 || tile > tileset.tiles.length) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tile: tile must be from 1 to ${tileset.tiles.length - 1}, or left out for a new tile; tile 0 is always empty. Got ${tile}.`,
+        );
+      }
+      if (tile >= MAX_TILES) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tile: a tileset holds at most ${MAX_TILES} tiles.`,
+        );
+      }
+      const pixels = op.pixels.map((value) =>
+        resolveModeColor(
+          sprite.colorMode,
+          sprite.palette.colors.length,
+          op.type,
+          value,
+        ),
+      );
+      const tiles = tileset.tiles.slice();
+      tiles[tile] = pixels;
+      replaceTileset(sprite, { ...tileset, tiles });
+      return;
+    }
+    case "set_tiles": {
+      const tileset = tilesetOfLayer(sprite, op.target.layer);
+      getCel(sprite, op.target);
+      if (!tileset) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_tiles: layer "${op.target.layer}" is not a tilemap layer.`,
+        );
+      }
+      const { columns, rows } = tilemapSize(sprite, tileset);
+      const key = celKey(op.target);
+      const grid = (
+        sprite.tilemaps[key] ?? new Array<number>(columns * rows).fill(0)
+      ).slice();
+      for (const cell of op.cells) {
+        if (
+          !Number.isInteger(cell.column) ||
+          !Number.isInteger(cell.row) ||
+          cell.column < 0 ||
+          cell.row < 0 ||
+          cell.column >= columns ||
+          cell.row >= rows
+        ) {
+          throw new MotifError(
+            "invalid_argument",
+            `set_tiles: cell (${cell.column}, ${cell.row}) is off the ${columns}x${rows} grid.`,
+          );
+        }
+        if (
+          !Number.isInteger(cell.tile) ||
+          cell.tile < 0 ||
+          cell.tile >= tileset.tiles.length
+        ) {
+          throw new MotifError(
+            "invalid_argument",
+            `set_tiles: tileset "${tileset.id}" has tiles 0 to ${tileset.tiles.length - 1}; got ${cell.tile}.`,
+          );
+        }
+        grid[cell.row * columns + cell.column] = cell.tile;
+      }
+      setTilemapGrid(sprite, key, grid);
+      return;
+    }
     case "set_sprite_name": {
       const name = op.name.trim();
       if (name === "" || name.length > 80) {
@@ -548,6 +746,12 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         }
         sprite.cels.set(key, next);
       }
+      sprite.tilesets = sprite.tilesets.map((tileset) => ({
+        ...tileset,
+        tiles: tileset.tiles.map((tile) =>
+          convertTile(tile, sprite.colorMode, op.mode, sprite.palette.colors),
+        ),
+      }));
       sprite.colorMode = op.mode;
       return;
     }
@@ -572,6 +776,8 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       }
       sprite.width = to.width;
       sprite.height = to.height;
+      // Tilemap grids are cut again from the moved pixels.
+      sprite.tilemaps = {};
       // Slices stay over the same part of the drawing.
       sprite.slices = sprite.slices.map((slice) => ({
         ...slice,
@@ -634,9 +840,95 @@ export function applyStructureOp(
   sprite: Sprite,
   op: StructureOp,
 ): StructurePatch | null {
+  return applyStructureChange(sprite, () => mutate(sprite, op));
+}
+
+/**
+ * Draws on a tilemap layer: the op draws on a copy of the cel, and each pixel it changes
+ * is written into the tile under it, so every place that tile is used changes too. Drawing
+ * on an empty cell starts a new tile there.
+ */
+export function applyTilemapPixelOp(
+  sprite: Sprite,
+  op: PixelOp,
+  clip?: Parameters<typeof applyPixelOp>[2],
+): StructurePatch | null {
+  const cel = getCel(sprite, op.target);
+  const key = celKey(op.target);
+  const scratch: Sprite = {
+    ...sprite,
+    cels: new Map([[key, { pixels: cel.pixels.slice() }]]),
+  };
+  const drawn = applyPixelOp(scratch, op, clip);
+  if (!drawn) {
+    return null;
+  }
+  return applyStructureChange(sprite, () => drawIntoTiles(sprite, key, drawn));
+}
+
+function drawIntoTiles(sprite: Sprite, key: CelKey, drawn: PixelPatch): void {
+  const layerId = key.slice(0, key.indexOf(":"));
+  const tileset = tilesetOfLayer(sprite, layerId);
+  if (!tileset) {
+    return;
+  }
+  const { columns, rows } = tilemapSize(sprite, tileset);
+  const { tileWidth, tileHeight } = tileset;
+  const grid = (
+    sprite.tilemaps[key] ?? new Array<number>(columns * rows).fill(0)
+  ).slice();
+  const tiles = tileset.tiles.slice();
+  const copied = new Set<number>();
+  const { rect } = drawn;
+  for (let row = 0; row < rect.height; row++) {
+    for (let column = 0; column < rect.width; column++) {
+      const offset = row * rect.width + column;
+      const value = drawn.after[offset];
+      if (value === drawn.before[offset]) {
+        continue;
+      }
+      const x = rect.x + column;
+      const y = rect.y + row;
+      const cell =
+        Math.floor(y / tileHeight) * columns + Math.floor(x / tileWidth);
+      let tile = grid[cell];
+      if (tile === 0) {
+        if (value === 0) {
+          continue;
+        }
+        if (tiles.length >= MAX_TILES) {
+          throw new MotifError(
+            "invalid_argument",
+            `A tileset holds at most ${MAX_TILES} tiles; tileset "${tileset.id}" is full.`,
+          );
+        }
+        tile = tiles.length;
+        tiles.push(emptyTile(tileset));
+        copied.add(tile);
+        grid[cell] = tile;
+      } else if (!copied.has(tile)) {
+        tiles[tile] = tiles[tile].slice();
+        copied.add(tile);
+      }
+      tiles[tile][(y % tileHeight) * tileWidth + (x % tileWidth)] = value;
+    }
+  }
+  replaceTileset(sprite, { ...tileset, tiles });
+  setTilemapGrid(sprite, key, grid);
+}
+
+/**
+ * Runs a change to the sprite's structure and returns the patch that undoes it, or null
+ * when nothing changed. Tilemap cels are drawn again from their grids first.
+ */
+function applyStructureChange(
+  sprite: Sprite,
+  change: () => void,
+): StructurePatch | null {
   const before = captureStructure(sprite);
   const celsBefore = new Map<CelKey, Cel>(sprite.cels);
-  mutate(sprite, op);
+  change();
+  syncTilemaps(sprite);
   const after = captureStructure(sprite);
 
   // A cel replaced by a new object (as a resize does) counts as removed and added.

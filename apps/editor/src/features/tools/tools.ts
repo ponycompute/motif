@@ -2,6 +2,7 @@ import {
   Blend,
   Circle,
   Eraser,
+  Grid2x2,
   Hand,
   Lasso,
   type LucideIcon,
@@ -28,6 +29,7 @@ export type Tool =
   | "lasso"
   | "wand"
   | "slice"
+  | "tile"
   | "hand";
 
 export interface ToolInfo {
@@ -123,6 +125,13 @@ export const TOOLS: ToolInfo[] = [
     key: "C",
     icon: Scissors,
     hint: "Drag to mark a named region for game engines: a nine-slice panel, a hit box, a pivot. Click a slice to edit it. Slices go into .aseprite files and sprite sheet data.",
+  },
+  {
+    id: "tile",
+    label: "Tile",
+    key: "T",
+    icon: Grid2x2,
+    hint: "On a tilemap layer: click or drag to place the tile chosen in the Tiles panel, right click to clear cells. Drawing tools edit the tiles themselves.",
   },
   {
     id: "hand",

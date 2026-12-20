@@ -8,6 +8,7 @@ import {
   type PixelData,
   type PixelGrid,
   type Rect,
+  tilesetOfLayer,
 } from "@motif/core";
 import {
   FilePlus,
@@ -59,6 +60,7 @@ import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
 import { SliceDialog } from "./features/slices/slice-dialog";
+import { TilesPanel } from "./features/tilemap/tiles-panel";
 import {
   type CelBlock,
   type CelRange,
@@ -127,6 +129,8 @@ export function App({
   const [tileMode, setTileMode] = useState<TileMode>("none");
   /** The slice open in the slice dialog. */
   const [editingSlice, setEditingSlice] = useState<string | null>(null);
+  /** The tile the tile tool places on a tilemap layer. */
+  const [selectedTile, setSelectedTile] = useState(1);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
   const clipboardRef = useRef<PixelGrid | null>(null);
   /** Cels copied from the timeline, and whether they, not pixels, were copied last. */
@@ -156,6 +160,10 @@ export function App({
     sprite?.frames.find((frame) => frame.id === selectedFrame)?.id ??
     sprite?.frames[0]?.id ??
     "";
+  const activeTileset = sprite && tilesetOfLayer(sprite, activeLayer);
+  const placedTile = activeTileset
+    ? Math.min(selectedTile, activeTileset.tiles.length - 1)
+    : selectedTile;
   const paletteSize = sprite?.palette.colors.length ?? 0;
   const colorMode = sprite?.colorMode ?? "indexed";
   // Drawing colours are stored as the sprite stores pixels: indices, or RGBA words.
@@ -869,6 +877,7 @@ export function App({
           embedded={embedded}
           tileMode={tileMode}
           onEditSlice={setEditingSlice}
+          selectedTile={placedTile}
         />
       ) : (
         <div className="canvas-area empty" ref={viewport.containerRef}>
@@ -888,6 +897,15 @@ export function App({
               secondary={secondary}
               onPick={pick}
             />
+            {activeTileset && (
+              <TilesPanel
+                client={client}
+                sprite={sprite}
+                tileset={activeTileset}
+                selected={placedTile}
+                onSelect={setSelectedTile}
+              />
+            )}
           </>
         )}
         <SidePanels client={client} state={state} />

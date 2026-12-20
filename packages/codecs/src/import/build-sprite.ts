@@ -6,6 +6,7 @@ import {
   type ColorMode,
   celKey,
   createSprite,
+  emptyTile,
   type Frame,
   type Layer,
   MAX_FRAMES,
@@ -15,6 +16,7 @@ import {
   MotifError,
   packRgba,
   type Slice,
+  syncTilemaps,
   type Tag,
   type TagDirection,
   validateLayerTree,
@@ -46,6 +48,11 @@ export interface DraftLayer {
   parent?: number;
   /** A reference layer: shown for tracing, left out of exports. */
   reference?: boolean;
+  /**
+   * A tilemap layer: index into the draft's `tilesets`. Its cels are given as pixels and
+   * cut into that tileset's tiles.
+   */
+  tileset?: number;
   /** One entry per frame; undefined for an empty cel. */
   cels: (DraftCel | undefined)[];
 }
@@ -70,6 +77,8 @@ export interface SpriteDraft {
   tags: DraftTag[];
   /** Named regions, kept as they are (names made unique). */
   slices?: Slice[];
+  /** Tilesets that tilemap layers name by index. */
+  tilesets?: { name: string; tileWidth: number; tileHeight: number }[];
   /** The file's own palette, in order, to keep ahead of any other colours. */
   paletteSeed: string[];
   /**
@@ -298,6 +307,9 @@ export function buildSprite(
       : {}),
     ...(layer.group ? { group: true } : {}),
     ...(layer.reference ? { reference: true } : {}),
+    ...(layer.tileset !== undefined && draft.tilesets?.[layer.tileset]
+      ? { tileset: `T${layer.tileset + 1}` }
+      : {}),
     ...(layer.parent !== undefined && layer.parent >= 0
       ? { parent: `L${layer.parent + 1}` }
       : {}),
@@ -371,6 +383,16 @@ export function buildSprite(
     sliceNames.add(slice.name);
     return [slice];
   });
+  sprite.tilesets = (draft.tilesets ?? []).map((tileset, index) => ({
+    id: `T${index + 1}`,
+    name: tileset.name.trim().slice(0, 80) || `Tileset ${index + 1}`,
+    tileWidth: tileset.tileWidth,
+    tileHeight: tileset.tileHeight,
+    tiles: [emptyTile(tileset)],
+  }));
+  sprite.nextTilesetNumber = sprite.tilesets.length + 1;
+  // Cuts each tilemap layer's cels into tiles.
+  syncTilemaps(sprite);
   sprite.nextLayerNumber = layers.length + 1;
   sprite.nextFrameNumber = frames.length + 1;
   return { sprite, warnings: warnings.list() };

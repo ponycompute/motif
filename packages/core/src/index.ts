@@ -137,6 +137,20 @@ export {
   TRANSPARENT_COLOR,
 } from "./sprite/sprite";
 export {
+  copyTileset,
+  deriveTilemap,
+  emptyTile,
+  MAX_TILE_SIZE,
+  MAX_TILES,
+  MAX_TILESETS,
+  renderTilemap,
+  syncTilemaps,
+  type Tileset,
+  tilemapSize,
+  tilesetOfLayer,
+  tilesInUse,
+} from "./sprite/tilemap";
+export {
   captureStructure,
   restoreStructure,
   type Structure,

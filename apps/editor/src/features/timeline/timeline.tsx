@@ -18,6 +18,7 @@ import {
   Folder,
   FolderPlus,
   Ghost,
+  Grid2x2Plus,
   ImagePlus,
   Link,
   Link2,
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
+import { TilemapLayerDialog } from "../tilemap/tilemap-layer-dialog";
 import { IconButton } from "../ui/icon-button";
 import { CelThumbnail, isEmptyCel } from "./cel-thumbnail";
 import {
@@ -194,6 +196,7 @@ export function Timeline({
     null,
   );
   const [layerDialog, setLayerDialog] = useState<string | null>(null);
+  const [tilemapDialog, setTilemapDialog] = useState(false);
   /** Groups folded shut in the timeline; only this view hides their rows. */
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   /** The frames being dragged to a new place in the timeline. */
@@ -584,6 +587,12 @@ export function Timeline({
               />
               <IconButton
                 className="compact"
+                icon={Grid2x2Plus}
+                label="New tilemap layer: a grid of reusable tiles"
+                onClick={() => setTilemapDialog(true)}
+              />
+              <IconButton
+                className="compact"
                 icon={ImagePlus}
                 label="Add a reference image: shown for tracing, left out of exports"
                 onClick={() => referenceInput.current?.click()}
@@ -740,6 +749,7 @@ export function Timeline({
                 : null;
             const details = [
               row.reference ? "Reference" : null,
+              row.tileset ? "Tilemap" : null,
               blendLabel,
               row.opacity < 1 ? `${Math.round(row.opacity * 100)}%` : null,
             ].filter(Boolean);
@@ -892,6 +902,14 @@ export function Timeline({
           })}
         </div>
       </div>
+      {tilemapDialog && (
+        <TilemapLayerDialog
+          sprite={sprite}
+          placement={placeNew()}
+          onClose={() => setTilemapDialog(false)}
+          onCreate={(ops) => client.submit("Add tilemap layer", ops)}
+        />
+      )}
       {layerDialog &&
         (() => {
           const edited = layers.find((each) => each.id === layerDialog);

@@ -731,6 +731,13 @@ describe("tilemap layers", () => {
     expectFrame(sprite, "F1", composite(6, 4, [{ canvas: first }]));
     const second = new Canvas(6, 4).draw(2, 1, 2, tile2);
     expectFrame(sprite, "F2", composite(6, 4, [{ canvas: second }]));
+    // The layer stays a tilemap: its cels are cut into a tileset, flipped tiles apart.
+    expect(sprite.layers[0].tileset).toBe("T1");
+    expect(sprite.tilesets[0]).toMatchObject({ tileWidth: 2, tileHeight: 2 });
+    const grid = sprite.tilemaps["L1:F1"];
+    expect(grid.length).toBe(6);
+    expect(grid[3]).toBe(0);
+    expect(new Set(grid.filter((tile) => tile !== 0)).size).toBe(5);
   });
 });
 

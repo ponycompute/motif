@@ -7,6 +7,7 @@ import type {
   Sprite,
   Tag,
 } from "../sprite/sprite";
+import { copyTileset, type Tileset } from "../sprite/tilemap";
 
 /** Everything about a sprite's shape other than pixels and palette. */
 export interface Structure {
@@ -20,9 +21,13 @@ export interface Structure {
   tags: Tag[];
   /** Absent from structures sent by older servers, which had no slices. */
   slices?: Slice[];
+  /** Absent from structures sent by older servers, which had no tilemaps. */
+  tilesets?: Tileset[];
+  tilemaps?: Record<string, number[]>;
   exportTargets: ExportTarget[];
   nextLayerNumber: number;
   nextFrameNumber: number;
+  nextTilesetNumber?: number;
 }
 
 export function captureStructure(sprite: Structure): Structure {
@@ -35,12 +40,16 @@ export function captureStructure(sprite: Structure): Structure {
     frames: sprite.frames.map((frame) => ({ ...frame })),
     tags: sprite.tags.map((tag) => ({ ...tag })),
     slices: (sprite.slices ?? []).map(copySlice),
+    // Tile and grid arrays are never changed in place, so a snapshot can share them.
+    tilesets: (sprite.tilesets ?? []).map(copyTileset),
+    tilemaps: { ...sprite.tilemaps },
     // Older clients and saved documents predate export targets.
     exportTargets: (sprite.exportTargets ?? []).map((target) => ({
       ...target,
     })),
     nextLayerNumber: sprite.nextLayerNumber,
     nextFrameNumber: sprite.nextFrameNumber,
+    nextTilesetNumber: sprite.nextTilesetNumber ?? 1,
   };
 }
 
@@ -54,6 +63,9 @@ export function restoreStructure(sprite: Sprite, structure: Structure): void {
   sprite.frames = copy.frames;
   sprite.tags = copy.tags;
   sprite.slices = copy.slices ?? [];
+  sprite.tilesets = copy.tilesets ?? [];
+  sprite.tilemaps = copy.tilemaps ?? {};
+  sprite.nextTilesetNumber = copy.nextTilesetNumber ?? 1;
   sprite.exportTargets = copy.exportTargets;
   sprite.nextLayerNumber = copy.nextLayerNumber;
   sprite.nextFrameNumber = copy.nextFrameNumber;
@@ -83,6 +95,7 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
         layer.group ?? false,
         layer.parent ?? null,
         layer.reference ?? false,
+        layer.tileset ?? null,
       ]),
       structure.frames.map((frame) => [frame.id, frame.durationMs]),
       structure.tags.map((tag) => [
@@ -107,6 +120,40 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
       ]),
       structure.nextLayerNumber,
       structure.nextFrameNumber,
+      structure.nextTilesetNumber ?? 1,
+      (structure.tilesets ?? []).map((tileset) => [
+        tileset.id,
+        tileset.name,
+        tileset.tileWidth,
+        tileset.tileHeight,
+        tileset.tiles.length,
+      ]),
+      Object.keys(structure.tilemaps ?? {}).sort(),
     ]);
-  return key(a) === key(b);
+  return key(a) === key(b) && tilesEqual(a, b) && gridsEqual(a, b);
+}
+
+function arraysEqual(a: readonly number[], b: readonly number[]): boolean {
+  if (a === b) {
+    return true;
+  }
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/** Called once the tilesets' shapes are known to match. */
+function tilesEqual(a: Structure, b: Structure): boolean {
+  const other = b.tilesets ?? [];
+  return (a.tilesets ?? []).every((tileset, index) =>
+    tileset.tiles.every((tile, tileIndex) =>
+      arraysEqual(tile, other[index].tiles[tileIndex]),
+    ),
+  );
+}
+
+/** Called once both have grids for the same cels. */
+function gridsEqual(a: Structure, b: Structure): boolean {
+  const other = b.tilemaps ?? {};
+  return Object.entries(a.tilemaps ?? {}).every(([key, grid]) =>
+    arraysEqual(grid, other[key]),
+  );
 }
