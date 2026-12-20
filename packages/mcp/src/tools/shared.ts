@@ -1,5 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { Transaction } from "@motif/core";
+import type { Slice, Transaction } from "@motif/core";
 import {
   type CelTarget,
   COMPACT_ALPHABET,
@@ -190,6 +190,21 @@ export function resolveRegion(
 
 export function describeRect(rect: Rect): string {
   return `x ${rect.x}..${rect.x + rect.width - 1}, y ${rect.y}..${rect.y + rect.height - 1}`;
+}
+
+/** A slice in one line, for replies and get_document. */
+export function describeSlice(slice: Slice): string {
+  const parts = [
+    `"${slice.name}" ${slice.width}x${slice.height} at (${slice.x}, ${slice.y})`,
+  ];
+  if (slice.center) {
+    const { x, y, width, height } = slice.center;
+    parts.push(`nine-slice center ${width}x${height} at (${x}, ${y})`);
+  }
+  if (slice.pivot) {
+    parts.push(`pivot (${slice.pivot.x}, ${slice.pivot.y})`);
+  }
+  return parts.join(", ");
 }
 
 export function describeCommit(transaction: Transaction | null): string {

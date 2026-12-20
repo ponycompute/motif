@@ -144,6 +144,23 @@ export type StructureOp =
     }
   | { type: "remove_tag"; name: string }
   /**
+   * Creates the slice called `name`, or changes it. Fields left out keep their value on an
+   * existing slice; `center` or `pivot` set to null removes it. `rename` gives it a new name.
+   */
+  | {
+      type: "set_slice";
+      name: string;
+      rename?: string;
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+      center?: { x: number; y: number; width: number; height: number } | null;
+      pivot?: { x: number; y: number } | null;
+      color?: string;
+    }
+  | { type: "remove_slice"; name: string }
+  /**
    * Changes the canvas size. Every cel keeps its pixels, with the old canvas placed by
    * `anchor` (centre by default); whatever falls outside the new size is cut off.
    */

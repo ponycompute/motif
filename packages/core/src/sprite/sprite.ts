@@ -81,6 +81,28 @@ export interface Layer {
   reference?: boolean;
 }
 
+/**
+ * A named region of the sprite, as game engines read from sprite sheet data: a UI panel's
+ * nine-slice, a hit box, or where a character's feet are.
+ */
+export interface Slice {
+  name: string;
+  /** In sprite pixels. It may reach past the canvas. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /**
+   * Nine-slice: the middle part that stretches, relative to the slice's top-left. The
+   * corners outside it keep their size and the edges stretch one way.
+   */
+  center?: { x: number; y: number; width: number; height: number };
+  /** The point the sprite is placed and turned by, relative to the slice's top-left. */
+  pivot?: { x: number; y: number };
+  /** How the editor draws the slice, "#rrggbb". */
+  color?: string;
+}
+
 export interface Frame {
   id: string;
   durationMs: number;
@@ -181,6 +203,7 @@ export interface Sprite {
   frames: Frame[];
   cels: Map<CelKey, Cel>;
   tags: Tag[];
+  slices: Slice[];
   exportTargets: ExportTarget[];
   /** Counters behind the short, stable ids ("L1", "F1") that agents address. */
   nextLayerNumber: number;
@@ -259,6 +282,7 @@ export function createSprite(options: CreateSpriteOptions): Sprite {
     frames: [frame],
     cels: new Map(),
     tags: [],
+    slices: [],
     exportTargets: [],
     nextLayerNumber: 2,
     nextFrameNumber: 2,

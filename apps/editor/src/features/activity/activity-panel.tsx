@@ -22,7 +22,7 @@ function describe(entry: TransactionSummary): string {
     parts.push("palette");
   }
   if (entry.changes.includes("structure")) {
-    parts.push("layers / frames");
+    parts.push("structure");
   }
   return parts.join(" · ") || "no change";
 }

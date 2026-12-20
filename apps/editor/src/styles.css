@@ -403,6 +403,51 @@ button:disabled {
   pointer-events: none;
 }
 
+/* Slices: outlines over the canvas, faint unless the slice tool is in hand. */
+.slices {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.slices.active {
+  opacity: 1;
+}
+
+.slices svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.slices rect,
+.slices path {
+  fill: none;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.slices .slice-center {
+  stroke-dasharray: 4 3;
+}
+
+.slices .slice-bounds.draft {
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+
+.slice-label {
+  position: absolute;
+  transform: translateY(-100%);
+  padding: 0 4px;
+  border-radius: 3px 3px 0 0;
+  color: #fff;
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
 /* The onion image carries its own fading, set in the settings. */
 .canvas.onion {
   opacity: 1;

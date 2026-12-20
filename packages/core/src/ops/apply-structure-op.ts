@@ -1,5 +1,6 @@
 import { MotifError } from "../errors";
 import { validateExportTarget } from "../export/export-target";
+import { normalizeHexColor } from "../palette/color";
 import { linkedKeys, linkTarget } from "../sprite/cel-links";
 import { COLOR_MODES, convertPixels } from "../sprite/color-mode";
 import { layerBlock, validateLayerTree } from "../sprite/layer-tree";
@@ -15,6 +16,8 @@ import {
   type CelKey,
   celKey,
   DEFAULT_FRAME_DURATION_MS,
+  MAX_SPRITE_SIZE,
+  type Slice,
   type Sprite,
   TAG_DIRECTIONS,
   type Tag,
@@ -400,6 +403,113 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       sprite.tags = sprite.tags.filter((tag) => tag.name !== op.name);
       return;
     }
+    case "set_slice": {
+      const index = sprite.slices.findIndex((slice) => slice.name === op.name);
+      const existing = sprite.slices[index];
+      const name = (op.rename ?? op.name).trim();
+      if (name === "" || name.length > 80) {
+        throw new MotifError(
+          "invalid_argument",
+          "set_slice: the name must be 1 to 80 characters.",
+        );
+      }
+      if (
+        name !== op.name &&
+        sprite.slices.some((slice) => slice.name === name)
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_slice: there is already a slice "${name}".`,
+        );
+      }
+      const x = op.x ?? existing?.x;
+      const y = op.y ?? existing?.y;
+      const width = op.width ?? existing?.width;
+      const height = op.height ?? existing?.height;
+      if (
+        x === undefined ||
+        y === undefined ||
+        width === undefined ||
+        height === undefined
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_slice: a new slice needs x, y, width and height.`,
+        );
+      }
+      const whole = (value: number) => Number.isInteger(value);
+      if (
+        ![x, y, width, height].every(whole) ||
+        width < 1 ||
+        height < 1 ||
+        Math.abs(x) > MAX_SPRITE_SIZE * 2 ||
+        Math.abs(y) > MAX_SPRITE_SIZE * 2 ||
+        width > MAX_SPRITE_SIZE * 2 ||
+        height > MAX_SPRITE_SIZE * 2
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          "set_slice: x and y must be whole numbers, and width and height whole numbers of at least 1.",
+        );
+      }
+      const center =
+        op.center === null ? undefined : (op.center ?? existing?.center);
+      if (
+        center &&
+        (![center.x, center.y, center.width, center.height].every(whole) ||
+          center.x < 0 ||
+          center.y < 0 ||
+          center.width < 1 ||
+          center.height < 1 ||
+          center.x + center.width > width ||
+          center.y + center.height > height)
+      ) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_slice: the nine-slice center must lie inside the ${width}x${height} slice, relative to its top-left.`,
+        );
+      }
+      const pivot =
+        op.pivot === null ? undefined : (op.pivot ?? existing?.pivot);
+      if (pivot && ![pivot.x, pivot.y].every(whole)) {
+        throw new MotifError(
+          "invalid_argument",
+          "set_slice: the pivot must be whole numbers.",
+        );
+      }
+      const color =
+        op.color !== undefined
+          ? normalizeHexColor(op.color).slice(0, 7)
+          : existing?.color;
+      const slice: Slice = {
+        name,
+        x,
+        y,
+        width,
+        height,
+        ...(center ? { center: { ...center } } : {}),
+        ...(pivot ? { pivot: { ...pivot } } : {}),
+        ...(color ? { color } : {}),
+      };
+      const slices = sprite.slices.slice();
+      if (index >= 0) {
+        slices[index] = slice;
+      } else {
+        slices.push(slice);
+      }
+      sprite.slices = slices;
+      return;
+    }
+    case "remove_slice": {
+      if (!sprite.slices.some((slice) => slice.name === op.name)) {
+        throw new MotifError(
+          "invalid_argument",
+          `remove_slice: no slice "${op.name}". Slices: ${sprite.slices.map((slice) => slice.name).join(", ") || "none"}.`,
+        );
+      }
+      sprite.slices = sprite.slices.filter((slice) => slice.name !== op.name);
+      return;
+    }
     case "set_sprite_name": {
       const name = op.name.trim();
       if (name === "" || name.length > 80) {
@@ -462,6 +572,12 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       }
       sprite.width = to.width;
       sprite.height = to.height;
+      // Slices stay over the same part of the drawing.
+      sprite.slices = sprite.slices.map((slice) => ({
+        ...slice,
+        x: slice.x + offset.x,
+        y: slice.y + offset.y,
+      }));
       return;
     }
     case "set_export_target": {

@@ -10,9 +10,11 @@ import type {
   ExportTarget,
   Frame,
   Layer,
+  Slice,
   Sprite,
   Tag,
 } from "../sprite/sprite";
+import { copySlice } from "../structure/structure";
 import { base64ToPixels, pixelsToBase64 } from "./pixel-base64";
 
 /** A sprite as plain JSON, for the wire and for autosave. Cel pixels are base64. */
@@ -32,6 +34,8 @@ export interface SpriteJson {
   /** Linked cels: each key here shares the pixels of the cel under its value. */
   links?: Record<string, string>;
   tags: Tag[];
+  /** Absent in documents saved before slices existed. */
+  slices?: Slice[];
   /** Absent in documents saved before export targets existed. */
   exportTargets?: ExportTarget[];
   nextLayerNumber: number;
@@ -65,6 +69,9 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
     cels,
     ...(Object.keys(links).length > 0 ? { links } : {}),
     tags: sprite.tags.map((tag) => ({ ...tag })),
+    ...(sprite.slices.length > 0
+      ? { slices: sprite.slices.map(copySlice) }
+      : {}),
     exportTargets: sprite.exportTargets.map((target) => ({ ...target })),
     nextLayerNumber: sprite.nextLayerNumber,
     nextFrameNumber: sprite.nextFrameNumber,
@@ -117,6 +124,7 @@ export function deserializeSprite(json: SpriteJson): Sprite {
     frames: json.frames.map((frame) => ({ ...frame })),
     cels,
     tags: json.tags.map((tag) => ({ ...tag })),
+    slices: (json.slices ?? []).map(copySlice),
     exportTargets: (json.exportTargets ?? []).map((target) => ({
       ...target,
     })),

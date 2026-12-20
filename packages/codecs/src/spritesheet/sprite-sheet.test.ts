@@ -227,3 +227,28 @@ test("split layers gives each visible layer its own cell per frame", () => {
   expect(at(x, 0)).toEqual([0, 0, 255, 255]);
   expect(at(x + 1, 1)).toEqual([0, 0, 0, 0]);
 });
+
+test("slices go into the sheet data in Aseprite's layout, scaled", () => {
+  const sprite = animated();
+  applyOps(sprite, [
+    {
+      type: "set_slice",
+      name: "dot",
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+      pivot: { x: 0, y: 1 },
+    },
+  ]);
+  const sheet = buildSpriteSheet(sprite, { imageName: "x.png", scale: 3 });
+  expect(sheet.metadata.meta.slices).toEqual([
+    {
+      name: "dot",
+      color: "#0000ffff",
+      keys: [
+        { frame: 0, bounds: { x: 0, y: 0, w: 3, h: 3 }, pivot: { x: 0, y: 3 } },
+      ],
+    },
+  ]);
+});

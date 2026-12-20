@@ -58,6 +58,7 @@ import type { Selection } from "./features/selection/mask";
 import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD } from "./features/settings/shortcuts";
+import { SliceDialog } from "./features/slices/slice-dialog";
 import {
   type CelBlock,
   type CelRange,
@@ -124,6 +125,8 @@ export function App({
   const [floating, setFloatingState] = useState<Floating | null>(null);
   const [brush, setBrush] = useState<BrushOptions>(DEFAULT_BRUSH);
   const [tileMode, setTileMode] = useState<TileMode>("none");
+  /** The slice open in the slice dialog. */
+  const [editingSlice, setEditingSlice] = useState<string | null>(null);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
   const clipboardRef = useRef<PixelGrid | null>(null);
   /** Cels copied from the timeline, and whether they, not pixels, were copied last. */
@@ -865,6 +868,7 @@ export function App({
           settings={settings}
           embedded={embedded}
           tileMode={tileMode}
+          onEditSlice={setEditingSlice}
         />
       ) : (
         <div className="canvas-area empty" ref={viewport.containerRef}>
@@ -945,6 +949,32 @@ export function App({
           onClose={() => setDialog(null)}
         />
       )}
+      {(() => {
+        const slice = sprite?.slices.find(
+          (candidate) => candidate.name === editingSlice,
+        );
+        return (
+          slice && (
+            <SliceDialog
+              key={slice.name}
+              slice={slice}
+              onClose={() => setEditingSlice(null)}
+              onDelete={() => {
+                setEditingSlice(null);
+                client.submit(`Remove slice ${slice.name}`, [
+                  { type: "remove_slice", name: slice.name },
+                ]);
+              }}
+              onSave={(change) => {
+                setEditingSlice(null);
+                client.submit(`Change slice ${slice.name}`, [
+                  { type: "set_slice", name: slice.name, ...change },
+                ]);
+              }}
+            />
+          )
+        );
+      })()}
       {dialog === "size" && sprite && (
         <CanvasSizeDialog
           width={sprite.width}
