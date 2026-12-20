@@ -1,9 +1,20 @@
-import { COMPACT_ALPHABET, type Palette, type Sprite } from "@motif/core";
+import {
+  COMPACT_ALPHABET,
+  isDirectColor,
+  type Palette,
+  type Sprite,
+} from "@motif/core";
 import { Plus, SwatchBook } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
 import { IconButton } from "../ui/icon-button";
 import { PaletteDialog } from "./palette-dialog";
+import {
+  colorHex,
+  hexToDrawingColor,
+  swatchColor,
+  swatchIndexOf,
+} from "./sprite-colors";
 
 interface PalettePanelProps {
   client: DocumentClient;
@@ -11,7 +22,8 @@ interface PalettePanelProps {
   palette: Palette;
   primary: number;
   secondary: number;
-  onPick(index: number, secondary: boolean): void;
+  /** A drawing colour: a palette index, or an RGBA word in rgb and grayscale sprites. */
+  onPick(color: number, secondary: boolean): void;
 }
 
 interface ColorInputProps {
@@ -156,16 +168,22 @@ export function PalettePanel({
   secondary,
   onPick,
 }: PalettePanelProps) {
-  const primaryColor = palette.colors[primary] ?? "#00000000";
+  const direct = isDirectColor(sprite.colorMode);
+  const primaryIndex = swatchIndexOf(sprite, primary);
+  const secondaryIndex = swatchIndexOf(sprite, secondary);
+  const primaryColor = colorHex(sprite, primary) ?? "#00000000";
   const [dialogOpen, setDialogOpen] = useState(false);
   const recolor = (next: string): void =>
     client.submit(`Recolour ${primary}`, [
       { type: "set_palette_color", index: primary, color: next },
     ]);
+  // In rgb and grayscale the editor sets the drawing colour itself, which needs no swatch.
+  const setDrawingColor = (next: string): void =>
+    onPick(hexToDrawingColor(sprite, next), false);
   return (
     <section className="panel palette">
       <header className="panel-header">
-        <h2>Palette</h2>
+        <h2>{direct ? "Swatches" : "Palette"}</h2>
         <span className="panel-meta">
           {palette.colors.length - 1}{" "}
           {palette.colors.length === 2 ? "colour" : "colours"}
@@ -183,7 +201,10 @@ export function PalettePanel({
             client.submit("Add colour", [
               { type: "add_palette_colors", colors: [color] },
             ]);
-            onPick(palette.colors.length, false);
+            onPick(
+              direct ? hexToDrawingColor(sprite, color) : palette.colors.length,
+              false,
+            );
           }}
         />
       </header>
@@ -192,8 +213,8 @@ export function PalettePanel({
           const classes = [
             "swatch",
             index === 0 && "transparent",
-            index === primary && "primary",
-            index === secondary && "secondary",
+            index === primaryIndex && "primary",
+            index === secondaryIndex && "secondary",
           ];
           return (
             <button
@@ -201,7 +222,7 @@ export function PalettePanel({
               key={index}
               type="button"
               role="option"
-              aria-selected={index === primary}
+              aria-selected={index === primaryIndex}
               className={classes.filter(Boolean).join(" ")}
               style={index === 0 ? undefined : { background: color }}
               title={
@@ -212,28 +233,48 @@ export function PalettePanel({
               aria-label={
                 index === 0 ? "Transparent" : `Colour ${index}, ${color}`
               }
-              onClick={() => onPick(index, false)}
+              onClick={() => onPick(swatchColor(sprite, index), false)}
               onContextMenu={(event) => {
                 event.preventDefault();
-                onPick(index, true);
+                onPick(swatchColor(sprite, index), true);
               }}
             />
           );
         })}
       </div>
-      <p className="hint">Left click: primary. Right click: secondary.</p>
-      {primary !== 0 && (
+      <p className="hint">
+        {direct
+          ? `${sprite.colorMode === "rgb" ? "RGB" : "Grayscale"}: pixels keep their own colour. Left click: primary. Right click: secondary.`
+          : "Left click: primary. Right click: secondary."}
+      </p>
+      {direct ? (
         <div className="color-edit">
-          <span className="color-index">#{primary}</span>
-          <HexInput color={primaryColor} onCommit={recolor} />
+          <span className="color-index">Colour</span>
+          <HexInput
+            color={primary === 0 ? "#00000000" : primaryColor}
+            onCommit={setDrawingColor}
+          />
           <ColorInput
-            // Remounted when the colour changes elsewhere, so the picker shows the current one.
-            key={`${primary}:${primaryColor}`}
-            label={`Edit colour ${primary}`}
-            color={opaque(primaryColor)}
-            onCommit={recolor}
+            key={primaryColor}
+            label="Pick any drawing colour"
+            color={primary === 0 ? "#ffffff" : opaque(primaryColor)}
+            onCommit={setDrawingColor}
           />
         </div>
+      ) : (
+        primary !== 0 && (
+          <div className="color-edit">
+            <span className="color-index">#{primary}</span>
+            <HexInput color={primaryColor} onCommit={recolor} />
+            <ColorInput
+              // Remounted when the colour changes elsewhere, so the picker shows the current one.
+              key={`${primary}:${primaryColor}`}
+              label={`Edit colour ${primary}`}
+              color={opaque(primaryColor)}
+              onCommit={recolor}
+            />
+          </div>
+        )
       )}
       {dialogOpen && (
         <PaletteDialog

@@ -1,34 +1,37 @@
-import type { Palette } from "@motif/core";
 import { ArrowLeftRight } from "lucide-react";
+import {
+  type ColorSpace,
+  colorHex,
+  colorLabel,
+} from "../palette/sprite-colors";
 import { TOOLS, type Tool } from "./tools";
 
 interface ToolRailProps {
   tool: Tool;
   onToolChange(tool: Tool): void;
-  palette: Palette | null;
+  colors: ColorSpace | null;
   primary: number;
   secondary: number;
   onSwap(): void;
 }
 
 function ColorChip({
-  palette,
-  index,
+  colors,
+  value,
   className,
   label,
 }: {
-  palette: Palette | null;
-  index: number;
+  colors: ColorSpace | null;
+  value: number;
   className: string;
   label: string;
 }) {
-  const color = palette?.colors[index];
-  const transparent = index === 0 || !color;
+  const color = colors ? colorHex(colors, value) : null;
   return (
     <span
-      className={transparent ? `${className} transparent` : className}
-      style={transparent ? undefined : { background: color }}
-      title={`${label}: ${transparent ? "transparent" : `${index} · ${color}`}`}
+      className={color ? className : `${className} transparent`}
+      style={color ? { background: color } : undefined}
+      title={`${label}: ${colors && color ? colorLabel(colors, value) : "transparent"}`}
     />
   );
 }
@@ -37,7 +40,7 @@ function ColorChip({
 export function ToolRail({
   tool,
   onToolChange,
-  palette,
+  colors,
   primary,
   secondary,
   onSwap,
@@ -59,14 +62,14 @@ export function ToolRail({
       ))}
       <div className="rail-colors">
         <ColorChip
-          palette={palette}
-          index={secondary}
+          colors={colors}
+          value={secondary}
           className="chip secondary"
           label="Secondary"
         />
         <ColorChip
-          palette={palette}
-          index={primary}
+          colors={colors}
+          value={primary}
           className="chip primary"
           label="Primary"
         />

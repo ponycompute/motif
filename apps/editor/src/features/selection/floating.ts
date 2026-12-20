@@ -1,9 +1,11 @@
-import type {
-  CelTarget,
-  PixelGrid,
-  PixelWrite,
-  Point,
-  Rect,
+import {
+  blankLike,
+  type CelTarget,
+  type PixelData,
+  type PixelGrid,
+  type PixelWrite,
+  type Point,
+  type Rect,
 } from "@motif/core";
 import type { Selection } from "./mask";
 
@@ -42,11 +44,11 @@ export const TRANSFORM_LABELS: Record<Transform, string> = {
 
 /** The pixels of `rect` in a cel `width` wide, as a grid. */
 export function liftGrid(
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   rect: Rect,
 ): PixelGrid {
-  const grid = new Uint8Array(rect.width * rect.height);
+  const grid = blankLike(pixels, rect.width * rect.height);
   for (let row = 0; row < rect.height; row++) {
     const start = (rect.y + row) * width + rect.x;
     grid.set(pixels.subarray(start, start + rect.width), row * rect.width);
@@ -56,7 +58,7 @@ export function liftGrid(
 
 /** Lifts a selection's pixels: outside its mask they come up transparent. */
 export function liftSelection(
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   selection: Selection,
 ): PixelGrid {
@@ -74,7 +76,7 @@ export function liftSelection(
 
 /** Floating pixels picked up from a selection; with `copy` the original stays put. */
 export function liftFloating(
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   selection: Selection,
   target: CelTarget,
@@ -132,7 +134,7 @@ export function transformGrid(
   const rotated = transform === "rotate_cw" || transform === "rotate_ccw";
   const outWidth = rotated ? height : width;
   const outHeight = rotated ? width : height;
-  const out = new Uint8Array(pixels.length);
+  const out = blankLike(pixels, pixels.length);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       let nx: number;
@@ -169,8 +171,8 @@ export function transformFloating(
   const grid = transformGrid(floating.grid, transform);
   const mask =
     floating.mask &&
-    transformGrid({ ...floating.grid, pixels: floating.mask }, transform)
-      .pixels;
+    (transformGrid({ ...floating.grid, pixels: floating.mask }, transform)
+      .pixels as Uint8Array);
   return {
     ...floating,
     grid,
@@ -220,7 +222,7 @@ export function containsPoint(rect: Rect, point: Point): boolean {
  */
 export function floatingWrites(
   floating: Floating,
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   height: number,
 ): PixelWrite[] {
@@ -266,7 +268,7 @@ export function floatingWrites(
  * already transparent.
  */
 export function clearWrites(
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   rect: Rect,
   mask: Uint8Array | null = null,

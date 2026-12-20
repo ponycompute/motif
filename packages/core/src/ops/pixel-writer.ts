@@ -1,4 +1,5 @@
 import type { Rect } from "../geometry/rect";
+import type { PixelData } from "../sprite/color-mode";
 import type { Cel, CelKey } from "../sprite/sprite";
 import type { PixelPatch } from "./op";
 
@@ -10,11 +11,14 @@ export interface PixelWriter {
 }
 
 export function copyRegion(
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   rect: Rect,
-): Uint8Array {
-  const region = new Uint8Array(rect.width * rect.height);
+): PixelData {
+  const region =
+    pixels instanceof Uint32Array
+      ? new Uint32Array(rect.width * rect.height)
+      : new Uint8Array(rect.width * rect.height);
   for (let row = 0; row < rect.height; row++) {
     const start = (rect.y + row) * width + rect.x;
     region.set(pixels.subarray(start, start + rect.width), row * rect.width);
@@ -32,7 +36,7 @@ export function createPixelWriter(
   clip?: Rect,
 ): PixelWriter {
   const pixels = cel.pixels;
-  let original: Uint8Array | null = null;
+  let original: PixelData | null = null;
   let minX = width;
   let minY = height;
   let maxX = -1;

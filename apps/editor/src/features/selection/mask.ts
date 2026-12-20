@@ -1,4 +1,10 @@
-import { floodFill, type Point, type Rect, rasterLine } from "@motif/core";
+import {
+  floodFill,
+  type PixelData,
+  type Point,
+  type Rect,
+  rasterLine,
+} from "@motif/core";
 
 /**
  * A selection: its bounding box, and for a lasso or magic-wand selection a mask over that
@@ -151,7 +157,7 @@ export function lassoSelection(
 
 /** The area of one colour around `at` on a cel: what the magic wand picks. */
 export function wandSelection(
-  pixels: Uint8Array,
+  pixels: PixelData,
   width: number,
   height: number,
   at: Point,

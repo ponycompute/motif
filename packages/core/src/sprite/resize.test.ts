@@ -3,7 +3,7 @@ import { anchorOffset, resizePixels } from "./resize";
 
 const grid = (rows: string[]): Uint8Array =>
   Uint8Array.from(rows.join("").split(""), Number);
-const rows = (pixels: Uint8Array, width: number): string[] =>
+const rows = (pixels: Uint8Array | Uint32Array, width: number): string[] =>
   Array.from({ length: pixels.length / width }, (_, row) =>
     Array.from(pixels.subarray(row * width, (row + 1) * width)).join(""),
   );

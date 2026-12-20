@@ -1,6 +1,7 @@
 import { MotifError } from "../errors";
 import { validateExportTarget } from "../export/export-target";
 import { linkedKeys, linkTarget } from "../sprite/cel-links";
+import { COLOR_MODES, convertPixels } from "../sprite/color-mode";
 import { layerBlock, validateLayerTree } from "../sprite/layer-tree";
 import {
   anchorOffset,
@@ -9,6 +10,7 @@ import {
 } from "../sprite/resize";
 import {
   BLEND_MODES,
+  blankCelPixels,
   type Cel,
   type CelKey,
   celKey,
@@ -82,7 +84,7 @@ function requireDuration(opType: string, durationMs: number): void {
 /** Each case validates everything before it changes anything. */
 function mutate(sprite: Sprite, op: StructureOp): void {
   const blank = (): Cel => ({
-    pixels: new Uint8Array(sprite.width * sprite.height),
+    pixels: blankCelPixels(sprite),
   });
   switch (op.type) {
     case "add_layer": {
@@ -395,6 +397,36 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         );
       }
       sprite.name = name;
+      return;
+    }
+    case "set_color_mode": {
+      if (!COLOR_MODES.includes(op.mode)) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_color_mode: mode must be one of ${COLOR_MODES.join(", ")}; got ${JSON.stringify(op.mode)}.`,
+        );
+      }
+      if (op.mode === sprite.colorMode) {
+        return;
+      }
+      // Each cel object converts once, so linked cels stay linked.
+      const converted = new Map<Cel, Cel>();
+      for (const [key, cel] of sprite.cels) {
+        let next = converted.get(cel);
+        if (!next) {
+          next = {
+            pixels: convertPixels(
+              cel.pixels,
+              sprite.colorMode,
+              op.mode,
+              sprite.palette.colors,
+            ),
+          };
+          converted.set(cel, next);
+        }
+        sprite.cels.set(key, next);
+      }
+      sprite.colorMode = op.mode;
       return;
     }
     case "resize_canvas": {

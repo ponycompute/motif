@@ -1,5 +1,6 @@
 import { MotifError } from "../errors";
 import { normalizeHexColor } from "../palette/color";
+import { blankPixels, type ColorMode, type PixelData } from "./color-mode";
 
 /** Palette index 0 is always transparent. */
 export const TRANSPARENT = 0;
@@ -81,8 +82,11 @@ export interface Frame {
 }
 
 export interface Cel {
-  /** One palette index per pixel, row-major, `width * height` long. */
-  pixels: Uint8Array;
+  /**
+   * One value per pixel, row-major, `width * height` long: a palette index in an indexed
+   * sprite (Uint8Array), an RGBA word in an rgb or grayscale one (Uint32Array).
+   */
+  pixels: PixelData;
 }
 
 /** The order a tag's frames play in; ping-pong runs forward, then back. */
@@ -154,7 +158,8 @@ export interface Sprite {
   name: string;
   width: number;
   height: number;
-  colorMode: "indexed";
+  colorMode: ColorMode;
+  /** Indexed: the colours pixels name. RGB and grayscale: swatches to pick from. */
   palette: Palette;
   /** Bottom layer first. */
   layers: Layer[];
@@ -174,6 +179,8 @@ export interface CreateSpriteOptions {
   height: number;
   /** Colours for palette indices 1..n. Index 0 (transparent) is added for you. */
   palette: readonly string[];
+  /** Defaults to indexed. */
+  colorMode?: ColorMode;
 }
 
 export const DEFAULT_FRAME_DURATION_MS = 100;
@@ -231,7 +238,7 @@ export function createSprite(options: CreateSpriteOptions): Sprite {
     name: options.name,
     width: options.width,
     height: options.height,
-    colorMode: "indexed",
+    colorMode: options.colorMode ?? "indexed",
     palette: createPalette(options.palette),
     layers: [layer],
     frames: [frame],
@@ -242,7 +249,7 @@ export function createSprite(options: CreateSpriteOptions): Sprite {
     nextFrameNumber: 2,
   };
   sprite.cels.set(celKey({ layer: layer.id, frame: frame.id }), {
-    pixels: new Uint8Array(options.width * options.height),
+    pixels: blankPixels(sprite.colorMode, options.width * options.height),
   });
   return sprite;
 }
@@ -277,4 +284,9 @@ export function getCel(sprite: Sprite, target: CelTarget): Cel {
     );
   }
   return cel;
+}
+
+/** A blank cel's pixels for this sprite. */
+export function blankCelPixels(sprite: Sprite): PixelData {
+  return blankPixels(sprite.colorMode, sprite.width * sprite.height);
 }

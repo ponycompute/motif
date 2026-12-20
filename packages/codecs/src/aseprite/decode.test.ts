@@ -834,7 +834,7 @@ test("a damaged cel imports empty with a warning", () => {
   ]);
 });
 
-test("more than 255 colours are merged deterministically", () => {
+test("a 32-bit file with more than 255 colours imports as an RGB sprite", () => {
   const width = 32;
   const height = 16;
   const colors: Color[] = [];
@@ -861,27 +861,12 @@ test("more than 255 colours are merged deterministically", () => {
     ],
   };
   const { sprite, warnings } = decode(spec);
-  expect(sprite.palette.colors.length).toBe(256);
-  expect(warnings).toEqual([
-    "The image uses 512 different colours, but a Motif palette holds at most 255; similar colours were merged to fit.",
-  ]);
-  const again = decode(spec).sprite;
-  expect(again.palette.colors).toEqual(sprite.palette.colors);
-  expect(again.cels.get("L1:F1")?.pixels).toEqual(
-    sprite.cels.get("L1:F1")?.pixels,
-  );
+  expect(sprite.colorMode).toBe("rgb");
+  expect(warnings).toEqual([]);
   const rendered = flattenFrame(sprite, "F1");
-  let worst = 0;
   colors.forEach((color, index) => {
-    for (let channel = 0; channel < 4; channel++) {
-      worst = Math.max(
-        worst,
-        Math.abs(rendered[index * 4 + channel] - color[channel]),
-      );
-    }
+    expect([...rendered.slice(index * 4, index * 4 + 4)]).toEqual(color);
   });
-  // Neighbouring colours differ by 8 to 16 per channel, so merging pairs stays within that.
-  expect(worst).toBeLessThanOrEqual(16);
 });
 
 describe("files Motif cannot take", () => {

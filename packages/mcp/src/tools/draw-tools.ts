@@ -2,7 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type CelTarget,
   decodeRows,
+  gridForSprite,
   type Op,
+  type Sprite,
   textGridModeFor,
 } from "@motif/core";
 import { z } from "zod";
@@ -83,8 +85,12 @@ const shapeSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-function toOp(shape: z.infer<typeof shapeSchema>, target: CelTarget): Op {
-  const color = resolveColor(shape.color);
+function toOp(
+  sprite: Sprite,
+  shape: z.infer<typeof shapeSchema>,
+  target: CelTarget,
+): Op {
+  const color = resolveColor(sprite, shape.color);
   switch (shape.type) {
     case "pixels":
       return {
@@ -170,10 +176,11 @@ export function registerDrawTools(
     },
     ({ label, shapes, layer, frame, preview, clipToSelection }) =>
       respond(() => {
-        const target = resolveTarget(session.getSprite(), layer, frame);
+        const sprite = session.getSprite();
+        const target = resolveTarget(sprite, layer, frame);
         return commit(
           label,
-          shapes.map((shape) => toOp(shape, target)),
+          shapes.map((shape) => toOp(sprite, shape, target)),
           target.frame,
           preview,
           clipToSelection,
@@ -213,7 +220,14 @@ export function registerDrawTools(
         );
         return commit(
           label,
-          [{ type: "paint_grid", target, at: { x, y }, grid }],
+          [
+            {
+              type: "paint_grid",
+              target,
+              at: { x, y },
+              grid: gridForSprite(sprite, grid),
+            },
+          ],
           target.frame,
           preview,
           clipToSelection,

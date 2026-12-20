@@ -4,8 +4,10 @@ import {
   type CelTarget,
   COMPACT_ALPHABET,
   MotifError,
+  packHex,
   type Rect,
   type Sprite,
+  spriteColor,
 } from "@motif/core";
 import {
   type RevertOutcome,
@@ -27,9 +29,9 @@ export const frameSchema = z
     'Frame id such as "F1". Required when the sprite has more than one frame.',
   );
 export const colorSchema = z
-  .union([z.number().int().min(0), z.string().length(1)])
+  .union([z.number().int().min(0), z.string().min(1).max(9)])
   .describe(
-    'Palette index (0 is transparent), or its text-grid character such as "a" for index 10.',
+    'Palette index (0 is transparent), its text-grid character such as "a" for index 10, or in an rgb or grayscale sprite any colour as "#rrggbb" or "#rrggbbaa".',
   );
 export const regionShape = {
   x: z
@@ -129,7 +131,28 @@ export function resolveTarget(
   };
 }
 
-export function resolveColor(color: number | string): number {
+/** A colour argument as the sprite stores it: a palette index, or an RGBA word in rgb and grayscale sprites. */
+export function resolveColor(sprite: Sprite, color: number | string): number {
+  if (typeof color === "string" && color.startsWith("#")) {
+    const word = packHex(color);
+    if (sprite.colorMode !== "indexed") {
+      return word;
+    }
+    const index = sprite.palette.colors.findIndex(
+      (swatch, at) => at > 0 && packHex(swatch) === word,
+    );
+    if (index < 0) {
+      throw new MotifError(
+        "invalid_color",
+        `${color} is not in this indexed sprite's palette. Add it with edit_palette, or use a palette index.`,
+      );
+    }
+    return index;
+  }
+  return spriteColor(sprite, paletteIndex(color));
+}
+
+function paletteIndex(color: number | string): number {
   if (typeof color === "number") {
     return color;
   }

@@ -1,15 +1,19 @@
 import {
   type BlendMode,
+  blankPixels,
   type Cel,
   type CelKey,
+  type ColorMode,
   celKey,
   createSprite,
   type Frame,
   type Layer,
   MAX_FRAMES,
   MAX_LAYERS,
+  MAX_PALETTE_SIZE,
   MAX_SPRITE_SIZE,
   MotifError,
+  packRgba,
   type Tag,
   type TagDirection,
   validateLayerTree,
@@ -63,6 +67,14 @@ export interface SpriteDraft {
   tags: DraftTag[];
   /** The file's own palette, in order, to keep ahead of any other colours. */
   paletteSeed: string[];
+  /**
+   * The colours are gathered into a palette (an indexed sprite) when they fit. With
+   * `directWhenTooMany`, a drawing with more colours than a palette holds becomes a sprite in
+   * that direct colour mode, which keeps every colour, with `swatches` as its palette.
+   */
+  directWhenTooMany?: "rgb" | "grayscale";
+  /** The swatches of such a direct-colour sprite; defaults to `paletteSeed`. */
+  swatches?: string[];
 }
 
 function validateDraft(draft: SpriteDraft): void {
@@ -185,6 +197,29 @@ function buildTags(
   return result;
 }
 
+/** Distinct visible colours across the patches (stopping once past a palette's worth). */
+function countColors(patches: Iterable<RgbaPatch>): number {
+  const seen = new Set<number>();
+  for (const { rgba } of patches) {
+    for (let offset = 0; offset < rgba.length; offset += 4) {
+      if (rgba[offset + 3] !== 0) {
+        seen.add(
+          packRgba(
+            rgba[offset],
+            rgba[offset + 1],
+            rgba[offset + 2],
+            rgba[offset + 3],
+          ),
+        );
+        if (seen.size >= MAX_PALETTE_SIZE) {
+          return seen.size;
+        }
+      }
+    }
+  }
+  return seen.size;
+}
+
 /** Turns a draft into a sprite: indexes the colours and fills in every layer x frame cel. */
 export function buildSprite(
   draft: SpriteDraft,
@@ -217,7 +252,19 @@ export function buildSprite(
       }
     }
   }
-  const indexed = indexColors([...patches], draft.paletteSeed, warnings);
+  const direct =
+    draft.directWhenTooMany !== undefined &&
+    countColors(patches) > MAX_PALETTE_SIZE - 1;
+  const colorMode: ColorMode =
+    direct && draft.directWhenTooMany ? draft.directWhenTooMany : "indexed";
+  const indexed = direct
+    ? {
+        colors: (draft.swatches ?? draft.paletteSeed)
+          .filter((color) => !color.endsWith("00") || color.length !== 9)
+          .slice(0, MAX_PALETTE_SIZE - 1),
+        indices: new Map<RgbaPatch, Uint8Array>(),
+      }
+    : indexColors([...patches], draft.paletteSeed, warnings);
 
   const sprite = createSprite({
     id: options.id,
@@ -225,6 +272,7 @@ export function buildSprite(
     width,
     height,
     palette: indexed.colors,
+    colorMode,
   });
   const frames: Frame[] = frameDurations(draft.frameDurationsMs, warnings).map(
     (durationMs, index) => ({ id: `F${index + 1}`, durationMs }),
@@ -263,8 +311,28 @@ export function buildSprite(
         cels.set(key, linked);
         return;
       }
-      const pixels = new Uint8Array(width * height);
-      const source = cel && indexed.indices.get(cel.patch);
+      const pixels = blankPixels(colorMode, width * height);
+      if (cel && direct) {
+        const {
+          x,
+          y,
+          width: patchWidth,
+          height: patchHeight,
+          rgba,
+        } = cel.patch;
+        for (let row = 0; row < patchHeight; row++) {
+          for (let column = 0; column < patchWidth; column++) {
+            const offset = (row * patchWidth + column) * 4;
+            pixels[(y + row) * width + x + column] = packRgba(
+              rgba[offset],
+              rgba[offset + 1],
+              rgba[offset + 2],
+              rgba[offset + 3],
+            );
+          }
+        }
+      }
+      const source = cel && !direct && indexed.indices.get(cel.patch);
       if (cel && source) {
         const { x, y, width: patchWidth, height: patchHeight } = cel.patch;
         for (let row = 0; row < patchHeight; row++) {

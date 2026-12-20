@@ -84,8 +84,8 @@ export function registerTransformTools(
             type: "replace_color",
             target,
             rect,
-            from: resolveColor(step.from),
-            to: resolveColor(step.to),
+            from: resolveColor(sprite, step.from),
+            to: resolveColor(sprite, step.to),
           };
         });
         const summary = describeCommit(

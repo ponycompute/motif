@@ -1,18 +1,25 @@
 import { MotifError } from "../errors";
 import type { Point, Rect } from "../geometry/rect";
+import { type PixelData, rgbaToHex } from "../sprite/color-mode";
 import { ancestorsOf, isLayerShown } from "../sprite/layer-tree";
-import { celKey, type Sprite, TRANSPARENT } from "../sprite/sprite";
+import {
+  blankCelPixels,
+  celKey,
+  type Sprite,
+  TRANSPARENT,
+} from "../sprite/sprite";
 
 /**
  * The palette index that shows at each pixel of a frame: the topmost visible layer's
  * non-transparent index. Layer opacity is ignored, so this is what an artist would call
  * the pixel's colour rather than its blended RGB.
  */
-export function compositeIndices(sprite: Sprite, frameId: string): Uint8Array {
+export function compositeIndices(sprite: Sprite, frameId: string): PixelData {
   if (!sprite.frames.some((frame) => frame.id === frameId)) {
     throw new MotifError("frame_not_found", `No frame "${frameId}".`);
   }
-  const output = new Uint8Array(sprite.width * sprite.height);
+  // In rgb and grayscale sprites, the RGBA word on top instead of an index.
+  const output = blankCelPixels(sprite);
   sprite.layers.forEach((layer, layerIndex) => {
     const cel = sprite.cels.get(celKey({ layer: layer.id, frame: frameId }));
     if (
@@ -37,8 +44,11 @@ export interface FrameAnalysis {
   /** Bounding box of the non-transparent pixels; null for an empty frame. */
   bounds: Rect | null;
   opaquePixels: number;
-  /** Pixels per palette index, most used first. Index 0 is left out. */
-  colors: { index: number; count: number }[];
+  /**
+   * Pixels per colour, most used first; transparent is left out. `index` is the palette
+   * index, or in rgb and grayscale sprites the RGBA word, given as hex in `color`.
+   */
+  colors: { index: number; count: number; color?: string }[];
   /** Opaque pixels with no opaque neighbour, even diagonally: usually stray specks. */
   isolatedPixels: Point[];
   /** Opaque pixels whose colour none of their 8 neighbours share. Often noise, sometimes a highlight. */
@@ -137,7 +147,11 @@ export function analyzeFrame(sprite: Sprite, frameId: string): FrameAnalysis {
     bounds,
     opaquePixels: count,
     colors: [...counts]
-      .map(([index, pixelCount]) => ({ index, count: pixelCount }))
+      .map(([index, pixelCount]) =>
+        sprite.colorMode === "indexed"
+          ? { index, count: pixelCount }
+          : { index, count: pixelCount, color: rgbaToHex(index) },
+      )
       .sort((a, b) => b.count - a.count || a.index - b.index),
     isolatedPixels,
     lonePixels,
@@ -164,11 +178,15 @@ export function diffFrames(
 export function diffMask(sprite: Sprite, from: string, to: string): Uint8Array {
   const a = compositeIndices(sprite, from);
   const b = compositeIndices(sprite, to);
-  return a.map((value, index) => (value === b[index] ? 0 : 1));
+  return Uint8Array.from(a, (value, index) => (value === b[index] ? 0 : 1));
 }
 
 /** Palette indices (other than 0) that no cel uses. */
 export function unusedPaletteIndices(sprite: Sprite): number[] {
+  if (sprite.colorMode !== "indexed") {
+    // Pixels hold their own colours; swatches are never "used" by them.
+    return [];
+  }
   const used = new Set<number>();
   for (const cel of sprite.cels.values()) {
     for (const value of cel.pixels) {

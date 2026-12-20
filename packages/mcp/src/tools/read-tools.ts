@@ -1,11 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  COLOR_MODES,
   COMPACT_ALPHABET,
+  type ColorMode,
   createSprite,
   diffMask,
-  formatTextGrid,
+  formatSpriteGrid,
   MAX_SPRITE_SIZE,
   readRegion,
+  rgbaToHex,
   type Sprite,
   textGridModeFor,
 } from "@motif/core";
@@ -22,6 +25,13 @@ import {
   respond,
   text,
 } from "./shared";
+
+const COLOR_MODE_NOTES = {
+  indexed: "indexed colour: pixels hold palette indices.",
+  rgb: 'RGB colour: pixels hold their own colours. Paint with a palette index (its swatch colour) or any "#rrggbb"/"#rrggbbaa"; the palette is a set of swatches.',
+  grayscale:
+    "grayscale: pixels hold their own grey levels; any colour painted becomes grey. The palette is a set of swatches.",
+} as const;
 
 /** One line per layer with linked cels, such as "Linked cels on L1: F1=F3=F4". */
 function describeLinks(sprite: Sprite): string[] {
@@ -75,7 +85,7 @@ export function registerReadTools(
         });
         return text(
           [
-            `Sprite "${sprite.name}": ${sprite.width}x${sprite.height} px, indexed colour.`,
+            `Sprite "${sprite.name}": ${sprite.width}x${sprite.height} px, ${COLOR_MODE_NOTES[sprite.colorMode]}`,
             "Origin is the top-left pixel; x grows right, y grows down.",
             `Layers (bottom first): ${sprite.layers.map((layer) => `${layer.id} "${layer.name}"${layer.group ? " (group, no pixels)" : ""}${layer.parent ? ` in ${layer.parent}` : ""}${layer.visible ? "" : " (hidden)"}${layer.blendMode && layer.blendMode !== "normal" ? ` (${layer.blendMode})` : ""}`).join(", ")}`,
             `Frames: ${sprite.frames.map((frame) => `${frame.id} (${frame.durationMs} ms)`).join(", ")}`,
@@ -111,7 +121,7 @@ export function registerReadTools(
         }
         const sprite = session.getSprite();
         const lines = [
-          `Active layer: ${presence.layer}. Active frame: ${presence.frame}. Painting with palette index ${presence.color}.`,
+          `Active layer: ${presence.layer}. Active frame: ${presence.frame}. Painting with ${sprite.colorMode === "indexed" ? `palette index ${presence.color}` : rgbaToHex(presence.color)}.`,
         ];
         if (!presence.selection) {
           lines.push("Nothing is selected.");
@@ -125,7 +135,7 @@ export function registerReadTools(
         lines.push(
           `Selection: ${describeRect(rect)} (x ${rect.x}, y ${rect.y}, width ${rect.width}, height ${rect.height}).`,
           "Pass clipToSelection: true to a drawing tool to change nothing outside it.",
-          formatTextGrid(grid, rect, sprite.palette),
+          formatSpriteGrid(sprite, grid, rect),
         );
         return text(lines.join("\n"));
       }),
@@ -148,10 +158,16 @@ export function registerReadTools(
           .describe(
             'Colours as "#rrggbb", in order: the first becomes index 1. Index 0 is always transparent. Up to 61 colours keeps the one-character text grid.',
           ),
+        colorMode: z
+          .enum(COLOR_MODES as [ColorMode, ...ColorMode[]])
+          .optional()
+          .describe(
+            "indexed (default): pixels are palette indices. rgb: pixels hold any colour and the palette is just swatches. grayscale: like rgb, in greys.",
+          ),
       },
       annotations: { destructiveHint: true },
     },
-    ({ name, width, height, palette }) =>
+    ({ name, width, height, palette, colorMode }) =>
       respond(() => {
         session.reset(
           createSprite({
@@ -160,6 +176,7 @@ export function registerReadTools(
             width,
             height,
             palette,
+            colorMode,
           }),
         );
         return text(
@@ -187,7 +204,7 @@ export function registerReadTools(
           resolveRegion(sprite, region),
         );
         return text(
-          `Layer ${target.layer}, frame ${target.frame}, ${describeRect(rect)}\n${formatTextGrid(grid, rect, sprite.palette)}`,
+          `Layer ${target.layer}, frame ${target.frame}, ${describeRect(rect)}\n${formatSpriteGrid(sprite, grid, rect)}`,
         );
       }),
   );

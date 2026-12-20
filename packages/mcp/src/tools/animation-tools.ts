@@ -76,7 +76,14 @@ function listPoints(points: Point[]): string {
     : shown;
 }
 
-function colorName(sprite: Sprite, index: number): string {
+function colorName(
+  sprite: Sprite,
+  index: number,
+  color: string | undefined,
+): string {
+  if (color !== undefined) {
+    return color;
+  }
   const character =
     textGridModeFor(sprite.palette.colors.length) === "compact"
       ? ` "${COMPACT_ALPHABET[index]}"`
@@ -90,7 +97,7 @@ function describeFrame(sprite: Sprite, analysis: FrameAnalysis): string[] {
   ];
   if (analysis.colors.length > 0) {
     lines.push(
-      `  colours by use: ${analysis.colors.map((entry) => `${colorName(sprite, entry.index)} ×${entry.count}`).join(", ")}`,
+      `  colours by use: ${analysis.colors.map((entry) => `${colorName(sprite, entry.index, entry.color)} ×${entry.count}`).join(", ")}`,
     );
   }
   if (analysis.isolatedPixels.length > 0) {

@@ -24,6 +24,7 @@ export { type Actor, applyOps, type Transaction } from "./history/transaction";
 export { type ApplyOptions, applyOp } from "./ops/apply-op";
 export { highestIndexInUse } from "./ops/apply-palette-op";
 export { MAX_FRAMES, MAX_LAYERS } from "./ops/apply-structure-op";
+export { colorModeOps, colorsLostToIndexed } from "./ops/color-mode-ops";
 export type {
   CelSnapshot,
   Op,
@@ -52,6 +53,7 @@ export { floodFill } from "./raster/flood-fill";
 export { rasterLine } from "./raster/line";
 export { rasterRect } from "./raster/rect";
 export { base64ToBytes, bytesToBase64 } from "./serialize/base64";
+export { base64ToPixels, pixelsToBase64 } from "./serialize/pixel-base64";
 export {
   deserializeSprite,
   type SpriteJson,
@@ -64,6 +66,23 @@ export {
   type RestorableCel,
   restoreCels,
 } from "./sprite/cel-links";
+export {
+  blankLike,
+  blankPixels,
+  COLOR_MODES,
+  type ColorMode,
+  colorsInUse,
+  convertPixels,
+  isDirectColor,
+  nearestPaletteIndex,
+  type PixelData,
+  packHex,
+  packRgba,
+  resolveModeColor,
+  rgbaToHex,
+  toGray,
+  unpackRgba,
+} from "./sprite/color-mode";
 export {
   ancestorsOf,
   isLayerShown,
@@ -81,6 +100,7 @@ export {
 export {
   BLEND_MODES,
   type BlendMode,
+  blankCelPixels,
   type Cel,
   type CelKey,
   type CelTarget,
@@ -123,3 +143,8 @@ export {
   formatTextGrid,
   readRegion,
 } from "./text-grid/encode";
+export {
+  formatSpriteGrid,
+  gridForSprite,
+  spriteColor,
+} from "./text-grid/sprite-grid";

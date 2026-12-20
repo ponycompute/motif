@@ -52,10 +52,13 @@ export function flattenFrame(
  * Without them every layer is laid straight over the ones below, which the Rust core does.
  */
 export function usesLayerCompositing(sprite: Sprite): boolean {
-  return sprite.layers.some(
-    (layer) =>
-      layer.group ||
-      (layer.blendMode !== undefined && layer.blendMode !== "normal"),
+  return (
+    sprite.colorMode !== "indexed" ||
+    sprite.layers.some(
+      (layer) =>
+        layer.group ||
+        (layer.blendMode !== undefined && layer.blendMode !== "normal"),
+    )
   );
 }
 
@@ -70,7 +73,8 @@ export function compositedLayers(
     if (!layer.visible || layer.opacity <= 0 || !cel) {
       continue;
     }
-    layers.push({ opacity: layer.opacity, pixels: cel.pixels });
+    // Only indexed sprites reach the Rust core (see usesLayerCompositing).
+    layers.push({ opacity: layer.opacity, pixels: cel.pixels as Uint8Array });
   }
   return layers;
 }
@@ -250,13 +254,25 @@ function compositeGroup(
       continue;
     }
     const image = new Uint8ClampedArray(output.length);
-    for (let index = 0; index < cel.pixels.length; index++) {
-      const color = lookup[cel.pixels[index]];
-      const offset = index * 4;
-      image[offset] = color.r;
-      image[offset + 1] = color.g;
-      image[offset + 2] = color.b;
-      image[offset + 3] = color.a;
+    if (cel.pixels instanceof Uint32Array) {
+      // RGBA words, red in the low byte.
+      for (let index = 0; index < cel.pixels.length; index++) {
+        const word = cel.pixels[index];
+        const offset = index * 4;
+        image[offset] = word & 0xff;
+        image[offset + 1] = (word >>> 8) & 0xff;
+        image[offset + 2] = (word >>> 16) & 0xff;
+        image[offset + 3] = word >>> 24;
+      }
+    } else {
+      for (let index = 0; index < cel.pixels.length; index++) {
+        const color = lookup[cel.pixels[index]];
+        const offset = index * 4;
+        image[offset] = color.r;
+        image[offset + 1] = color.g;
+        image[offset + 2] = color.b;
+        image[offset + 3] = color.a;
+      }
     }
     blendImage(output, image, opacity, mode);
   }

@@ -2,12 +2,14 @@ import {
   type Actor,
   BLEND_MODES,
   type BlendMode,
-  base64ToBytes,
-  bytesToBase64,
+  base64ToPixels,
   CANVAS_ANCHORS,
   type CelKey,
+  COLOR_MODES,
+  type ColorMode,
   MAX_SPRITE_SIZE,
   type Patch,
+  pixelsToBase64,
   type Rect,
   restoreCels,
   restoreStructure,
@@ -40,7 +42,8 @@ const rect = z.object({
   height: coordinate.min(1),
 });
 const target = z.object({ layer: z.string(), frame: z.string() });
-const color = z.number().int().min(0).max(255);
+/** A palette index, or an RGBA word in an rgb or grayscale sprite. */
+const color = z.number().int().min(0).max(0xffffffff);
 const hexColor = z.string().max(9);
 const name = z.string().min(1).max(80);
 const canvasSide = z.number().int().min(1).max(MAX_SPRITE_SIZE);
@@ -108,6 +111,10 @@ export const clientOpSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("set_palette"),
     colors: z.array(hexColor).min(1).max(255),
+  }),
+  z.object({
+    type: z.literal("set_color_mode"),
+    mode: z.enum(COLOR_MODES as [ColorMode, ...ColorMode[]]),
   }),
   z.object({
     type: z.literal("add_layer"),
@@ -208,6 +215,8 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     /** Keep the current palette rather than starting from the default one. */
     keepPalette: z.boolean(),
     frameMs: z.number().int().min(1).max(60_000).optional(),
+    /** Indexed when left out. */
+    colorMode: z.enum(COLOR_MODES as [ColorMode, ...ColorMode[]]).optional(),
   }),
   /** Changes the user's settings; every editor of this daemon gets the result. */
   z.object({ type: z.literal("update_settings"), patch: settingsPatchSchema }),
@@ -390,7 +399,7 @@ function toWirePatch(patch: Patch): WirePatch {
         kind: "pixels",
         celKey: patch.celKey,
         rect: patch.rect,
-        after: bytesToBase64(patch.after),
+        after: pixelsToBase64(patch.after),
       };
     case "palette":
       return { kind: "palette", after: patch.after };
@@ -400,7 +409,7 @@ function toWirePatch(patch: Patch): WirePatch {
         after: patch.after,
         celsAdded: patch.celsAdded.map((cel) => ({
           key: cel.key,
-          pixels: bytesToBase64(cel.pixels),
+          pixels: pixelsToBase64(cel.pixels),
           ...(cel.linkedTo ? { linkedTo: cel.linkedTo } : {}),
         })),
         celsRemoved: patch.celsRemoved.map((cel) => cel.key),
@@ -424,7 +433,7 @@ export function applyWirePatches(
         if (!cel) {
           break;
         }
-        const after = base64ToBytes(patch.after);
+        const after = base64ToPixels(patch.after, sprite.colorMode);
         const { rect } = patch;
         for (let row = 0; row < rect.height; row++) {
           const start = row * rect.width;
@@ -446,7 +455,10 @@ export function applyWirePatches(
           sprite.cels,
           patch.celsAdded.map((cel) => ({
             key: cel.key as CelKey,
-            pixels: base64ToBytes(cel.pixels),
+            pixels: base64ToPixels(
+              cel.pixels,
+              patch.after.colorMode ?? "indexed",
+            ),
             linkedTo: cel.linkedTo as CelKey | undefined,
           })),
         );

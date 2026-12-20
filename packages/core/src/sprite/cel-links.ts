@@ -1,3 +1,4 @@
+import type { PixelData } from "./color-mode";
 import type { Cel, CelKey } from "./sprite";
 
 /**
@@ -58,7 +59,7 @@ export function linkTarget(
   return root === key ? undefined : root;
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+function sameBytes(a: PixelData, b: PixelData): boolean {
   if (a.length !== b.length) {
     return false;
   }
@@ -72,7 +73,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 export interface RestorableCel {
   key: CelKey;
-  pixels: Uint8Array;
+  pixels: PixelData;
   linkedTo?: CelKey;
 }
 
