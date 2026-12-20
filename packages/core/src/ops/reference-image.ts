@@ -1,4 +1,4 @@
-import { nearestPaletteIndex, packRgba, toGray } from "../sprite/color-mode";
+import { rgbaToPixels } from "../sprite/color-mode";
 import type { Sprite } from "../sprite/sprite";
 import type { Op } from "./op";
 
@@ -78,37 +78,17 @@ export function referenceLayerOps(
   name = "Reference",
 ): Extract<Op, { type: "add_layer" | "set_pixels" | "link_cels" }>[] {
   const { rgba } = fitImage(image, sprite.width, sprite.height);
-  const cache = new Map<number, number>();
+  const fitted = rgbaToPixels(sprite.colorMode, sprite.palette.colors, rgba);
   const pixels: { x: number; y: number; color: number }[] = [];
-  for (let index = 0; index < sprite.width * sprite.height; index++) {
-    const at = index * 4;
-    const alpha = rgba[at + 3];
-    if (alpha === 0) {
-      continue;
+  fitted.forEach((color, index) => {
+    if (color !== 0) {
+      pixels.push({
+        x: index % sprite.width,
+        y: Math.floor(index / sprite.width),
+        color,
+      });
     }
-    const word = packRgba(rgba[at], rgba[at + 1], rgba[at + 2], alpha);
-    let color: number;
-    if (sprite.colorMode === "indexed") {
-      // A palette colour is opaque or not; a mostly see-through pixel is left out.
-      if (alpha < 128) {
-        continue;
-      }
-      const opaque = packRgba(rgba[at], rgba[at + 1], rgba[at + 2]);
-      color =
-        cache.get(opaque) ?? nearestPaletteIndex(sprite.palette.colors, opaque);
-      cache.set(opaque, color);
-      if (color === 0) {
-        continue;
-      }
-    } else {
-      color = sprite.colorMode === "grayscale" ? toGray(word) : word;
-    }
-    pixels.push({
-      x: index % sprite.width,
-      y: Math.floor(index / sprite.width),
-      color,
-    });
-  }
+  });
   const layer = `L${sprite.nextLayerNumber}`;
   const first = sprite.frames[0].id;
   const ops: ReturnType<typeof referenceLayerOps> = [

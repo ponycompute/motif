@@ -62,6 +62,12 @@ export { rasterEllipse } from "./raster/ellipse";
 export { floodFill } from "./raster/flood-fill";
 export { rasterLine } from "./raster/line";
 export { rasterRect } from "./raster/rect";
+export {
+  MAX_TRANSFORM_SCALE,
+  type RotateScaleOptions,
+  rotateScaleGrid,
+  scale2x,
+} from "./raster/rotate-scale";
 export { base64ToBytes, bytesToBase64 } from "./serialize/base64";
 export { base64ToPixels, pixelsToBase64 } from "./serialize/pixel-base64";
 export {
@@ -90,6 +96,7 @@ export {
   packRgba,
   resolveModeColor,
   rgbaToHex,
+  rgbaToPixels,
   toGray,
   unpackRgba,
 } from "./sprite/color-mode";

@@ -59,6 +59,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: `${MOD}A  /  ${MOD}D`, action: "Select all / deselect" },
       { keys: "⇧H  /  ⇧V", action: "Flip horizontally / vertically" },
       { keys: "⇧R", action: "Rotate 90° clockwise" },
+      { keys: "⇧T", action: "Rotate and scale by any angle and size" },
     ],
   },
   {

@@ -57,6 +57,20 @@ export type PixelOp =
       rect?: Rect;
       axis: "horizontal" | "vertical";
     }
+  /**
+   * Turns the region's pixels by `angle` degrees (clockwise) and scales them about the
+   * region's centre. The region is left transparent and the result lands on top, clipped
+   * to the canvas. `smooth` (default true) keeps diagonal edges clean when turning.
+   */
+  | {
+      type: "rotate";
+      target: CelTarget;
+      rect?: Rect;
+      angle: number;
+      scaleX?: number;
+      scaleY?: number;
+      smooth?: boolean;
+    }
   | {
       type: "replace_color";
       target: CelTarget;

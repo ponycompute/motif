@@ -685,3 +685,21 @@ test("an agent builds a tilemap: a tileset, tiles, placements and a redraw", asy
   expect(wrong.isError).toBe(true);
   expect(wrong.text).toContain("are 4x4");
 });
+
+test("an agent rotates and scales a region with transform", async () => {
+  const { session, call } = await connect();
+  await call("paint_grid", { label: "bar", x: 2, y: 3, rows: ["1111"] });
+  const turned = await call("transform", {
+    label: "stand the bar up",
+    steps: [{ type: "rotate", angle: 90, x: 2, y: 2, width: 4, height: 4 }],
+  });
+  expect(turned.isError).toBe(false);
+  const pixels = session.getSprite().cels.get("L1:F1")?.pixels;
+  const column = [2, 3, 4, 5].map((y) => pixels?.[y * 8 + 4] ?? -1);
+  expect(column.filter((value) => value === 1).length).toBe(4);
+  const scaled = await call("transform", {
+    label: "double",
+    steps: [{ type: "rotate", angle: 0, scaleX: 2, scaleY: 2 }],
+  });
+  expect(scaled.isError).toBe(false);
+});

@@ -186,3 +186,41 @@ export function colorsInUse(cels: Iterable<{ pixels: PixelData }>): number[] {
   }
   return [...seen];
 }
+
+/**
+ * Straight-alpha RGBA bytes as pixels of this mode: RGBA words (grey in grayscale), or in
+ * indexed the nearest palette colour, with mostly see-through pixels left transparent.
+ */
+export function rgbaToPixels(
+  mode: ColorMode,
+  palette: readonly string[],
+  rgba: Uint8Array | Uint8ClampedArray,
+): PixelData {
+  const count = Math.floor(rgba.length / 4);
+  const pixels = blankPixels(mode, count);
+  const cache = new Map<number, number>();
+  for (let index = 0; index < count; index++) {
+    const at = index * 4;
+    const alpha = rgba[at + 3];
+    if (alpha === 0) {
+      continue;
+    }
+    if (mode !== "indexed") {
+      const word = packRgba(rgba[at], rgba[at + 1], rgba[at + 2], alpha);
+      pixels[index] = mode === "grayscale" ? toGray(word) : word;
+      continue;
+    }
+    // A palette colour is opaque or not; a mostly see-through pixel is left out.
+    if (alpha < 128) {
+      continue;
+    }
+    const opaque = packRgba(rgba[at], rgba[at + 1], rgba[at + 2]);
+    let color = cache.get(opaque);
+    if (color === undefined) {
+      color = nearestPaletteIndex(palette, opaque);
+      cache.set(opaque, color);
+    }
+    pixels[index] = color;
+  }
+  return pixels;
+}

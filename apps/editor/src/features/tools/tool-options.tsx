@@ -6,6 +6,7 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  Scaling,
   Square,
 } from "lucide-react";
 import type { Transform } from "../selection/floating";
@@ -26,6 +27,8 @@ interface ToolOptionsProps {
   /** What a flip or rotation applies to, for the buttons' titles. */
   transformScope: "floating" | "selection" | "layer";
   onTransform(transform: Transform): void;
+  /** Opens rotation by any angle and scaling. */
+  onRotateScale(): void;
 }
 
 const BRUSH_TOOLS: readonly Tool[] = [
@@ -67,6 +70,7 @@ export function ToolOptions({
   onBrushChange,
   transformScope,
   onTransform,
+  onRotateScale,
 }: ToolOptionsProps) {
   const usesBrush = BRUSH_TOOLS.includes(tool);
   const freehand = tool === "pencil" || tool === "eraser";
@@ -221,6 +225,12 @@ export function ToolOptions({
           label={`Rotate ${scope} 90° clockwise`}
           shortcut="⇧R"
           onClick={() => onTransform("rotate_cw")}
+        />
+        <IconButton
+          icon={Scaling}
+          label={`Rotate and scale ${scope}: any angle, any size`}
+          shortcut="⇧T"
+          onClick={onRotateScale}
         />
       </div>
     </div>
