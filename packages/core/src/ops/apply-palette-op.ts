@@ -3,6 +3,19 @@ import { normalizeHexColor } from "../palette/color";
 import { MAX_PALETTE_SIZE, type Sprite } from "../sprite/sprite";
 import type { PaletteOp, PalettePatch } from "./op";
 
+/** The largest palette index any cel uses. */
+export function highestIndexInUse(sprite: Sprite): number {
+  let highest = 0;
+  for (const cel of sprite.cels.values()) {
+    for (const color of cel.pixels) {
+      if (color > highest) {
+        highest = color;
+      }
+    }
+  }
+  return highest;
+}
+
 export function applyPaletteOp(
   sprite: Sprite,
   op: PaletteOp,
@@ -32,6 +45,24 @@ export function applyPaletteOp(
       }
       after.push(...op.colors.map(normalizeHexColor));
       break;
+    case "set_palette": {
+      if (op.colors.length < 1 || op.colors.length + 1 > MAX_PALETTE_SIZE) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_palette: give 1 to ${MAX_PALETTE_SIZE - 1} colours; got ${op.colors.length}.`,
+        );
+      }
+      const highest = highestIndexInUse(sprite);
+      if (highest > op.colors.length) {
+        throw new MotifError(
+          "invalid_argument",
+          `set_palette: pixels use index ${highest}, but the new palette ends at ${op.colors.length}. Recolour those pixels first, or give at least ${highest} colours.`,
+        );
+      }
+      after.length = 1;
+      after.push(...op.colors.map(normalizeHexColor));
+      break;
+    }
   }
   if (
     after.length === before.length &&

@@ -16,6 +16,7 @@ import {
   MAX_BRUSH_SIZE,
   MIN_BRUSH_SIZE,
 } from "./brush";
+import type { DitherLevel } from "./ink";
 import type { Tool } from "./tools";
 
 interface ToolOptionsProps {
@@ -70,6 +71,8 @@ export function ToolOptions({
   const usesBrush = BRUSH_TOOLS.includes(tool);
   const freehand = tool === "pencil" || tool === "eraser";
   const shape = tool === "rect" || tool === "ellipse";
+  const inks = usesBrush && tool !== "eraser";
+  const dithers = (inks && brush.ink === "simple") || tool === "fill";
   const scope =
     transformScope === "floating"
       ? "the floating pixels"
@@ -160,6 +163,39 @@ export function ToolOptions({
             pressed={brush.mirrorY}
             onChange={(mirrorY) => onBrushChange({ mirrorY })}
           />
+        </div>
+      )}
+      {inks && (
+        <div className="option-group">
+          <Toggle
+            label="Shade"
+            title="Shading ink: each pixel steps one palette colour from primary toward secondary (right click steps back). Colours outside that run are left alone."
+            pressed={brush.ink === "shade"}
+            onChange={(shade) =>
+              onBrushChange({ ink: shade ? "shade" : "simple" })
+            }
+          />
+        </div>
+      )}
+      {dithers && (
+        <div className="option-group">
+          <label className="option-label" htmlFor="dither-level">
+            Dither
+          </label>
+          <select
+            id="dither-level"
+            className="option-select"
+            title="Paint in an ordered pattern, with the other colour in the gaps (none if it is transparent)"
+            value={brush.dither}
+            onChange={(event) =>
+              onBrushChange({ dither: event.target.value as DitherLevel })
+            }
+          >
+            <option value="none">Off</option>
+            <option value="25">25%</option>
+            <option value="50">50%</option>
+            <option value="75">75%</option>
+          </select>
         </div>
       )}
       <div className="option-group transform-group">

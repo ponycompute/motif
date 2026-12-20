@@ -104,6 +104,10 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     colors: z.array(hexColor).min(1).max(255),
   }),
   z.object({
+    type: z.literal("set_palette"),
+    colors: z.array(hexColor).min(1).max(255),
+  }),
+  z.object({
     type: z.literal("add_layer"),
     name: name.optional(),
     index: coordinate.optional(),

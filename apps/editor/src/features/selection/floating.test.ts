@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   clearWrites,
   type Floating,
+  floatingSelection,
   floatingWrites,
+  liftFloating,
   liftGrid,
   transformFloating,
   transformGrid,
@@ -116,5 +118,44 @@ describe("clearWrites", () => {
       { x: 1, y: 1, color: 0 },
       { x: 3, y: 2, color: 0 },
     ]);
+  });
+});
+
+describe("masked selections", () => {
+  // A 4x3 cel, every pixel colour 5; the selection is an L in the top-left 2x2.
+  const filled = new Uint8Array(12).fill(5);
+  const selection = {
+    rect: { x: 0, y: 0, width: 2, height: 2 },
+    mask: Uint8Array.from([1, 0, 1, 1]),
+  };
+  const target = { layer: "l", frame: "f" };
+
+  test("lifting leaves the unselected pixels behind", () => {
+    const floating = liftFloating(filled, 4, selection, target, false);
+    expect([...floating.grid.pixels]).toEqual([5, 0, 5, 5]);
+    // Placed one to the right: only the three selected pixels are cleared at the source.
+    const writes = floatingWrites({ ...floating, x: 2 }, filled, 4, 3);
+    expect(writes).toEqual([
+      { x: 0, y: 0, color: 0 },
+      { x: 0, y: 1, color: 0 },
+      { x: 1, y: 1, color: 0 },
+    ]);
+  });
+
+  test("the mask turns with the pixels and is cropped to the canvas", () => {
+    const floating = liftFloating(filled, 4, selection, target, false);
+    const turned = transformFloating(floating, "flip_horizontal");
+    expect([...(turned.mask ?? [])]).toEqual([0, 1, 1, 1]);
+    const off = floatingSelection({ ...turned, x: -1 }, 4, 3);
+    expect(off).toEqual({
+      rect: { x: 0, y: 0, width: 1, height: 2 },
+      mask: Uint8Array.from([1, 1]),
+    });
+  });
+
+  test("clearing with a mask erases only the selected pixels", () => {
+    expect(clearWrites(filled, 4, selection.rect, selection.mask)).toHaveLength(
+      3,
+    );
   });
 });

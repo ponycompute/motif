@@ -23,6 +23,7 @@ export function applyOp(
   switch (op.type) {
     case "set_palette_color":
     case "add_palette_colors":
+    case "set_palette":
       return applyPaletteOp(sprite, op);
     case "add_layer":
     case "remove_layer":

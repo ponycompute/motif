@@ -1,6 +1,10 @@
 import { type Point, type Rect, rasterEllipse, rasterRect } from "@motif/core";
+import type { DitherLevel } from "./ink";
 
 export type BrushShape = "square" | "circle";
+
+/** Simple paints the colour; shade steps each pixel along the palette from primary to secondary. */
+export type Ink = "simple" | "shade";
 
 export const MIN_BRUSH_SIZE = 1;
 export const MAX_BRUSH_SIZE = 32;
@@ -17,6 +21,9 @@ export interface BrushOptions {
   mirrorX: boolean;
   /** Mirrors every stroke across the canvas's horizontal centre line (top and bottom). */
   mirrorY: boolean;
+  ink: Ink;
+  /** Paints the colour in an ordered pattern, the secondary colour in the gaps. */
+  dither: DitherLevel;
 }
 
 export const DEFAULT_BRUSH: BrushOptions = {
@@ -26,6 +33,8 @@ export const DEFAULT_BRUSH: BrushOptions = {
   filled: false,
   mirrorX: false,
   mirrorY: false,
+  ink: "simple",
+  dither: "none",
 };
 
 export function clampBrushSize(size: number): number {

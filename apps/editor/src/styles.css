@@ -2144,3 +2144,96 @@ kbd {
   border-radius: 1px;
   transform: translateY(-50%);
 }
+
+/* Palettes dialog */
+.palette-dialog {
+  width: min(560px, 92vw);
+}
+
+.palette-dialog h3 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.palette-choices {
+  display: grid;
+  gap: 4px;
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette-choices li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.palette-choice-name {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.palette-strip {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.palette-choice-actions,
+.palette-save,
+.palette-file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.palette-file-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.selection-outline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* A light dashed line over a dark solid one stays visible on any artwork. */
+.selection-outline path,
+.selection-outline polyline {
+  fill: none;
+  stroke: #000;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.selection-outline .over path,
+.selection-outline .over polyline {
+  stroke: #fff;
+  stroke-dasharray: 4 3;
+}
+
+.selection-outline.floating .over path {
+  stroke: var(--accent);
+}
+
+.option-select {
+  height: 24px;
+  padding: 0 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+}

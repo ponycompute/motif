@@ -2,6 +2,7 @@ import {
   type CelKey,
   celKey,
   flattenFrame,
+  floodFill,
   type Point,
   type Rect,
   type Sprite,
@@ -13,8 +14,17 @@ import {
   type Floating,
   floatingBounds,
   floatingWrites,
-  liftGrid,
+  liftFloating,
 } from "../selection/floating";
+import {
+  isSelected,
+  lassoSelection,
+  type Selection,
+  selectionOutline,
+  selectionPixels,
+  unionSelections,
+  wandSelection,
+} from "../selection/mask";
 import type {
   DocumentClient,
   DocumentState,
@@ -31,8 +41,14 @@ import {
   shapePoints,
   stampBrush,
 } from "../tools/brush";
+import {
+  ditherHit,
+  gradientColor,
+  rampBetween,
+  shadeColor,
+} from "../tools/ink";
 import { insideCanvas, linePoints } from "../tools/shapes";
-import { strokeLabel, type Tool } from "../tools/tools";
+import { isSelectTool, strokeLabel, type Tool } from "../tools/tools";
 import { composeOnion } from "./onion";
 import type { Viewport } from "./use-viewport";
 
@@ -54,8 +70,9 @@ interface CanvasViewProps {
   panning: boolean;
   primary: number;
   secondary: number;
-  selection: Rect | null;
-  onSelectionChange(selection: Rect | null): void;
+  /** The selection; strokes and fills stay inside it. */
+  selection: Selection | null;
+  onSelectionChange(selection: Selection | null): void;
   brush: BrushOptions;
   /** Pixels lifted or pasted that hang over the canvas until they are placed. */
   floating: Floating | null;
@@ -83,12 +100,23 @@ interface Stroke {
   path: Point[];
   /** Shapes: Shift is held, so the box stays square. */
   square: boolean;
+  /** The other drawing colour: dithering puts it in the pattern's gaps. */
+  alt: number;
+  /** Drawn with the right button: shading steps back along the ramp. */
+  back: boolean;
+  /** The palette run that shading and gradients step through. */
+  ramp: number[];
+  /** The cel as it was when the stroke began, which shading reads. */
+  base: Uint8Array | null;
+  /** Gradient: the pixels it fills. */
+  region: Point[];
   pixels: Pixel[];
 }
 
 type Drag =
   | { kind: "stroke" }
-  | { kind: "select"; start: Point }
+  | { kind: "select"; start: Point; base: Selection | null }
+  | { kind: "lasso"; points: Point[]; base: Selection | null }
   | { kind: "move"; grab: Point; origin: Point }
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean };
@@ -182,6 +210,8 @@ export function CanvasView({
   const [strokeVersion, setStrokeVersion] = useState(0);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [dragging, setDragging] = useState<Drag["kind"] | null>(null);
+  /** The lasso's loop while it is being drawn. */
+  const [lasso, setLasso] = useState<Point[] | null>(null);
 
   const { view, containerRef } = viewport;
   const { scale } = view;
@@ -309,8 +339,34 @@ export function CanvasView({
   const colorAt = (point: Point): number =>
     visibleColorAt(sprite, shownFrame, point.y * width + point.x);
 
+  const inSelection = (point: Point): boolean =>
+    selection === null || isSelected(selection, point);
+
+  /** The colour a stroke leaves at a pixel with the current ink and dither, or null for none. */
+  const inkAt = (stroke: Stroke, point: Point): number | null => {
+    if (stroke.tool === "eraser") {
+      return 0;
+    }
+    if (brush.ink === "shade") {
+      const current = stroke.base?.[point.y * width + point.x] ?? 0;
+      return shadeColor(current, stroke.ramp, stroke.back);
+    }
+    if (ditherHit(brush.dither, point.x, point.y)) {
+      return stroke.color;
+    }
+    return stroke.alt === 0 ? null : stroke.alt;
+  };
+
   /** Works out a stroke's pixels from its path or shape, with the brush and mirrors applied. */
   const strokePixels = (stroke: Stroke): Pixel[] => {
+    if (stroke.tool === "gradient") {
+      const end = clampToCanvas(stroke.last);
+      return stroke.region.map((point) => ({
+        x: point.x,
+        y: point.y,
+        color: gradientColor(point.x, point.y, stroke.start, end, stroke.ramp),
+      }));
+    }
     let points: Point[];
     switch (stroke.tool) {
       case "line":
@@ -337,8 +393,11 @@ export function CanvasView({
     });
     const pixels: Pixel[] = [];
     for (const point of mirrored) {
-      if (insideCanvas(point, width, height)) {
-        pixels.push({ x: point.x, y: point.y, color: stroke.color });
+      if (insideCanvas(point, width, height) && inSelection(point)) {
+        const color = inkAt(stroke, point);
+        if (color !== null) {
+          pixels.push({ x: point.x, y: point.y, color });
+        }
       }
     }
     return pixels;
@@ -360,9 +419,21 @@ export function CanvasView({
 
   const endDrag = (): void => {
     const stroke = strokeRef.current;
+    const drag = dragRef.current;
     strokeRef.current = null;
     dragRef.current = null;
     setDragging(null);
+    if (drag?.kind === "lasso") {
+      setLasso(null);
+      // A click without a loop clears the selection, as a click with the other tools does.
+      const loop =
+        drag.points.length > 2
+          ? lassoSelection(drag.points, width, height)
+          : null;
+      onSelectionChange(
+        loop ? unionSelections(drag.base, loop, width, height) : drag.base,
+      );
+    }
     if (stroke) {
       if (stroke.tool === "pencil" || stroke.tool === "eraser") {
         lastPointRef.current = stroke.last;
@@ -394,7 +465,7 @@ export function CanvasView({
     const floatingBox = floating ? floatingBounds(floating) : null;
     if (
       editable &&
-      tool === "select" &&
+      isSelectTool(tool) &&
       event.button === 0 &&
       floating &&
       floatingBox &&
@@ -409,7 +480,7 @@ export function CanvasView({
       return;
     }
     if (!editable || !insideCanvas(at, width, height)) {
-      if (tool === "select" && event.button === 0) {
+      if (isSelectTool(tool) && event.button === 0 && !event.shiftKey) {
         if (floating) {
           onCommitFloating();
         }
@@ -425,44 +496,93 @@ export function CanvasView({
       startDrag(event, { kind: "pick", secondary: useSecondary });
       return;
     }
-    switch (tool) {
-      case "fill":
-        client.submit("Fill", [{ type: "fill", target, at, color }]);
+    const cel = sprite.cels.get(targetKey);
+    const alt = useSecondary ? primary : secondary;
+    if (isSelectTool(tool)) {
+      if (useSecondary) {
         return;
-      case "select": {
-        if (useSecondary) {
-          return;
-        }
-        const cel = sprite.cels.get(targetKey);
-        if (!floating && selection && cel && containsPoint(selection, at)) {
-          // Dragging inside the selection lifts its pixels; with Alt the original stays put.
-          const copy = event.altKey;
-          onFloatingChange({
-            target,
-            grid: liftGrid(cel.pixels, width, selection),
-            x: selection.x,
-            y: selection.y,
-            source: copy ? null : selection,
-            label: copy ? "Copy selection" : "Move selection",
-          });
-          startDrag(event, {
-            kind: "move",
-            grab: at,
-            origin: { x: selection.x, y: selection.y },
-          });
-          return;
-        }
-        if (floating) {
-          onCommitFloating();
-        }
-        // A click without a drag clears the selection; dragging replaces it.
+      }
+      if (
+        !floating &&
+        !event.shiftKey &&
+        selection &&
+        cel &&
+        isSelected(selection, at)
+      ) {
+        // Dragging inside the selection lifts its pixels; with Alt the original stays put.
+        onFloatingChange(
+          liftFloating(cel.pixels, width, selection, target, event.altKey),
+        );
+        startDrag(event, {
+          kind: "move",
+          grab: at,
+          origin: { x: selection.rect.x, y: selection.rect.y },
+        });
+        return;
+      }
+      if (floating) {
+        onCommitFloating();
+      }
+      // Shift adds to the selection; otherwise a click clears it and a drag replaces it.
+      const base = event.shiftKey ? selection : null;
+      if (!event.shiftKey) {
         onSelectionChange(null);
-        startDrag(event, { kind: "select", start: at });
+      }
+      if (tool === "wand") {
+        const picked = cel
+          ? wandSelection(cel.pixels, width, height, at)
+          : null;
+        onSelectionChange(unionSelections(base, picked, width, height));
+        return;
+      }
+      if (tool === "lasso") {
+        startDrag(event, { kind: "lasso", points: [at], base });
+        setLasso([at]);
+        return;
+      }
+      startDrag(event, { kind: "select", start: at, base });
+      return;
+    }
+    switch (tool) {
+      case "fill": {
+        if ((selection || brush.dither !== "none") && cel) {
+          // Dithered or clipped to the selection: worked out here and sent as pixels.
+          const pixels: Pixel[] = [];
+          floodFill(cel.pixels, width, height, at, (x, y) => {
+            if (!inSelection({ x, y })) {
+              return;
+            }
+            const paint = ditherHit(brush.dither, x, y) ? color : alt;
+            if (paint !== 0 || ditherHit(brush.dither, x, y)) {
+              pixels.push({ x, y, color: paint });
+            }
+          });
+          client.submitStroke("Fill", target, pixels);
+          return;
+        }
+        client.submit("Fill", [{ type: "fill", target, at, color }]);
         return;
       }
       default: {
         const lineFrom =
           drawing && event.shiftKey ? lastPointRef.current : null;
+        let region: Point[] = [];
+        if (tool === "gradient") {
+          // Inside the selection it fills the selection; elsewhere the area of one colour.
+          if (selection && isSelected(selection, at)) {
+            const selected = selectionPixels(selection, width, height);
+            for (let index = 0; index < selected.length; index++) {
+              if (selected[index]) {
+                region.push({ x: index % width, y: Math.floor(index / width) });
+              }
+            }
+          } else if (cel) {
+            region = [];
+            floodFill(cel.pixels, width, height, at, (x, y) => {
+              region.push({ x, y });
+            });
+          }
+        }
         strokeRef.current = {
           tool,
           color: tool === "eraser" ? 0 : color,
@@ -470,6 +590,14 @@ export function CanvasView({
           last: lineFrom ?? at,
           path: lineFrom ? [lineFrom] : [],
           square: event.shiftKey,
+          alt,
+          back: useSecondary,
+          ramp:
+            tool === "gradient"
+              ? rampBetween(color, alt)
+              : rampBetween(primary, secondary),
+          base: cel?.pixels.slice() ?? null,
+          region,
           pixels: [],
         };
         startDrag(event, { kind: "stroke" });
@@ -492,7 +620,15 @@ export function CanvasView({
     if (drag?.kind === "select") {
       const end = clampToCanvas(at);
       if (end.x !== drag.start.x || end.y !== drag.start.y || selection) {
-        onSelectionChange(rectBetween(drag.start, end));
+        const box = { rect: rectBetween(drag.start, end), mask: null };
+        onSelectionChange(unionSelections(drag.base, box, width, height));
+      }
+    } else if (drag?.kind === "lasso") {
+      const point = clampToCanvas(at);
+      const previous = drag.points[drag.points.length - 1];
+      if (point.x !== previous.x || point.y !== previous.y) {
+        drag.points.push(point);
+        setLasso(drag.points.slice());
       }
     } else if (drag?.kind === "pick" && inside) {
       onPick(colorAt(at), drag.secondary);
@@ -524,11 +660,14 @@ export function CanvasView({
     tool === "rect" ||
     tool === "ellipse";
   const brushBox = brushTool ? brush.size : 1;
-  const shownSelection = floating ? floatingBounds(floating) : selection;
+  const shownSelection: Selection | null = floating
+    ? { rect: floatingBounds(floating), mask: floating.mask ?? null }
+    : selection;
   const showCursorBox =
     cursor !== null &&
     !grabbable &&
-    tool !== "select" &&
+    !isSelectTool(tool) &&
+    tool !== "gradient" &&
     tool !== "eyedropper" &&
     playingFrame === null;
   const gridVisible = editor.showGrid && scale >= MIN_GRID_SCALE;
@@ -605,11 +744,37 @@ export function CanvasView({
             )}
           />
         )}
-        {shownSelection && (
+        {shownSelection && !shownSelection.mask && (
           <div
             className={floating ? "selection floating" : "selection"}
-            style={box(shownSelection)}
+            style={box(shownSelection.rect)}
           />
+        )}
+        {(shownSelection?.mask || lasso) && (
+          <svg
+            className={
+              floating ? "selection-outline floating" : "selection-outline"
+            }
+            viewBox={`0 0 ${width} ${height}`}
+            width={width * scale}
+            height={height * scale}
+            aria-hidden="true"
+          >
+            {["under", "over"].map((layer) => (
+              <g key={layer} className={layer}>
+                {shownSelection?.mask && (
+                  <path d={selectionOutline(shownSelection)} />
+                )}
+                {lasso && (
+                  <polyline
+                    points={lasso
+                      .map((point) => `${point.x + 0.5},${point.y + 0.5}`)
+                      .join(" ")}
+                  />
+                )}
+              </g>
+            ))}
+          </svg>
         )}
         {flash && (
           <div

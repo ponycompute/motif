@@ -1,4 +1,5 @@
 import { MotifError } from "../errors";
+import { highestIndexInUse } from "../ops/apply-palette-op";
 import type { Patch, PixelPatch, StructurePatch } from "../ops/op";
 import { createPixelWriter } from "../ops/pixel-writer";
 import { linkTarget } from "../sprite/cel-links";
@@ -69,18 +70,6 @@ function revertPixels(
   if (revertPatch) {
     result.patches.push(revertPatch);
   }
-}
-
-function highestIndexInUse(sprite: Sprite): number {
-  let highest = 0;
-  for (const cel of sprite.cels.values()) {
-    for (const color of cel.pixels) {
-      if (color > highest) {
-        highest = color;
-      }
-    }
-  }
-  return highest;
 }
 
 /** A resize swaps out every cel, so undoing one would drop anything drawn on the new cels. */
