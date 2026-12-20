@@ -20,7 +20,11 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CanvasView, type HoverInfo } from "./features/canvas/canvas-view";
+import {
+  CanvasView,
+  type HoverInfo,
+  type TileMode,
+} from "./features/canvas/canvas-view";
 import { useViewport } from "./features/canvas/use-viewport";
 import { SidePanels } from "./features/chat/side-panels";
 import { CanvasSizeDialog } from "./features/document/canvas-size-dialog";
@@ -119,6 +123,7 @@ export function App({
     : null;
   const [floating, setFloatingState] = useState<Floating | null>(null);
   const [brush, setBrush] = useState<BrushOptions>(DEFAULT_BRUSH);
+  const [tileMode, setTileMode] = useState<TileMode>("none");
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
   const clipboardRef = useRef<PixelGrid | null>(null);
   /** Cels copied from the timeline, and whether they, not pixels, were copied last. */
@@ -753,6 +758,18 @@ export function App({
               })
             }
           />
+          <select
+            className="option-select tile-mode"
+            value={tileMode}
+            aria-label="Tile mode"
+            title="Tile mode: repeat the sprite around the canvas to check a seamless pattern. Drawing wraps around the edges."
+            onChange={(event) => setTileMode(event.target.value as TileMode)}
+          >
+            <option value="none">No tiling</option>
+            <option value="both">Tile both ways</option>
+            <option value="x">Tile across</option>
+            <option value="y">Tile down</option>
+          </select>
           <span className="divider" />
           <IconButton
             icon={ZoomOut}
@@ -847,6 +864,7 @@ export function App({
           viewport={viewport}
           settings={settings}
           embedded={embedded}
+          tileMode={tileMode}
         />
       ) : (
         <div className="canvas-area empty" ref={viewport.containerRef}>

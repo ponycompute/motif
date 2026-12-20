@@ -122,6 +122,7 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     index: coordinate.optional(),
     group: z.boolean().optional(),
     parent: z.string().optional(),
+    reference: z.boolean().optional(),
   }),
   z.object({ type: z.literal("remove_layer"), layer: z.string() }),
   z.object({
@@ -131,6 +132,7 @@ export const clientOpSchema = z.discriminatedUnion("type", [
     visible: z.boolean().optional(),
     opacity: z.number().min(0).max(1).optional(),
     blendMode: z.enum(BLEND_MODES as [BlendMode, ...BlendMode[]]).optional(),
+    reference: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("move_layer"),

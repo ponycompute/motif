@@ -694,12 +694,6 @@ function canImportLayer(
   layer: AseLayer,
   warnings: ImportWarnings,
 ): boolean {
-  if (layer.flags & LAYER_REFERENCE) {
-    warnings.add(
-      `Reference layer "${layer.name}" was left out; reference layers are not part of the artwork.`,
-    );
-    return false;
-  }
   if (layer.type === LAYER_TILEMAP) {
     if (!file.tilesets.get(layer.tilesetId)?.data) {
       warnings.add(
@@ -842,6 +836,9 @@ export function decodeAseprite(
     blendMode: blendModeOf(file, file.layers[layer.node], warnings),
     ...(layer.isGroup ? { group: true } : {}),
     ...(layer.parent >= 0 ? { parent: layer.parent } : {}),
+    ...(!layer.isGroup && file.layers[layer.node].flags & LAYER_REFERENCE
+      ? { reference: true }
+      : {}),
     cels: layer.isGroup
       ? file.frames.map(() => undefined)
       : draftCels(file, layer.node, layer.name, decoder, warnings),

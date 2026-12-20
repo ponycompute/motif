@@ -18,6 +18,7 @@ import {
   Folder,
   FolderPlus,
   Ghost,
+  ImagePlus,
   Link,
   Link2,
   Pause,
@@ -44,6 +45,7 @@ import {
   reorderFrameOps,
 } from "./frame-ops";
 import { BLEND_MODE_LABELS, LayerDialog } from "./layer-dialog";
+import { referenceImageOps } from "./reference-image";
 import { TagDialog } from "./tag-dialog";
 import { PLAYBACK_SPEEDS } from "./use-playback";
 
@@ -196,6 +198,7 @@ export function Timeline({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   /** The frames being dragged to a new place in the timeline. */
   const draggingRef = useRef<string[] | null>(null);
+  const referenceInput = useRef<HTMLInputElement>(null);
   const [dropBefore, setDropBefore] = useState<number | null>(null);
   const { frames } = sprite;
   const activeIndex = frames.findIndex((frame) => frame.id === activeFrame);
@@ -581,6 +584,32 @@ export function Timeline({
               />
               <IconButton
                 className="compact"
+                icon={ImagePlus}
+                label="Add a reference image: shown for tracing, left out of exports"
+                onClick={() => referenceInput.current?.click()}
+              />
+              <input
+                ref={referenceInput}
+                type="file"
+                accept="image/*"
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-label="Reference image file"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) {
+                    return;
+                  }
+                  void referenceImageOps(sprite, file).then(
+                    (ops) => client.submit(`Add reference ${file.name}`, ops),
+                    (error: unknown) =>
+                      console.warn("Could not read the reference image", error),
+                  );
+                }}
+              />
+              <IconButton
+                className="compact"
                 icon={ArrowUp}
                 label="Move layer up"
                 disabled={!layer || !layerStep(layers, layer.id, 1)}
@@ -710,6 +739,7 @@ export function Timeline({
                 ? BLEND_MODE_LABELS[row.blendMode]
                 : null;
             const details = [
+              row.reference ? "Reference" : null,
               blendLabel,
               row.opacity < 1 ? `${Math.round(row.opacity * 100)}%` : null,
             ].filter(Boolean);
@@ -720,6 +750,7 @@ export function Timeline({
                   "layer-row",
                   isActive && "active",
                   row.group && "group-row",
+                  row.reference && "reference-row",
                   !shown && "dimmed",
                 ]
                   .filter(Boolean)
@@ -877,6 +908,7 @@ export function Timeline({
                       name: change.name,
                       opacity: change.opacity,
                       blendMode: change.blendMode,
+                      ...(edited.group ? {} : { reference: change.reference }),
                     },
                   ])
                 }

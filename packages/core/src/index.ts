@@ -9,7 +9,12 @@ export {
 } from "./analyze/analyze";
 export { celToRgba, isCelEmpty } from "./compose/cel-pixels";
 export { composeFaintFrames, type FaintFrame } from "./compose/faint-frames";
-export { flattenFrame } from "./compose/flatten";
+export {
+  type FlattenOptions,
+  flattenFrame,
+  hasReferenceLayers,
+  withoutReferenceLayers,
+} from "./compose/flatten";
 export { MotifError, type MotifErrorCode } from "./errors";
 export {
   describeExportTarget,
@@ -38,6 +43,11 @@ export type {
   StructureOp,
   StructurePatch,
 } from "./ops/op";
+export {
+  fitImage,
+  type ReferenceImage,
+  referenceLayerOps,
+} from "./ops/reference-image";
 export { normalizeHexColor, parseHexColor, type Rgba } from "./palette/color";
 export {
   formatPaletteFile,

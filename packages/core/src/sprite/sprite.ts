@@ -74,6 +74,11 @@ export interface Layer {
   group?: boolean;
   /** The group this layer is in; absent at the top level. */
   parent?: string;
+  /**
+   * A reference layer holds a picture to trace or compare against. The editor shows it, but
+   * it is left out of exports, screenshots and the flattened image.
+   */
+  reference?: boolean;
 }
 
 export interface Frame {
@@ -144,6 +149,16 @@ export interface ExportTarget {
   frame?: string;
   /** spritesheet: frames per row. Defaults to one row. */
   columns?: number;
+  /** spritesheet: cut each cell down to its drawn pixels. */
+  trim?: boolean;
+  /** spritesheet: transparent pixels between cells and around the edge. */
+  padding?: number;
+  /** spritesheet: "rows" (the default) or "packed" into a near-square sheet. */
+  layout?: "rows" | "packed";
+  /** spritesheet: cells that look the same share one rectangle. */
+  mergeDuplicates?: boolean;
+  /** spritesheet: one cell per visible layer per frame. */
+  splitLayers?: boolean;
 }
 
 export type CelKey = `${string}:${string}`;

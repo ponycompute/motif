@@ -25,6 +25,7 @@ export function compositeIndices(sprite: Sprite, frameId: string): PixelData {
     if (
       !cel ||
       !isLayerShown(sprite.layers, layerIndex) ||
+      sprite.layers[layerIndex].reference ||
       layer.opacity <= 0 ||
       ancestorsOf(sprite.layers, layerIndex).some((group) => group.opacity <= 0)
     ) {

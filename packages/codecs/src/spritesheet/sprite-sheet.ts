@@ -1,19 +1,34 @@
 import {
+  ancestorsOf,
   flattenFrame,
+  isLayerShown,
+  type Layer,
   MotifError,
   type Sprite,
   type TagDirection,
 } from "@motif/core";
+
+/** How cells are placed: in rows of `columns`, or packed tightly into a near-square sheet. */
+export type SheetLayout = "rows" | "packed";
 
 export interface SpriteSheetOptions {
   /** Whole-number enlargement, nearest neighbour. Defaults to 1. */
   scale?: number;
   /** Export only this tag's frames. Defaults to every frame. */
   tag?: string;
-  /** Frames per row. Defaults to all frames in one row. */
+  /** Frames per row, for the rows layout. Defaults to all frames in one row. */
   columns?: number;
   /** Image file name recorded in the metadata. */
   imageName: string;
+  /** Cut each cell down to its drawn pixels; the metadata says where it sat. */
+  trim?: boolean;
+  /** Transparent pixels between cells and around the sheet's edge. Defaults to 0. */
+  padding?: number;
+  layout?: SheetLayout;
+  /** Cells that look the same are stored once and share a rectangle. */
+  mergeDuplicates?: boolean;
+  /** One cell per visible layer per frame, instead of the flattened frame. */
+  splitLayers?: boolean;
 }
 
 export interface SpriteSheet {
@@ -24,13 +39,21 @@ export interface SpriteSheet {
   metadata: SpriteSheetMetadata;
 }
 
+export interface SheetRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface SpriteSheetMetadata {
   frames: {
     filename: string;
-    frame: { x: number; y: number; w: number; h: number };
+    frame: SheetRect;
     rotated: false;
-    trimmed: false;
-    spriteSourceSize: { x: number; y: number; w: number; h: number };
+    trimmed: boolean;
+    /** Where the cell's pixels sat within the whole frame. */
+    spriteSourceSize: SheetRect;
     sourceSize: { w: number; h: number };
     duration: number;
   }[];
@@ -46,6 +69,8 @@ export interface SpriteSheetMetadata {
       to: number;
       direction: TagDirection;
     }[];
+    /** With split layers: the layers, in the order their cells repeat within each frame. */
+    layers?: { name: string; opacity: number; blendMode: string }[];
   };
 }
 
@@ -84,12 +109,152 @@ export function scaleNearest(
   return scaled;
 }
 
-/** Lays frames out in a grid, left to right then top to bottom, with matching metadata. */
+/** The smallest rectangle around the pixels that are not fully transparent; null when none are. */
+export function opaqueBounds(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+): SheetRect | null {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] !== 0) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+  }
+  return right < 0
+    ? null
+    : { x: left, y: top, w: right - left + 1, h: bottom - top + 1 };
+}
+
+function crop(
+  rgba: Uint8ClampedArray,
+  width: number,
+  rect: SheetRect,
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(rect.w * rect.h * 4);
+  for (let row = 0; row < rect.h; row++) {
+    const start = ((rect.y + row) * width + rect.x) * 4;
+    out.set(rgba.subarray(start, start + rect.w * 4), row * rect.w * 4);
+  }
+  return out;
+}
+
+/**
+ * Places rectangles on shelves, tallest first, in a sheet about as wide as it is tall.
+ * Returns each rectangle's top-left, in input order, and the sheet size.
+ */
+export function packRects(
+  sizes: readonly { w: number; h: number }[],
+  padding: number,
+): { positions: { x: number; y: number }[]; width: number; height: number } {
+  const area = sizes.reduce(
+    (sum, size) => sum + (size.w + padding) * (size.h + padding),
+    0,
+  );
+  const widest = Math.max(0, ...sizes.map((size) => size.w));
+  const limit = Math.max(widest + 2 * padding, Math.ceil(Math.sqrt(area)));
+  const order = sizes
+    .map((size, index) => ({ ...size, index }))
+    .sort((a, b) => b.h - a.h || b.w - a.w || a.index - b.index);
+  const positions: { x: number; y: number }[] = new Array(sizes.length);
+  let x = padding;
+  let y = padding;
+  let shelf = 0;
+  let width = 0;
+  for (const rect of order) {
+    if (x > padding && x + rect.w + padding > limit) {
+      x = padding;
+      y += shelf + padding;
+      shelf = 0;
+    }
+    positions[rect.index] = { x, y };
+    x += rect.w + padding;
+    shelf = Math.max(shelf, rect.h);
+    width = Math.max(width, x);
+  }
+  return {
+    positions,
+    width: Math.max(width, padding * 2),
+    height: sizes.length === 0 ? padding * 2 : y + shelf + padding,
+  };
+}
+
+/** One cell of the sheet before it is placed. */
+interface Cell {
+  filename: string;
+  duration: number;
+  rgba: Uint8ClampedArray;
+  /** Where `rgba` sits in the whole frame (already scaled). */
+  source: SheetRect;
+  /** The cell it repeats, when duplicates are merged. */
+  sameAs?: number;
+}
+
+/** The sprite with only one layer (and the groups around it) showing. */
+function soloLayer(sprite: Sprite, index: number): Sprite {
+  const keep = new Set([
+    sprite.layers[index].id,
+    ...ancestorsOf(sprite.layers, index).map((group) => group.id),
+  ]);
+  return {
+    ...sprite,
+    layers: sprite.layers.map((layer) => ({
+      ...layer,
+      visible: keep.has(layer.id),
+    })),
+  };
+}
+
+/** FNV-1a over the bytes: a quick key for spotting identical cells. */
+function hashBytes(bytes: Uint8ClampedArray): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < bytes.length; index++) {
+    hash = Math.imul(hash ^ bytes[index], 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+function sameBytes(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function requirePadding(padding: number | undefined): number {
+  const value = padding ?? 0;
+  if (!Number.isInteger(value) || value < 0 || value > 64) {
+    throw new MotifError(
+      "invalid_argument",
+      `padding must be a whole number from 0 to 64; got ${value}.`,
+    );
+  }
+  return value;
+}
+
+/**
+ * Lays frames out in a sheet with matching metadata: in rows (left to right, then top to
+ * bottom) or packed, optionally trimmed, padded, de-duplicated and split by layer.
+ */
 export function buildSpriteSheet(
   sprite: Sprite,
   options: SpriteSheetOptions,
 ): SpriteSheet {
   const scale = requireScale(options.scale);
+  const padding = requirePadding(options.padding);
   let first = 0;
   let last = sprite.frames.length - 1;
   if (options.tag !== undefined) {
@@ -104,21 +269,135 @@ export function buildSpriteSheet(
     last = sprite.frames.findIndex((frame) => frame.id === tag.toFrame);
   }
   const frames = sprite.frames.slice(first, last + 1);
-  const columns = options.columns ?? frames.length;
-  if (!Number.isInteger(columns) || columns < 1) {
-    throw new MotifError(
-      "invalid_argument",
-      `columns must be a whole number of at least 1; got ${columns}.`,
+  const fullWidth = sprite.width * scale;
+  const fullHeight = sprite.height * scale;
+
+  // What each frame is made of: the flattened frame, or each visible layer on its own.
+  const sources: { sprite: Sprite; suffix: string; layer?: Layer }[] =
+    options.splitLayers
+      ? sprite.layers.flatMap((layer, index) =>
+          !layer.group && isLayerShown(sprite.layers, index)
+            ? [
+                {
+                  sprite: soloLayer(sprite, index),
+                  suffix: ` (${layer.name})`,
+                  layer,
+                },
+              ]
+            : [],
+        )
+      : [{ sprite, suffix: "" }];
+
+  const cells: Cell[] = [];
+  const seen = new Map<string, number[]>();
+  frames.forEach((frame, frameIndex) => {
+    for (const source of sources) {
+      const whole = scaleNearest(
+        flattenFrame(source.sprite, frame.id),
+        sprite.width,
+        sprite.height,
+        scale,
+      );
+      let rect: SheetRect = { x: 0, y: 0, w: fullWidth, h: fullHeight };
+      if (options.trim) {
+        // An empty frame keeps one transparent pixel, so it still has a place.
+        rect = opaqueBounds(whole, fullWidth, fullHeight) ?? {
+          x: 0,
+          y: 0,
+          w: 1,
+          h: 1,
+        };
+      }
+      const rgba =
+        rect.w === fullWidth && rect.h === fullHeight
+          ? whole
+          : crop(whole, fullWidth, rect);
+      const cell: Cell = {
+        filename: `${sprite.name}${source.suffix} ${frameIndex}`,
+        duration: frame.durationMs,
+        rgba,
+        source: rect,
+      };
+      if (options.mergeDuplicates) {
+        const key = `${rect.w}x${rect.h}:${hashBytes(rgba)}`;
+        const candidates = seen.get(key) ?? [];
+        const earlier = candidates.find((candidate) =>
+          sameBytes(cells[candidate].rgba, rgba),
+        );
+        if (earlier === undefined) {
+          seen.set(key, [...candidates, cells.length]);
+        } else {
+          cell.sameAs = earlier;
+        }
+      }
+      cells.push(cell);
+    }
+  });
+
+  const placed = cells
+    .map((cell, index) => ({ cell, index }))
+    .filter(({ cell }) => cell.sameAs === undefined);
+  const positions = new Map<number, { x: number; y: number }>();
+  let width: number;
+  let height: number;
+  if (options.layout === "packed") {
+    const packed = packRects(
+      placed.map(({ cell }) => ({ w: cell.source.w, h: cell.source.h })),
+      padding,
     );
+    placed.forEach(({ index }, at) => {
+      positions.set(index, packed.positions[at]);
+    });
+    width = packed.width;
+    height = packed.height;
+  } else {
+    const columns = options.columns ?? placed.length;
+    if (!Number.isInteger(columns) || columns < 1) {
+      throw new MotifError(
+        "invalid_argument",
+        `columns must be a whole number of at least 1; got ${columns}.`,
+      );
+    }
+    // Every slot is as big as the biggest cell, so rows and columns line up.
+    const slotWidth = Math.max(1, ...placed.map(({ cell }) => cell.source.w));
+    const slotHeight = Math.max(1, ...placed.map(({ cell }) => cell.source.h));
+    const across = Math.max(1, Math.min(columns, placed.length));
+    const rows = Math.ceil(placed.length / columns);
+    placed.forEach(({ index }, at) => {
+      positions.set(index, {
+        x: padding + (at % columns) * (slotWidth + padding),
+        y: padding + Math.floor(at / columns) * (slotHeight + padding),
+      });
+    });
+    width = padding + across * (slotWidth + padding);
+    height = Math.max(padding * 2, padding + rows * (slotHeight + padding));
   }
-  const rows = Math.ceil(frames.length / columns);
-  const cellWidth = sprite.width * scale;
-  const cellHeight = sprite.height * scale;
-  const width = cellWidth * Math.min(columns, frames.length);
-  const height = cellHeight * rows;
+
   const rgba = new Uint8ClampedArray(width * height * 4);
+  for (const { cell, index } of placed) {
+    const { x, y } = positions.get(index) ?? { x: 0, y: 0 };
+    const rowBytes = cell.source.w * 4;
+    for (let row = 0; row < cell.source.h; row++) {
+      rgba.set(
+        cell.rgba.subarray(row * rowBytes, (row + 1) * rowBytes),
+        ((y + row) * width + x) * 4,
+      );
+    }
+  }
+
   const metadata: SpriteSheetMetadata = {
-    frames: [],
+    frames: cells.map((cell, index) => {
+      const { x, y } = positions.get(cell.sameAs ?? index) ?? { x: 0, y: 0 };
+      return {
+        filename: cell.filename,
+        frame: { x, y, w: cell.source.w, h: cell.source.h },
+        rotated: false,
+        trimmed: options.trim === true,
+        spriteSourceSize: { ...cell.source },
+        sourceSize: { w: fullWidth, h: fullHeight },
+        duration: cell.duration,
+      };
+    }),
     meta: {
       app: "motif",
       image: options.imageName,
@@ -140,32 +419,16 @@ export function buildSpriteSheet(
             ]
           : [];
       }),
+      ...(options.splitLayers
+        ? {
+            layers: sources.map((source) => ({
+              name: source.layer?.name ?? "",
+              opacity: Math.round((source.layer?.opacity ?? 1) * 255),
+              blendMode: source.layer?.blendMode ?? "normal",
+            })),
+          }
+        : {}),
     },
   };
-  frames.forEach((frame, index) => {
-    const x = (index % columns) * cellWidth;
-    const y = Math.floor(index / columns) * cellHeight;
-    const cell = scaleNearest(
-      flattenFrame(sprite, frame.id),
-      sprite.width,
-      sprite.height,
-      scale,
-    );
-    for (let row = 0; row < cellHeight; row++) {
-      rgba.set(
-        cell.subarray(row * cellWidth * 4, (row + 1) * cellWidth * 4),
-        ((y + row) * width + x) * 4,
-      );
-    }
-    metadata.frames.push({
-      filename: `${sprite.name} ${index}`,
-      frame: { x, y, w: cellWidth, h: cellHeight },
-      rotated: false,
-      trimmed: false,
-      spriteSourceSize: { x: 0, y: 0, w: cellWidth, h: cellHeight },
-      sourceSize: { w: cellWidth, h: cellHeight },
-      duration: frame.durationMs,
-    });
-  });
   return { width, height, rgba, metadata };
 }

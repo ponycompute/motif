@@ -10,6 +10,28 @@ import {
 } from "../wasm/runtime";
 import { blendImage } from "./blend";
 
+export interface FlattenOptions {
+  /** Draw reference layers too, as the editor canvas does. Exports leave them out. */
+  includeReference?: boolean;
+}
+
+export function hasReferenceLayers(sprite: Sprite): boolean {
+  return sprite.layers.some((layer) => layer.reference);
+}
+
+/** The sprite as exports see it: reference layers hidden. */
+export function withoutReferenceLayers(sprite: Sprite): Sprite {
+  if (!hasReferenceLayers(sprite)) {
+    return sprite;
+  }
+  return {
+    ...sprite,
+    layers: sprite.layers.map((layer) =>
+      layer.reference ? { ...layer, visible: false } : layer,
+    ),
+  };
+}
+
 /**
  * Composites the visible layers of one frame, bottom first, into straight-alpha RGBA
  * (4 bytes per pixel). The editor canvas and agent screenshots both render from this.
@@ -24,7 +46,13 @@ export function flattenFrame(
   sprite: Sprite,
   frameId: string,
   into?: Uint8ClampedArray,
+  options: FlattenOptions = {},
 ): Uint8ClampedArray {
+  if (!options.includeReference && hasReferenceLayers(sprite)) {
+    return flattenFrame(withoutReferenceLayers(sprite), frameId, into, {
+      includeReference: true,
+    });
+  }
   if (!sprite.frames.some((frame) => frame.id === frameId)) {
     throw new MotifError("frame_not_found", `No frame "${frameId}".`);
   }

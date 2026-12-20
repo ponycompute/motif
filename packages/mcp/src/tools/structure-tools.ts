@@ -69,6 +69,12 @@ const layerAction = z.discriminatedUnion("type", [
         "Make a group: it holds layers instead of pixels, and its visibility, opacity and blend mode apply to them together.",
       ),
     parent: layerId.optional().describe("Put the new layer in this group."),
+    reference: z
+      .boolean()
+      .optional()
+      .describe(
+        "A reference layer: a picture to trace or compare against. It shows in the editor but is left out of exports, screenshots and analysis.",
+      ),
   }),
   z.object({
     type: z.literal("remove"),
@@ -85,6 +91,12 @@ const layerAction = z.discriminatedUnion("type", [
       .optional()
       .describe(
         "How the layer's colours mix with the layers under it, as in image editors (multiply darkens, screen lightens, ...).",
+      ),
+    reference: z
+      .boolean()
+      .optional()
+      .describe(
+        "A reference layer: a picture to trace or compare against. It shows in the editor but is left out of exports, screenshots and analysis.",
       ),
   }),
   z.object({
@@ -184,6 +196,7 @@ function toLayerOp(action: z.infer<typeof layerAction>): Op {
         index: action.index,
         group: action.group,
         parent: action.parent,
+        reference: action.reference,
       };
     case "remove":
       return { type: "remove_layer", layer: action.layer };
@@ -195,6 +208,7 @@ function toLayerOp(action: z.infer<typeof layerAction>): Op {
         visible: action.visible,
         opacity: action.opacity,
         blendMode: action.blendMode,
+        reference: action.reference,
       };
     case "move":
       return {

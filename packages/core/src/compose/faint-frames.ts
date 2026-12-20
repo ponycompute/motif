@@ -5,7 +5,9 @@ import {
   compositedLayers,
   flattenFrameReference,
   flattenIntoWasm,
+  hasReferenceLayers,
   usesLayerCompositing,
+  withoutReferenceLayers,
 } from "./flatten";
 
 /** One frame to draw faintly: its alpha scaled by `weight`, its colour pulled toward `tint`. */
@@ -30,6 +32,14 @@ export function composeFaintFrames(
   frames: readonly FaintFrame[],
   tintStrength: number,
 ): Uint8ClampedArray {
+  // Reference layers are not part of the animation.
+  if (hasReferenceLayers(sprite)) {
+    return composeFaintFrames(
+      withoutReferenceLayers(sprite),
+      frames,
+      tintStrength,
+    );
+  }
   const core = coreWasm();
   const output = core ? composeInWasm(sprite, frames, tintStrength) : null;
   return output ?? composeFaintFramesReference(sprite, frames, tintStrength);

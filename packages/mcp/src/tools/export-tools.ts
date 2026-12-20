@@ -85,6 +85,39 @@ export function registerExportTools(
           .describe(
             "spritesheet only: frames per row. Defaults to a single row.",
           ),
+        trim: z
+          .boolean()
+          .optional()
+          .describe(
+            "spritesheet only: cut each frame down to its drawn pixels. The JSON's spriteSourceSize says where it sat in the full frame.",
+          ),
+        padding: z
+          .number()
+          .int()
+          .min(0)
+          .max(64)
+          .optional()
+          .describe(
+            "spritesheet only: transparent pixels between frames and around the edge, which stops texture bleeding in engines.",
+          ),
+        layout: z
+          .enum(["rows", "packed"])
+          .optional()
+          .describe(
+            'spritesheet only: "rows" (the default, `columns` per row) or "packed" into a near-square sheet, best with trim.',
+          ),
+        mergeDuplicates: z
+          .boolean()
+          .optional()
+          .describe(
+            "spritesheet only: frames that look the same are stored once and share a rectangle in the JSON.",
+          ),
+        splitLayers: z
+          .boolean()
+          .optional()
+          .describe(
+            'spritesheet only: one cell per visible layer per frame, named "<sprite> (<layer>) <n>", for engines that animate layers separately.',
+          ),
         remember: z
           .boolean()
           .optional()
@@ -95,7 +128,21 @@ export function registerExportTools(
           .describe("With path: stop remembering that export. Writes nothing."),
       },
     },
-    ({ format, path, scale, frame, tag, columns, remember, forget }) =>
+    ({
+      format,
+      path,
+      scale,
+      frame,
+      tag,
+      columns,
+      trim,
+      padding,
+      layout,
+      mergeDuplicates,
+      splitLayers,
+      remember,
+      forget,
+    }) =>
       respond(async () => {
         const sprite = session.getSprite();
         if (forget) {
@@ -146,6 +193,11 @@ export function registerExportTools(
           frame,
           tag,
           columns,
+          trim,
+          padding,
+          layout,
+          mergeDuplicates,
+          splitLayers,
         };
         const rendered = renderExport(sprite, requested);
         const lines = [await writeExport(files, rendered)];

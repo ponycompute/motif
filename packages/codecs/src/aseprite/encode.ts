@@ -34,6 +34,7 @@ const LAYER_TYPE_IMAGE = 0;
 const LAYER_TYPE_GROUP = 1;
 const LAYER_VISIBLE = 1;
 const LAYER_EDITABLE = 2;
+const LAYER_REFERENCE = 64;
 const CEL_LINKED = 1;
 const CEL_COMPRESSED = 2;
 const PROFILE_SRGB = 1;
@@ -99,7 +100,11 @@ function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
     return chunk(
       CHUNK_LAYER,
       new ByteWriter()
-        .u16((layer.visible ? LAYER_VISIBLE : 0) | LAYER_EDITABLE)
+        .u16(
+          (layer.visible ? LAYER_VISIBLE : 0) |
+            LAYER_EDITABLE |
+            (layer.reference ? LAYER_REFERENCE : 0),
+        )
         .u16(layer.group ? LAYER_TYPE_GROUP : LAYER_TYPE_IMAGE)
         .u16(layerDepth(sprite.layers, index))
         .zeros(4)
