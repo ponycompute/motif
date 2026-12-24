@@ -359,6 +359,44 @@ export function setTilemapGrid(
   }
 }
 
+/**
+ * The grid a tilemap cel gets when the canvas is resized and the drawing moves by a whole
+ * number of tiles: the same tiles, moved along. Null when the drawing no longer lines up with
+ * the grid, so it has to be cut into tiles again.
+ */
+export function moveTilemapGrid(
+  grid: readonly number[],
+  tileset: Pick<Tileset, "tileWidth" | "tileHeight">,
+  from: Pick<Sprite, "width" | "height">,
+  to: Pick<Sprite, "width" | "height">,
+  offset: { x: number; y: number },
+): number[] | null {
+  const across = offset.x / tileset.tileWidth;
+  const down = offset.y / tileset.tileHeight;
+  if (!Number.isInteger(across) || !Number.isInteger(down)) {
+    return null;
+  }
+  const before = tilemapSize(from, tileset);
+  const after = tilemapSize(to, tileset);
+  const moved = new Array<number>(after.columns * after.rows).fill(0);
+  for (let row = 0; row < after.rows; row++) {
+    for (let column = 0; column < after.columns; column++) {
+      const sourceColumn = column - across;
+      const sourceRow = row - down;
+      if (
+        sourceColumn >= 0 &&
+        sourceRow >= 0 &&
+        sourceColumn < before.columns &&
+        sourceRow < before.rows
+      ) {
+        moved[row * after.columns + column] =
+          grid[sourceRow * before.columns + sourceColumn];
+      }
+    }
+  }
+  return moved;
+}
+
 /** Which tiles any tilemap uses, by tileset id. */
 export function tilesInUse(sprite: Sprite, tilesetId: string): Set<number> {
   const used = new Set<number>();

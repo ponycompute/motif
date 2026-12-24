@@ -143,7 +143,13 @@ type Drag =
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean }
   | { kind: "slice"; start: Point; end: Point }
-  | { kind: "tiles"; tile: number; cells: Map<string, [number, number]> };
+  | {
+      kind: "tiles";
+      tile: number;
+      /** The pointer's latest pixel, before wrapping. */
+      last: Point;
+      cells: Map<string, [number, number]>;
+    };
 
 /** The grid is drawn only once cells are big enough for lines not to swamp the art. */
 const MIN_GRID_SCALE = 6;
@@ -295,8 +301,13 @@ export function CanvasView({
       floating && celKey(floating.target) === targetKey
         ? sprite.cels.get(targetKey)
         : undefined;
+    // Strokes not confirmed yet stay on the cel they were drawn on.
+    const drawn = state.pending.reduce(
+      (current, stroke) =>
+        withOverlay(current, celKey(stroke.target), [stroke.pixels]),
+      sprite,
+    );
     const strokes = [
-      ...state.pending.map((stroke) => stroke.pixels),
       strokeRef.current?.pixels ?? [],
       floating && floatingCel
         ? floatingWrites(floating, floatingCel.pixels, width, height)
@@ -304,7 +315,7 @@ export function CanvasView({
     ];
     drawFrame(
       canvasRef.current,
-      withOverlay(sprite, targetKey, strokes),
+      withOverlay(drawn, targetKey, strokes),
       shownFrame,
     );
     drawTiles(tilesRef.current, canvasRef.current, tileMode);
@@ -631,7 +642,12 @@ export function CanvasView({
         return;
       }
       const tile = event.button === 2 ? 0 : selectedTile;
-      const drag: Drag = { kind: "tiles", tile, cells: new Map() };
+      const drag: Drag = {
+        kind: "tiles",
+        tile,
+        last: pointer,
+        cells: new Map(),
+      };
       startDrag(event, drag);
       addTileCell(drag, at);
       return;
@@ -773,7 +789,9 @@ export function CanvasView({
           } else if (cel) {
             region = [];
             floodFill(cel.pixels, width, height, at, (x, y) => {
-              region.push({ x, y });
+              if (inSelection({ x, y })) {
+                region.push({ x, y });
+              }
             });
           }
         }
@@ -823,9 +841,13 @@ export function CanvasView({
         onSelectionChange(unionSelections(drag.base, box, width, height));
       }
     } else if (drag?.kind === "tiles") {
-      if (insideArea(at)) {
-        addTileCell(drag, at);
+      // A fast drag skips pixels between two events; the cells between them count too.
+      for (const point of linePoints(drag.last, pointer)) {
+        if (insideArea(point)) {
+          addTileCell(drag, wrapPoint(point));
+        }
       }
+      drag.last = pointer;
     } else if (drag?.kind === "slice") {
       const end = clampToCanvas(at);
       dragRef.current = { ...drag, end };

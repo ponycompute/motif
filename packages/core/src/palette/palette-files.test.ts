@@ -100,3 +100,9 @@ describe("set_palette", () => {
     expect(sprite.palette.colors).toHaveLength(4);
   });
 });
+
+test("reads the alpha column of a .gpl palette saved with Aseprite's RGBA header", () => {
+  const text =
+    "GIMP Palette\nChannels: RGBA\n#\n255 128 0 255 Orange\n18 52 86 128 Glass\n";
+  expect(parsePaletteFile(text, "gpl")).toEqual(["#ff8000", "#12345680"]);
+});

@@ -224,13 +224,16 @@ export function registerAnimationTools(
           }
         }
 
-        const unused = unusedPaletteIndices(sprite);
-        lines.push(
-          "",
-          unused.length > 0
-            ? `Palette indices no cel uses: ${unused.join(", ")}.`
-            : "Every palette colour is used.",
-        );
+        // In rgb and grayscale the palette is only swatches, which no pixel refers to.
+        if (sprite.colorMode === "indexed") {
+          const unused = unusedPaletteIndices(sprite);
+          lines.push(
+            "",
+            unused.length > 0
+              ? `Palette indices no cel uses: ${unused.join(", ")}.`
+              : "Every palette colour is used.",
+          );
+        }
         return text(lines.join("\n"));
       }),
   );

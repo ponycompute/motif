@@ -2,7 +2,8 @@ import { MotifError } from "../errors";
 import { highestIndexInUse } from "../ops/apply-palette-op";
 import type { Patch, PixelPatch, StructurePatch } from "../ops/op";
 import { createPixelWriter } from "../ops/pixel-writer";
-import { linkTarget } from "../sprite/cel-links";
+import { linkedKeys, linkTarget } from "../sprite/cel-links";
+import { toGray } from "../sprite/color-mode";
 import type { Sprite } from "../sprite/sprite";
 import { captureStructure, structuresEqual } from "../structure/structure";
 import { forcePatch } from "./force-patch";
@@ -36,7 +37,12 @@ function revertPixels(
     patch.canvas !== undefined &&
     (patch.canvas.width !== sprite.width ||
       patch.canvas.height !== sprite.height);
-  if (!cel || resizedSince) {
+  // Indices and RGBA words cannot be compared, so an edit from before a switch between
+  // indexed and direct colour stays.
+  const convertedSince =
+    cel !== undefined &&
+    cel.pixels instanceof Uint32Array !== patch.after instanceof Uint32Array;
+  if (!cel || resizedSince || convertedSince) {
     result.skippedPixels += changedCount;
     return;
   }
@@ -51,9 +57,19 @@ function revertPixels(
   for (let row = 0; row < rect.height; row++) {
     for (let column = 0; column < rect.width; column++) {
       const offset = row * rect.width + column;
-      const before = patch.before[offset];
       const after = patch.after[offset];
-      if (before === after) {
+      if (patch.before[offset] === after) {
+        continue;
+      }
+      const before =
+        sprite.colorMode === "grayscale"
+          ? toGray(patch.before[offset])
+          : patch.before[offset];
+      // The palette may have been shortened since; its dropped colours cannot come back.
+      if (
+        sprite.colorMode === "indexed" &&
+        before >= sprite.palette.colors.length
+      ) {
         continue;
       }
       const x = rect.x + column;
@@ -90,6 +106,42 @@ function resizedWithDrawingSince(
       current.some((value, index) => value !== snapshot.pixels[index])
     );
   });
+}
+
+/**
+ * Cels the patch swapped for new ones (unlinked, or converted to another colour mode) come
+ * back as they were, which would drop anything drawn on them since. A drawing another cel
+ * still shares, as after linking, is not lost.
+ */
+function drawnOnSwappedCels(sprite: Sprite, patch: StructurePatch): boolean {
+  const removed = new Set(patch.celsRemoved.map((cel) => cel.key));
+  const added = new Set(patch.celsAdded.map((cel) => cel.key));
+  return patch.celsAdded.some((snapshot) => {
+    const current = sprite.cels.get(snapshot.key);
+    return (
+      removed.has(snapshot.key) &&
+      current?.pixels.some(
+        (value, index) => value !== snapshot.pixels[index],
+      ) &&
+      linkedKeys(sprite.cels, snapshot.key).every((key) => added.has(key))
+    );
+  });
+}
+
+/** Whether what the revert brings back uses palette indices the palette no longer has. */
+function needsDroppedColors(sprite: Sprite, patch: StructurePatch): boolean {
+  if ((patch.before.colorMode ?? "indexed") !== "indexed") {
+    return false;
+  }
+  const size = sprite.palette.colors.length;
+  return (
+    patch.celsRemoved.some((cel) =>
+      cel.pixels.some((color) => color >= size),
+    ) ||
+    (patch.before.tilesets ?? []).some(({ tiles }) =>
+      tiles.some((tile) => tile.some((color) => color >= size)),
+    )
+  );
 }
 
 function revertStructure(
@@ -187,6 +239,16 @@ export function revertPatches(
         if (resizedWithDrawingSince(sprite, patch)) {
           conflict(
             "Pixels have been drawn since the canvas was resized, and undoing the resize would lose them. Revert the later drawing first.",
+          );
+        }
+        if (drawnOnSwappedCels(sprite, patch)) {
+          conflict(
+            "Pixels have been drawn on the cels this edit changed, and undoing it would lose them. Revert the later drawing first.",
+          );
+        }
+        if (needsDroppedColors(sprite, patch)) {
+          conflict(
+            "The palette has been shortened since this edit, and undoing it would bring back pixels that use the dropped colours. Revert the palette edit first.",
           );
         }
         result.patches.push(revertStructure(sprite, patch));

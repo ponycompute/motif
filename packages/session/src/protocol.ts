@@ -174,6 +174,7 @@ export const clientOpSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("set_tag"),
     name,
+    rename: name.optional(),
     fromFrame: z.string(),
     toFrame: z.string(),
     direction: z.enum(["forward", "reverse", "pingpong"]).optional(),

@@ -7,6 +7,16 @@ import {
 import { MAX_PALETTE_SIZE, type Sprite } from "../sprite/sprite";
 import type { Op } from "./op";
 
+/** Every colour in the cels and in the tilesets, whose tiles may not all be placed. */
+function spriteColorsInUse(sprite: Sprite): number[] {
+  return colorsInUse([
+    ...sprite.cels.values(),
+    ...sprite.tilesets.flatMap(({ tiles }) =>
+      tiles.map((tile) => ({ pixels: Uint32Array.from(tile) })),
+    ),
+  ]);
+}
+
 /**
  * The ops that switch a sprite to another colour mode. Going to indexed, the colours the
  * drawing uses are added to the palette first, as far as it has room, so they survive
@@ -23,7 +33,7 @@ export function colorModeOps(
   if (mode === "indexed") {
     const swatches = new Set(sprite.palette.colors.slice(1).map(packHex));
     const room = MAX_PALETTE_SIZE - sprite.palette.colors.length;
-    const missing = colorsInUse(sprite.cels.values()).filter(
+    const missing = spriteColorsInUse(sprite).filter(
       (word) => !swatches.has(word),
     );
     if (missing.length > 0 && room > 0) {
@@ -43,7 +53,7 @@ export function colorsLostToIndexed(sprite: Sprite): number {
     return 0;
   }
   const swatches = new Set(sprite.palette.colors.slice(1).map(packHex));
-  const missing = colorsInUse(sprite.cels.values()).filter(
+  const missing = spriteColorsInUse(sprite).filter(
     (word) => !swatches.has(word),
   ).length;
   return Math.max(

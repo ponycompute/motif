@@ -39,6 +39,7 @@ function parseGpl(text: string): string[] {
       'A .gpl file starts with "GIMP Palette".',
     );
   }
+  let hasAlpha = false;
   const colors: string[] = [];
   for (const line of lines.slice(1)) {
     const trimmed = line.trim();
@@ -49,8 +50,15 @@ function parseGpl(text: string): string[] {
     ) {
       continue;
     }
-    const [r, g, b] = trimmed.split(/\s+/);
-    colors.push(rgbHex(byte(r, line), byte(g, line), byte(b, line)));
+    // Aseprite marks a palette with see-through colours this way: alpha follows blue.
+    if (/^Channels:/i.test(trimmed)) {
+      hasAlpha = /RGBA/i.test(trimmed);
+      continue;
+    }
+    const [r, g, b, a] = trimmed.split(/\s+/);
+    const color = rgbHex(byte(r, line), byte(g, line), byte(b, line));
+    const alpha = hasAlpha ? byte(a, line) : 255;
+    colors.push(alpha === 255 ? color : `${color}${hex2(alpha)}`);
   }
   return colors;
 }

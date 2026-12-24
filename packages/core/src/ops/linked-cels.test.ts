@@ -140,3 +140,37 @@ describe("restoreCels", () => {
     expect([...(cels.get(key("F3"))?.pixels ?? [])]).toEqual([2, 2]);
   });
 });
+
+test("drawing on a linked partner does not change what undoing a removed frame brings back", () => {
+  const sprite = testSprite(2, 1);
+  applyOps(sprite, [{ type: "add_frame", copyOf: "F1", linked: true }]);
+  const removed = applyOps(sprite, [{ type: "remove_frame", frame: "F1" }]);
+  const drawn = applyOps(sprite, [
+    {
+      type: "set_pixels",
+      target: { layer: "L1", frame: "F2" },
+      pixels: [{ x: 0, y: 0, color: 2 }],
+    },
+  ]);
+  revertPatches(sprite, drawn);
+  revertPatches(sprite, removed);
+  expect([...(sprite.cels.get(key("F1"))?.pixels ?? [])]).toEqual([0, 0]);
+  expect(linkedKeys(sprite.cels, key("F1"))).toEqual([key("F2")]);
+});
+
+test("undoing an unlink refuses to throw away what was drawn since", () => {
+  const sprite = testSprite(2, 1);
+  applyOps(sprite, [{ type: "add_frame", copyOf: "F1", linked: true }]);
+  const unlinked = applyOps(sprite, [
+    { type: "unlink_cel", layer: "L1", frame: "F2" },
+  ]);
+  applyOps(sprite, [
+    {
+      type: "set_pixels",
+      target: { layer: "L1", frame: "F2" },
+      pixels: [{ x: 0, y: 0, color: 2 }],
+    },
+  ]);
+  expect(() => revertPatches(sprite, unlinked)).toThrow(/would lose them/);
+  expect(sprite.cels.get(key("F2"))?.pixels[0]).toBe(2);
+});

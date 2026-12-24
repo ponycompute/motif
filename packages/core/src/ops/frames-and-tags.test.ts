@@ -139,3 +139,49 @@ describe("tag direction", () => {
     ).toEqual(["F1", "F2", "F3"]);
   });
 });
+
+test("renaming a tag keeps its frames and direction, and remembered exports follow", () => {
+  const sprite = fourFrames();
+  applyOps(sprite, [
+    {
+      type: "set_tag",
+      name: "walk",
+      fromFrame: "F1",
+      toFrame: "F2",
+      direction: "reverse",
+    },
+    { type: "set_tag", name: "idle", fromFrame: "F3", toFrame: "F4" },
+  ]);
+  sprite.exportTargets = [{ format: "gif", path: "walk.gif", tag: "walk" }];
+  const patches = applyOps(sprite, [
+    {
+      type: "set_tag",
+      name: "walk",
+      rename: "run",
+      fromFrame: "F1",
+      toFrame: "F2",
+    },
+  ]);
+  expect(sprite.tags[0]).toEqual({
+    name: "run",
+    fromFrame: "F1",
+    toFrame: "F2",
+    direction: "reverse",
+  });
+  expect(sprite.exportTargets[0].tag).toBe("run");
+  for (const rename of ["idle", " "]) {
+    expect(() =>
+      applyOps(sprite, [
+        {
+          type: "set_tag",
+          name: "run",
+          rename,
+          fromFrame: "F1",
+          toFrame: "F2",
+        },
+      ]),
+    ).toThrow(/tag/);
+  }
+  revertPatches(sprite, patches);
+  expect(sprite.exportTargets[0].tag).toBe("walk");
+});

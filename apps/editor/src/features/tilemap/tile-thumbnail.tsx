@@ -17,6 +17,7 @@ export function TileThumbnail({
   orientation?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { colors } = sprite.palette;
   useEffect(() => {
     const context = canvasRef.current?.getContext("2d");
     if (!context) {
@@ -40,9 +41,9 @@ export function TileThumbnail({
       sprite.colorMode === "indexed"
         ? Uint8Array.from(shown)
         : Uint32Array.from(shown);
-    celToRgba(sprite.palette, pixels, image.data);
+    celToRgba({ colors }, pixels, image.data);
     context.putImageData(image, 0, 0);
-  }, [sprite, tile, width, height, orientation]);
+  }, [sprite, colors, tile, width, height, orientation]);
   return (
     <canvas
       ref={canvasRef}

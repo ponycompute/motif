@@ -11,7 +11,8 @@ export function TransformDialog({
   onApply,
   onCancel,
 }: {
-  onChange(options: RotateScaleOptions): void;
+  /** Previews the options; false when the result would be too large to make. */
+  onChange(options: RotateScaleOptions): boolean;
   onApply(): void;
   onCancel(): void;
 }) {
@@ -20,6 +21,7 @@ export function TransformDialog({
   const [height, setHeight] = useState(100);
   const [locked, setLocked] = useState(true);
   const [smooth, setSmooth] = useState(true);
+  const [tooLarge, setTooLarge] = useState(false);
   // The dialog closes after Apply too; only a close without it cancels.
   const applied = useRef(false);
   const valid = [width, height].every(
@@ -43,12 +45,14 @@ export function TransformDialog({
         (percent) => percent >= 1 && percent <= 1600,
       )
     ) {
-      onChange({
-        angle: values.angle,
-        scaleX: values.width / 100,
-        scaleY: values.height / 100,
-        smooth: values.smooth,
-      });
+      setTooLarge(
+        !onChange({
+          angle: values.angle,
+          scaleX: values.width / 100,
+          scaleY: values.height / 100,
+          smooth: values.smooth,
+        }),
+      );
     }
   };
 
@@ -64,7 +68,7 @@ export function TransformDialog({
       <form
         method="dialog"
         onSubmit={(event) => {
-          if (!valid) {
+          if (!valid || tooLarge) {
             event.preventDefault();
             return;
           }
@@ -148,6 +152,11 @@ export function TransformDialog({
           />
           Smooth edges: keeps diagonal lines clean when turning
         </label>
+        {tooLarge && (
+          <p className="warning" role="alert">
+            That size is too large. Choose a smaller percentage.
+          </p>
+        )}
         <p className="hint">
           Pixels keep the sprite's own colours. Each change starts again from
           the original pixels.
@@ -157,7 +166,11 @@ export function TransformDialog({
           <button type="button" className="secondary" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={!valid}>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!valid || tooLarge}
+          >
             Apply
           </button>
         </div>
