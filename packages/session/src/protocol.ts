@@ -9,6 +9,7 @@ import {
   type ColorMode,
   MAX_SPRITE_SIZE,
   MAX_TILE_SIZE,
+  markPixelsChanged,
   type Patch,
   pixelsToBase64,
   type Rect,
@@ -526,6 +527,7 @@ export function applyWirePatches(
         if (!cel) {
           break;
         }
+        markPixelsChanged(cel.pixels);
         const after = base64ToPixels(patch.after, sprite.colorMode);
         const { rect } = patch;
         for (let row = 0; row < rect.height; row++) {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { markPixelsChanged } from "../session/pixel-version";
+import { markPixelsChanged } from "@motif/core";
 import { isEmptyCel, resamplePixels, thumbnailSize } from "./cel-pixels";
 
 test("thumbnails of small cels keep their size and large ones shrink in shape", () => {

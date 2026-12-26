@@ -1,5 +1,4 @@
-import { isCelEmpty, type PixelData } from "@motif/core";
-import { pixelVersion } from "../session/pixel-version";
+import { isCelEmpty, type PixelData, pixelVersion } from "@motif/core";
 
 /** The longest side of a thumbnail's bitmap: a timeline cell on a 2x display. */
 const MAX_THUMBNAIL_SIDE = 72;

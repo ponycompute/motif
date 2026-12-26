@@ -1,5 +1,6 @@
 import type { Rect } from "../geometry/rect";
 import type { PixelData } from "../sprite/color-mode";
+import { markPixelsChanged } from "../sprite/pixel-version";
 import type { Cel, CelKey } from "../sprite/sprite";
 import type { PixelPatch } from "./op";
 
@@ -60,7 +61,10 @@ export function createPixelWriter(
       if (pixels[index] === color) {
         return;
       }
-      original ??= pixels.slice();
+      if (original === null) {
+        original = pixels.slice();
+        markPixelsChanged(pixels);
+      }
       pixels[index] = color;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;

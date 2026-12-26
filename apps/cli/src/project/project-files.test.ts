@@ -14,10 +14,9 @@ async function withProject(body: (directory: string) => Promise<void>) {
   }
 }
 
-const document = (name: string) =>
-  serializeSprite(
-    createSprite({ id: name, name, width: 2, height: 2, palette: [] }),
-  );
+const sprite = (name: string) =>
+  createSprite({ id: name, name, width: 2, height: 2, palette: [] });
+const document = (name: string) => serializeSprite(sprite(name));
 
 test("a project from before tabs opens its one document as the first tab", () =>
   withProject(async (directory) => {
@@ -36,9 +35,9 @@ test("a project from before tabs opens its one document as the first tab", () =>
 test("tabs come back in their saved order, with the one in front", () =>
   withProject(async (directory) => {
     const files = createProjectFiles(directory);
-    await files.saveDocument("D1", document("hero"));
-    await files.saveDocument("D2", document("tiles"));
-    await files.saveDocument("D7", document("coin"));
+    await files.saveDocument("D1", sprite("hero"));
+    await files.saveDocument("D2", sprite("tiles"));
+    await files.saveDocument("D7", sprite("coin"));
     await files.saveTabs(["D7", "D1"], "D1");
 
     const saved = await files.loadWorkspace();
@@ -71,9 +70,9 @@ test("adding a document without a daemon puts it in a new tab in front", () =>
 test("only document ids name document files", () =>
   withProject(async (directory) => {
     const files = createProjectFiles(directory);
-    await expect(
-      files.saveDocument("../escape", document("x")),
-    ).rejects.toThrow("not a document id");
+    await expect(files.saveDocument("../escape", sprite("x"))).rejects.toThrow(
+      "not a document id",
+    );
   }));
 
 test("a project's first tab from before tabs stays, even if only later tabs were saved", () =>
@@ -84,7 +83,7 @@ test("a project's first tab from before tabs stays, even if only later tabs were
       JSON.stringify(document("hero")),
     );
     const files = createProjectFiles(directory);
-    await files.saveDocument("D2", document("coin"));
+    await files.saveDocument("D2", sprite("coin"));
     await files.saveTabs(["D1", "D2"], "D2");
     const saved = await files.loadWorkspace();
     expect(saved.documents.map((entry) => entry.document.name)).toEqual([

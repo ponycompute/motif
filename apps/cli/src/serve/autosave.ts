@@ -1,4 +1,3 @@
-import { serializeSprite } from "@motif/core";
 import type { Session, Workspace } from "@motif/session";
 import type { ProjectFiles } from "../project/project-files";
 
@@ -29,9 +28,7 @@ export function startAutosave(
     if (!session) {
       return saving;
     }
-    return queue(() =>
-      files.saveDocument(id, serializeSprite(session.getSprite())),
-    );
+    return queue(() => files.saveDocument(id, session.getSprite()));
   };
   const saveTabs = (): Promise<void> => {
     if (tabsTimer) {

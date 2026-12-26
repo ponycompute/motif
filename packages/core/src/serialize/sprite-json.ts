@@ -49,7 +49,15 @@ export interface SpriteJson {
 }
 
 export function serializeSprite(sprite: Sprite): SpriteJson {
-  const cels: Record<string, string> = {};
+  return serializeSpriteWith(sprite, pixelsToBase64);
+}
+
+/** {@link serializeSprite} with each cel's pixels encoded by `encode` instead. */
+export function serializeSpriteWith<Encoded>(
+  sprite: Sprite,
+  encode: (pixels: PixelData) => Encoded,
+): Omit<SpriteJson, "cels"> & { cels: Record<string, Encoded> } {
+  const cels: Record<string, Encoded> = {};
   const links: Record<string, string> = {};
   const roots = new Map<Cel, CelKey>();
   for (const [key, cel] of sprite.cels) {
@@ -58,7 +66,7 @@ export function serializeSprite(sprite: Sprite): SpriteJson {
       links[key] = root;
     } else {
       roots.set(cel, key);
-      cels[key] = pixelsToBase64(cel.pixels);
+      cels[key] = encode(cel.pixels);
     }
   }
   return {
