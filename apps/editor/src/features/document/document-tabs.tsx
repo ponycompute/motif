@@ -37,42 +37,44 @@ export function DocumentTabs({
     return () => observer.disconnect();
   }, [active, documents]);
   return (
-    <div
-      ref={stripRef}
-      className="document-tabs"
-      role="tablist"
-      aria-label="Open documents"
-      onWheel={scrollSideways}
-    >
-      {documents.map((document) => {
-        const selected = document.id === active;
-        return (
-          <div
-            key={document.id}
-            className={selected ? "document-tab active" : "document-tab"}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              className="document-tab-name"
-              title={`${document.name}, ${document.width}×${document.height}`}
-              onClick={() => onSwitch(document.id)}
+    <div className="document-tab-bar">
+      <div
+        ref={stripRef}
+        className="document-tabs"
+        role="tablist"
+        aria-label="Open documents"
+        onWheel={scrollSideways}
+      >
+        {documents.map((document) => {
+          const selected = document.id === active;
+          return (
+            <div
+              key={document.id}
+              className={selected ? "document-tab active" : "document-tab"}
             >
-              {document.name}
-            </button>
-            <button
-              type="button"
-              className="document-tab-close"
-              aria-label={`Close ${document.name}`}
-              title="Close"
-              onClick={() => onClose(document)}
-            >
-              <X size={12} aria-hidden />
-            </button>
-          </div>
-        );
-      })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                className="document-tab-name"
+                title={`${document.name}, ${document.width}×${document.height}`}
+                onClick={() => onSwitch(document.id)}
+              >
+                {document.name}
+              </button>
+              <button
+                type="button"
+                className="document-tab-close"
+                aria-label={`Close ${document.name}`}
+                title="Close"
+                onClick={() => onClose(document)}
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </div>
+          );
+        })}
+      </div>
       <button
         type="button"
         className="document-tab-new"

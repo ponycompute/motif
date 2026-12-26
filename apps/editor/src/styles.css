@@ -3,6 +3,19 @@
 @import "@fontsource/silkscreen/400.css";
 
 /*
+ * Digits, × and % come from Departure Mono in all pixel type: in Pixelify Sans a 5 looks
+ * like an S and a 2 is hard to tell from it. Scaled to stand as tall as the letters.
+ */
+@font-face {
+  font-family: "Motif Digits";
+  src: url("@fontsource/departure-mono/files/departure-mono-latin-400-normal.woff2")
+    format("woff2");
+  font-display: block;
+  size-adjust: 92%;
+  unicode-range: U+25, U+30-39, U+D7;
+}
+
+/*
  * Classic desktop look in light and dark: black outlines, dithered
  * patterns and pixel type. Each token holds its light value first; the theme setting
  * picks the scheme, and "system" follows the operating system.
@@ -45,7 +58,7 @@
   --checker-dark: #9a9a9a;
   --layer-column: 280px;
   --cel-size: 36px;
-  --font-label: "Silkscreen", ui-monospace, monospace;
+  --font-label: "Motif Digits", "Silkscreen", ui-monospace, monospace;
   --dither:
     conic-gradient(
       var(--pattern-b) 25%,
@@ -55,7 +68,8 @@
     )
     0 0 / 2px 2px;
   font:
-    14px / 1.3 "Pixelify Sans",
+    14px / 1.3 "Motif Digits",
+    "Pixelify Sans",
     system-ui,
     sans-serif;
 }
@@ -228,38 +242,46 @@ button:disabled {
 }
 
 /* Tabs stand on the top bar's lower edge; the one in front opens into the editor below. */
-.document-tabs {
+.document-tab-bar {
   align-self: flex-end;
+  display: flex;
+  min-width: 0;
+  margin-bottom: -1px;
+}
+
+.document-tabs {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  min-width: 112px;
-  margin-bottom: -1px;
+  min-width: 96px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
+/* Tabs behind get narrower first, and the strip scrolls once they are at their smallest. */
 .document-tab {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
+  min-width: 96px;
   max-width: 200px;
   height: 30px;
   border: 1px solid var(--ink);
   border-radius: 5px 5px 0 0;
   background: var(--surface-3);
   color: var(--muted);
-  /* The + button stays over the strip's right end, so tabs stop short of it. */
-  scroll-margin-right: 30px;
 }
 
 .document-tab.active {
+  flex-shrink: 0;
+  max-width: min(200px, 100%);
   border-bottom-color: var(--surface);
   background: var(--surface);
   color: var(--text);
 }
 
 .document-tab-name {
+  flex: 1;
   height: 100%;
   min-width: 0;
   padding: 0 4px 0 12px;
@@ -287,12 +309,8 @@ button:disabled {
 }
 
 .document-tab-new {
-  position: sticky;
-  right: 0;
-  z-index: 1;
   align-self: center;
   width: 28px;
-  background: var(--surface);
 }
 
 .document-tab-close:hover,
@@ -322,13 +340,12 @@ button:disabled {
 .sprite-size {
   flex: none;
   padding: 2px 6px;
-  color: var(--muted);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .sprite-size:hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .color-mode {
@@ -453,10 +470,6 @@ button:disabled {
 
   .document-title {
     gap: 0;
-  }
-
-  .document-tabs {
-    min-width: 96px;
   }
 }
 
