@@ -119,7 +119,7 @@ export function GetStarted() {
           <Step
             number={2}
             title="Add the motif command"
-            text="Agents start Motif with it. Until it is on npm, build it from the source with Bun and Node.js 20 or newer. The command and the browser editor also run without the Mac app."
+            text="Agents start Motif with it. It needs Node.js 20 or newer. The command and the browser editor also run without the Mac app."
           >
             <Commands lines={COMMAND_SETUP} />
           </Step>

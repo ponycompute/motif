@@ -14,15 +14,8 @@ export const AGENTS = [
 
 export type AgentId = (typeof AGENTS)[number]["id"];
 
-/**
- * Puts the `motif` command on the PATH. The npm package is not published yet, so it is
- * built from the repository; once it is, this becomes `npm install -g motif-cli`.
- */
-export const COMMAND_SETUP = [
-  `git clone ${REPOSITORY_URL}`,
-  "cd motif && bun install",
-  "bun run install:local --no-app",
-];
+/** Puts the `motif` command on the PATH, from the npm package each release publishes. */
+export const COMMAND_SETUP = ["npm install -g motif-cli"];
 
 export const connectCommand = (agent: AgentId): string =>
   `motif install ${agent}`;
