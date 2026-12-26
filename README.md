@@ -4,7 +4,7 @@
 >
 > Until the package is published, install from the repository with `bun run install:local`: it puts the `motif` command on your PATH (`npm install -g` of the packed CLI) and Motif.app in /Applications, and running it again updates both. Then use `motif install <agent>` in place of `npx motif-cli install <agent>` below; configs it writes start `motif mcp`.
 >
-> The landing page is in `apps/landing`: `bun run landing:dev` to work on it, `bun run landing:build` for a static site in `apps/landing/dist`. The download link and the commands it shows live in `apps/landing/src/site.ts`. It is live at https://motif.dievas.ai (a Cloudflare Worker serving static files; `bun run --cwd apps/landing deploy` rebuilds and deploys it). Its live demo (`/try/`, in an iframe) is the real editor running on an in-page session, with a scripted stand-in for the agent.
+> The landing page is in `apps/landing`: `bun run landing:dev` to work on it, `bun run landing:build` for a static site in `apps/landing/dist`. The download link and the commands it shows live in `apps/landing/src/site.ts`. It is live at https://motif.dievas.ai (a Cloudflare Worker serving static files), and Cloudflare deploys it when a change reaches `main`; see `docs/landing-deploy.md`. Its live demo (`/try/`, in an iframe) is the real editor running on an in-page session, with a scripted stand-in for the agent.
 >
 > The signed and notarized Motif .dmg is built by GitHub Actions when a `v*` tag is pushed; see `docs/releasing.md`.
 
