@@ -252,3 +252,17 @@ test("slices go into the sheet data in Aseprite's layout, scaled", () => {
     },
   ]);
 });
+
+test("split layers leaves reference layers out", () => {
+  const sprite = bars();
+  sprite.layers[1].reference = true;
+  const sheet = buildSpriteSheet(sprite, {
+    imageName: "bar.png",
+    splitLayers: true,
+  });
+  expect(sheet.metadata.frames.map((frame) => frame.filename)).toEqual([
+    "bar (Layer 1) 0",
+    "bar (Layer 1) 1",
+    "bar (Layer 1) 2",
+  ]);
+});

@@ -39,6 +39,8 @@ export type ClientOp = Extract<
 /** A stroke the user has finished but the server has not confirmed yet. */
 export interface PendingStroke {
   clientRef: string;
+  /** The cel it was drawn on, which may not be the one shown by now. */
+  target: { layer: string; frame: string };
   pixels: { x: number; y: number; color: number }[];
 }
 
@@ -326,7 +328,7 @@ export function createDocumentClient(dependencies: {
       const clientRef = `c${nextRef++}`;
       const op: ClientOp = { type: "set_pixels", target, pixels };
       if (send({ type: "submit", clientRef, label, ops: [op] })) {
-        update({ pending: [...state.pending, { clientRef, pixels }] });
+        update({ pending: [...state.pending, { clientRef, target, pixels }] });
       }
     },
     submit(label, ops) {

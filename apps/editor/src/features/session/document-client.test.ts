@@ -59,6 +59,7 @@ test("a stroke stays pending until the server commits it, then becomes part of t
   expect(client.getState().pending.map((stroke) => stroke.clientRef)).toEqual([
     submitted.clientRef,
   ]);
+  expect(client.getState().pending[0].target).toEqual(TARGET);
   expect(pixels(client)).toEqual([0, 0]);
 
   const transaction = session.submit(

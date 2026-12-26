@@ -182,7 +182,7 @@ export function diffMask(sprite: Sprite, from: string, to: string): Uint8Array {
   return Uint8Array.from(a, (value, index) => (value === b[index] ? 0 : 1));
 }
 
-/** Palette indices (other than 0) that no cel uses. */
+/** Palette indices (other than 0) that no cel or tile uses. */
 export function unusedPaletteIndices(sprite: Sprite): number[] {
   if (sprite.colorMode !== "indexed") {
     // Pixels hold their own colours; swatches are never "used" by them.
@@ -192,6 +192,13 @@ export function unusedPaletteIndices(sprite: Sprite): number[] {
   for (const cel of sprite.cels.values()) {
     for (const value of cel.pixels) {
       used.add(value);
+    }
+  }
+  for (const { tiles } of sprite.tilesets) {
+    for (const tile of tiles) {
+      for (const value of tile) {
+        used.add(value);
+      }
     }
   }
   const unused: number[] = [];

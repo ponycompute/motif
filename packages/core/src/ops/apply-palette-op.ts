@@ -3,7 +3,7 @@ import { normalizeHexColor } from "../palette/color";
 import { MAX_PALETTE_SIZE, type Sprite } from "../sprite/sprite";
 import type { PaletteOp, PalettePatch } from "./op";
 
-/** The largest palette index any cel uses. */
+/** The largest palette index any cel, or any tile of a tileset, uses. */
 export function highestIndexInUse(sprite: Sprite): number {
   if (sprite.colorMode !== "indexed") {
     // Pixels hold their own colours, so any swatch can go.
@@ -14,6 +14,16 @@ export function highestIndexInUse(sprite: Sprite): number {
     for (const color of cel.pixels) {
       if (color > highest) {
         highest = color;
+      }
+    }
+  }
+  // A tile can be unplaced, or partly past the canvas edge, so no cel shows its colours.
+  for (const { tiles } of sprite.tilesets) {
+    for (const tile of tiles) {
+      for (const color of tile) {
+        if (color > highest) {
+          highest = color;
+        }
       }
     }
   }

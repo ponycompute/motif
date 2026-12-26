@@ -118,6 +118,67 @@ describe("cel ranges", () => {
   });
 });
 
+describe("pasting cels", () => {
+  test("cels linked to each other each get their own picture", () => {
+    const sprite = grid();
+    const block = copyCels(sprite, { layers: [1, 1], frames: [0, 1] });
+    applyOps(sprite, [
+      { type: "link_cels", layer: "L1", frames: ["F1", "F2"] },
+    ]);
+    applyOps(sprite, pasteCelOps(sprite, block, { layer: 0, frame: 0 }));
+    expect(firstPixel(sprite, "L1", "F1")).toBe(3);
+    expect(firstPixel(sprite, "L1", "F2")).toBe(4);
+  });
+
+  test("cels pasted in another document keep their colours", () => {
+    const block = copyCels(grid(), { layers: [0, 0], frames: [0, 0] });
+    const other = createSprite({
+      id: "other",
+      name: "other",
+      width: 2,
+      height: 1,
+      palette: ["#444444", "#111111"],
+    });
+    applyOps(other, pasteCelOps(other, block, { layer: 0, frame: 0 }));
+    expect(firstPixel(other, "L1", "F1")).toBe(2);
+  });
+
+  test("tilemap cels place the same tiles and leave the shared tiles alone", () => {
+    const sprite = createSprite({
+      id: "t",
+      name: "t",
+      width: 4,
+      height: 2,
+      palette: ["#111111", "#222222"],
+    });
+    applyOps(sprite, [
+      { type: "add_tileset", tileWidth: 2, tileHeight: 2 },
+      { type: "add_layer", tileset: "T1" },
+      { type: "set_tile", tileset: "T1", pixels: [1, 1, 1, 1] },
+      { type: "set_tile", tileset: "T1", pixels: [2, 1, 2, 1] },
+      {
+        type: "set_tiles",
+        target: { layer: "L2", frame: "F1" },
+        cells: [
+          { column: 0, row: 0, tile: 1 },
+          { column: 1, row: 0, tile: 1 },
+        ],
+      },
+      { type: "add_frame" },
+      {
+        type: "set_tiles",
+        target: { layer: "L2", frame: "F2" },
+        cells: [{ column: 1, row: 0, tile: 2, flipX: true }],
+      },
+    ]);
+    const tiles = structuredClone(sprite.tilesets[0].tiles);
+    const block = copyCels(sprite, { layers: [1, 1], frames: [1, 1] });
+    applyOps(sprite, pasteCelOps(sprite, block, { layer: 1, frame: 0 }));
+    expect(sprite.tilesets[0].tiles).toEqual(tiles);
+    expect(sprite.tilemaps["L2:F1"]).toEqual(sprite.tilemaps["L2:F2"]);
+  });
+});
+
 describe("playbackSequence", () => {
   test("plays the whole timeline, or only a tag in its direction", () => {
     const sprite = grid();

@@ -5,6 +5,7 @@ import {
   colorsLostToIndexed,
   convertPixels,
   isDirectColor,
+  MotifError,
   type PixelData,
   type PixelGrid,
   type Rect,
@@ -35,6 +36,11 @@ import {
 import { PalettePanel } from "./features/palette/palette-panel";
 import { colorHex, colorLabel } from "./features/palette/sprite-colors";
 import { PreviewPanel } from "./features/preview/preview-panel";
+import {
+  type PixelSource,
+  pixelSource,
+  pixelsForSprite,
+} from "./features/selection/copied-pixels";
 import {
   clearWrites,
   type Floating,
@@ -153,7 +159,10 @@ export function App({
   /** How the tile tool turns the tile it places, as flip flags. */
   const [tileOrientation, setTileOrientation] = useState(0);
   /** What Copy and Cut took, for Paste. Kept in the page, not the system clipboard. */
-  const clipboardRef = useRef<PixelGrid | null>(null);
+  const clipboardRef = useRef<{
+    grid: PixelGrid;
+    source: PixelSource;
+  } | null>(null);
   /** Cels copied from the timeline, and whether they, not pixels, were copied last. */
   const celClipboardRef = useRef<CelBlock | null>(null);
   const pasteCelsRef = useRef(false);
@@ -193,8 +202,8 @@ export function App({
   const primary = direct || primaryChoice < paletteSize ? primaryChoice : 1;
   const secondary =
     direct || secondaryChoice < paletteSize ? secondaryChoice : 0;
-  // When the colour mode changes, the drawing colours and any lifted or copied pixels
-  // change with the document, so they keep their colours.
+  // When the colour mode changes, the drawing colours and any lifted pixels change with
+  // the document, so they keep their colours. Copied pixels are converted when pasted.
   const modeRef = useRef(colorMode);
   useEffect(() => {
     const from = modeRef.current;
@@ -209,10 +218,6 @@ export function App({
       convert(blankPixels(from, 1).fill(value))[0];
     setPrimary(one);
     setSecondary(one);
-    const copied = clipboardRef.current;
-    if (copied) {
-      clipboardRef.current = { ...copied, pixels: convert(copied.pixels) };
-    }
     setFloatingState(
       (current) =>
         current && {
@@ -300,11 +305,12 @@ export function App({
 
   /** Copies pixels to the page's clipboard and, as a PNG, to the system's. */
   const copyGrid = (grid: PixelGrid): void => {
-    clipboardRef.current = grid;
-    pasteCelsRef.current = false;
-    if (sprite) {
-      void writeGridToClipboard(grid, sprite.palette);
+    if (!sprite) {
+      return;
     }
+    clipboardRef.current = { grid, source: pixelSource(sprite) };
+    pasteCelsRef.current = false;
+    void writeGridToClipboard(grid, sprite.palette);
   };
 
   const edit = {
@@ -392,9 +398,17 @@ export function App({
         }
         return;
       }
-      const grid = clipboardRef.current;
-      if (grid) {
-        edit.pasteGrid(grid);
+      edit.pasteCopied();
+    },
+    /** Pastes what Copy took, in the colours it had there. */
+    pasteCopied(): void {
+      const copied = clipboardRef.current;
+      if (copied && sprite) {
+        const { grid, source } = copied;
+        edit.pasteGrid({
+          ...grid,
+          pixels: pixelsForSprite(grid.pixels, source, sprite),
+        });
       }
     },
     /**
@@ -413,9 +427,13 @@ export function App({
       if (
         own &&
         !pasteCelsRef.current &&
-        sameImage(image, own, gridToRgba(own, sprite.palette))
+        sameImage(
+          image,
+          own.grid,
+          gridToRgba(own.grid, { colors: [...own.source.palette] }),
+        )
       ) {
-        edit.pasteGrid(own);
+        edit.pasteCopied();
         return;
       }
       pasteCelsRef.current = false;
@@ -430,7 +448,8 @@ export function App({
       });
     },
     pasteGrid(grid: PixelGrid): void {
-      if (!sprite || isGridEmpty(grid)) {
+      // A group layer has no pixels to paste on.
+      if (!sprite || !activeCel || isGridEmpty(grid)) {
         return;
       }
       if (floating) {
@@ -569,10 +588,13 @@ export function App({
       editRef.current.commit();
     }
   }, [targetKey]);
-  // A new or opened document has none of the floating pixels' cels.
+  // A new or opened document has none of the floating pixels' cels, and after a resize
+  // the selection may lie outside the canvas.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new document drops them.
   useEffect(() => {
     setFloatingState(null);
+    setRotating(null);
+    setSelection(null);
   }, [sprite?.id, sprite?.width, sprite?.height]);
 
   // Shortcuts read the latest state through a ref, so the listener is attached once.
@@ -867,6 +889,10 @@ export function App({
                   documents={state.tabs.documents}
                   active={state.tabs.active}
                   onSwitch={(id) => {
+                    // As when switching layers, floating pixels are placed first.
+                    if (floating) {
+                      commitFloating();
+                    }
                     setSelection(null);
                     client.switchDocument(id);
                   }}
@@ -1131,9 +1157,17 @@ export function App({
       )}
       {rotating && (
         <TransformDialog
-          onChange={(options) =>
-            setFloating(rotateScaleFloating(rotating.base, options))
-          }
+          onChange={(options) => {
+            try {
+              setFloating(rotateScaleFloating(rotating.base, options));
+              return true;
+            } catch (error) {
+              if (error instanceof MotifError) {
+                return false;
+              }
+              throw error;
+            }
+          }}
           onApply={() => {
             setRotating(null);
             commitFloating();

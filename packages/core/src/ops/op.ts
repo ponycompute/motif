@@ -149,11 +149,13 @@ export type StructureOp =
   | { type: "move_frame"; frame: string; index: number }
   /**
    * Names a run of frames, such as "walk". Replaces a tag of the same name; a direction left
-   * out keeps that tag's direction, or is forward for a new tag.
+   * out keeps that tag's direction, or is forward for a new tag. `rename` gives the tag a
+   * new name, which remembered exports of the tag follow.
    */
   | {
       type: "set_tag";
       name: string;
+      rename?: string;
       fromFrame: string;
       toFrame: string;
       direction?: TagDirection;

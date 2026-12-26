@@ -287,7 +287,7 @@ export function buildSpriteSheet(
   const sources: { sprite: Sprite; suffix: string; layer?: Layer }[] =
     options.splitLayers
       ? sprite.layers.flatMap((layer, index) =>
-          !layer.group && isLayerShown(sprite.layers, index)
+          !layer.group && !layer.reference && isLayerShown(sprite.layers, index)
             ? [
                 {
                   sprite: soloLayer(sprite, index),

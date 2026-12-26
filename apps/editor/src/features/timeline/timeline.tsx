@@ -946,12 +946,10 @@ export function Timeline({
                 ? `Add tag ${tag.name}`
                 : `Edit tag ${tag.name}`,
               [
-                ...(renamed
-                  ? [{ type: "remove_tag" as const, name: previousName }]
-                  : []),
                 {
                   type: "set_tag",
-                  name: tag.name,
+                  name: previousName ?? tag.name,
+                  ...(renamed ? { rename: tag.name } : {}),
                   fromFrame: tag.fromFrame,
                   toFrame: tag.toFrame,
                   direction: tag.direction,

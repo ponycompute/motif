@@ -190,3 +190,39 @@ describe("switching colour mode", () => {
     expect(serializeSprite(testSprite(1, 1))).not.toHaveProperty("colorMode");
   });
 });
+
+describe("undo across colour modes and palettes", () => {
+  const dot = (color: number) => ({
+    type: "set_pixels" as const,
+    target: { layer: "L1", frame: "F1" },
+    pixels: [{ x: 0, y: 0, color }],
+  });
+
+  test("an edit from before a conversion is left alone, not written as another kind of colour", () => {
+    const sprite = testSprite(2, 1);
+    applyOps(sprite, [dot(1)]);
+    const recolour = applyOps(sprite, [dot(2)]);
+    applyOps(sprite, colorModeOps(sprite, "rgb"));
+    const before = [...(sprite.cels.get("L1:F1")?.pixels ?? [])];
+    expect(revertPatches(sprite, recolour).skippedPixels).toBe(1);
+    expect([...(sprite.cels.get("L1:F1")?.pixels ?? [])]).toEqual(before);
+  });
+
+  test("undoing a conversion refuses to throw away what was drawn since", () => {
+    const sprite = testSprite(2, 1);
+    const converted = applyOps(sprite, colorModeOps(sprite, "rgb"));
+    applyOps(sprite, [dot(packHex("#00ff00"))]);
+    expect(() => revertPatches(sprite, converted)).toThrow(/would lose them/);
+    expect(sprite.colorMode).toBe("rgb");
+  });
+
+  test("undoing an edit never brings back an index the palette no longer has", () => {
+    const sprite = testSprite(2, 1);
+    applyOps(sprite, [dot(3)]);
+    const erased = applyOps(sprite, [dot(0)]);
+    applyOps(sprite, [{ type: "set_palette", colors: ["#111111"] }]);
+    revertPatches(sprite, erased);
+    expect(sprite.cels.get("L1:F1")?.pixels[0]).toBe(0);
+    expect(() => flattenFrame(sprite, "F1")).not.toThrow();
+  });
+});

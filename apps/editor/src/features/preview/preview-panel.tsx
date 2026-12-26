@@ -1,5 +1,6 @@
 import { flattenFrame, type Sprite } from "@motif/core";
 import { useEffect, useRef, useState } from "react";
+import { playbackSequence } from "../timeline/use-playback";
 import { IconButton } from "../ui/icon-button";
 import { Pause, Play } from "../ui/pixel-icons";
 
@@ -14,26 +15,16 @@ const ALL_FRAMES = "";
 /** The room inside the preview box, in CSS pixels. */
 const STAGE = { width: 240, height: 144 };
 
-/** The frames to loop: those of the chosen tag, or all of them. */
-function framesToPlay(sprite: Sprite, tagName: string): Sprite["frames"] {
-  const tag = sprite.tags.find((each) => each.name === tagName);
-  if (!tag) {
-    return sprite.frames;
-  }
-  const from = sprite.frames.findIndex((frame) => frame.id === tag.fromFrame);
-  const to = sprite.frames.findIndex((frame) => frame.id === tag.toFrame);
-  return from >= 0 && to >= from
-    ? sprite.frames.slice(from, to + 1)
-    : sprite.frames;
-}
-
 /** The animation at its own pace, as it will look in the game, while you edit one frame. */
 export function PreviewPanel({ sprite, revision }: PreviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(true);
   const [tagName, setTagName] = useState(ALL_FRAMES);
   const [position, setPosition] = useState(0);
-  const frames = framesToPlay(sprite, tagName);
+  // In the order the tag plays: backwards or back and forth, not always forwards.
+  const frames = playbackSequence(sprite, tagName || null).map(
+    (index) => sprite.frames[index],
+  );
   // A whole-number scale keeps every pixel the same size; tiny boxes shrink below 1.
   const fit = Math.min(
     STAGE.width / sprite.width,

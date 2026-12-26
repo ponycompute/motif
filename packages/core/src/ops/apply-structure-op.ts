@@ -34,6 +34,7 @@ import {
   MAX_TILE_SIZE,
   MAX_TILES,
   MAX_TILESETS,
+  moveTilemapGrid,
   requireTileset,
   setTilemapGrid,
   syncTilemaps,
@@ -316,6 +317,16 @@ function mutate(sprite: Sprite, op: StructureOp): void {
               : { pixels: copied.pixels.slice() }
             : blank(),
         );
+        // A copied tilemap keeps its own tiles, rather than being cut again from its pixels.
+        const grid =
+          source &&
+          sprite.tilemaps[celKey({ layer: layer.id, frame: source.id })];
+        if (grid) {
+          sprite.tilemaps = {
+            ...sprite.tilemaps,
+            [celKey({ layer: layer.id, frame: id })]: grid,
+          };
+        }
       }
       return;
     }
@@ -387,6 +398,11 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       for (const frame of op.frames.slice(1)) {
         sprite.cels.set(celKey({ layer: op.layer, frame }), source);
       }
+      const sourceKey = celKey({ layer: op.layer, frame: op.frames[0] });
+      const grid = sprite.tilemaps[sourceKey];
+      if (grid) {
+        setTilemapGrid(sprite, sourceKey, grid);
+      }
       return;
     }
     case "unlink_cel": {
@@ -445,10 +461,28 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       const existing = sprite.tags.findIndex(
         (candidate) => candidate.name === op.name,
       );
+      const name = op.rename ?? op.name;
+      if (name !== op.name) {
+        if (name.trim() === "") {
+          throw new MotifError(
+            "invalid_argument",
+            "set_tag: the tag needs a name.",
+          );
+        }
+        if (sprite.tags.some((candidate) => candidate.name === name)) {
+          throw new MotifError(
+            "invalid_argument",
+            `set_tag: there is already a tag "${name}".`,
+          );
+        }
+        sprite.exportTargets = sprite.exportTargets.map((target) =>
+          target.tag === op.name ? { ...target, tag: name } : target,
+        );
+      }
       const direction =
         op.direction ?? sprite.tags[existing]?.direction ?? "forward";
       const tag: Tag = {
-        name: op.name,
+        name,
         fromFrame: op.fromFrame,
         toFrame: op.toFrame,
         ...(direction === "forward" ? {} : { direction }),
@@ -785,8 +819,17 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       }
       sprite.width = to.width;
       sprite.height = to.height;
-      // Tilemap grids are cut again from the moved pixels.
-      sprite.tilemaps = {};
+      // Grids that still line up keep their tiles; the others are cut again from the pixels.
+      const tilemaps: Record<string, number[]> = {};
+      for (const [key, grid] of Object.entries(sprite.tilemaps)) {
+        const tileset = tilesetOfLayer(sprite, key.slice(0, key.indexOf(":")));
+        const moved =
+          tileset && moveTilemapGrid(grid, tileset, from, to, offset);
+        if (moved) {
+          tilemaps[key] = moved;
+        }
+      }
+      sprite.tilemaps = tilemaps;
       // Slices stay over the same part of the drawing.
       sprite.slices = sprite.slices.map((slice) => ({
         ...slice,
@@ -965,7 +1008,7 @@ function applyStructureChange(
     if (sprite.cels.get(key) !== cel) {
       celsRemoved.push({
         key,
-        pixels: cel.pixels,
+        pixels: cel.pixels.slice(),
         ...linkField(celsBefore, key, sprite.cels),
       });
     }
