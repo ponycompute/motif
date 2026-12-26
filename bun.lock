@@ -32,7 +32,7 @@
     },
     "apps/desktop": {
       "name": "@motif/desktop",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "devDependencies": {
         "@motif/cli": "workspace:*",
         "@motif/codecs": "workspace:*",
