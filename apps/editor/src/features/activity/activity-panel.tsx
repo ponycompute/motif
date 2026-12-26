@@ -46,7 +46,7 @@ export function ActivityPanel({ history, onRevert, tabs }: ActivityPanelProps) {
       </header>
       {edits.length === 0 ? (
         <div className="empty-state">
-          <Bot size={22} aria-hidden />
+          <Bot size={24} aria-hidden />
           <p>
             Nothing yet. Draw on the canvas, or ask your coding agent to draw
             something. Its edits show up here as it makes them, and you can

@@ -222,7 +222,7 @@ export function ChatPanel({
 
       {chat.entries.length === 0 && !chat.error ? (
         <div className="empty-state">
-          <MessageSquare size={22} aria-hidden />
+          <MessageSquare size={24} aria-hidden />
           <p>
             Chat with your coding agent here. It draws in this project through
             Motif, so each change shows up in Activity, where you can revert it.

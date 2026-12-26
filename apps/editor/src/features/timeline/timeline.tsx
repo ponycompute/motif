@@ -793,7 +793,7 @@ export function Timeline({
                     )
                   }
                 >
-                  {row.visible ? <Eye size={18} /> : <EyeOff size={18} />}
+                  {row.visible ? <Eye size={24} /> : <EyeOff size={24} />}
                 </button>
                 {row.group && (
                   <button

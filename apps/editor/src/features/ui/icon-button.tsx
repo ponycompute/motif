@@ -30,7 +30,7 @@ export function IconButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon size={18} aria-hidden />
+      <Icon size={24} aria-hidden />
     </button>
   );
 }
