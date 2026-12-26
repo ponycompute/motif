@@ -48,4 +48,4 @@ Add a test when you fix a bug or add a feature. If the change is visible, put a 
 | `apps/landing`      | [motif.dievas.ai](https://motif.dievas.ai)                            |
 | `skills`            | The skills `motif install` gives an agent                             |
 
-More detail: [architecture and roadmap](docs/plan.md) (in Korean), [releasing the app](docs/releasing.md), [deploying the website](docs/landing-deploy.md).
+More detail: [architecture and roadmap](docs/plan.md) (in Korean), [releasing Motif](docs/releasing.md), [deploying the website](docs/landing-deploy.md).

@@ -1,4 +1,9 @@
-# Releasing the desktop app
+# Releasing Motif
+
+The Mac app and the `motif-cli` npm package are released together, with one version: the one in
+`apps/desktop/package.json`.
+
+## The Mac app
 
 `.github/workflows/release.yml` builds the Motif .dmg to hand out. It runs
 `bun run desktop:release` on a macOS (Apple Silicon) runner, which signs the app with a
@@ -21,8 +26,41 @@ then attached to a **draft** GitHub Release, which you check and publish by hand
    Installed copies of Motif check the latest published release every six hours, download
    its `Motif-<version>-arm64-mac.zip` and `latest-mac.yml`, and offer to restart into it,
    so publishing is what ships the update. Keep those two files on the release.
+   Publishing also starts `.github/workflows/npm.yml`, which puts `motif-cli` on npm.
 
-## Repository secrets
+## The npm package
+
+`.github/workflows/npm.yml` runs when a GitHub Release is published. It builds the tagged commit
+with `bun run build`, starts the packed command once, and runs `npm publish` on `apps/cli/dist`.
+It uses npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers), so there is no npm
+token to store: npm accepts the package because it comes from this workflow in this repository.
+Renaming the workflow file or moving the repository breaks that until the publisher is set again.
+
+If a run fails, fix the cause and re-run it from the Actions tab. npm never accepts the same
+version twice.
+
+### Setting it up, once
+
+The package has to exist before npm lets you set a trusted publisher, so the first version goes up
+by hand, from an npm account with two-factor authentication:
+
+```sh
+bun install && bun run build
+npm login
+npm publish ./apps/cli/dist
+```
+
+Then allow the workflow to publish. This needs npm 11.15 or newer:
+
+```sh
+npx npm@11 trust github motif-cli --repo ponycompute/motif --file npm.yml --allow-publish
+```
+
+Do this right before a release: npm drops the setting if nothing is published through it within
+two days. After the first automatic publish, choose "Require two-factor authentication and disallow
+tokens" under the package's Settings > Publishing access on npmjs.com.
+
+## Repository secrets for the Mac app
 
 Add these under Settings > Secrets and variables > Actions. They need a paid Apple Developer
 Program membership.
