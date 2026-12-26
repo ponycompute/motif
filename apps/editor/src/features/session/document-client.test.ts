@@ -13,6 +13,7 @@ import {
   type DocumentClient,
   type SocketLike,
 } from "./document-client";
+import { pixelVersion } from "./pixel-version";
 
 const TARGET = { layer: "L1", frame: "F1" };
 
@@ -61,6 +62,12 @@ test("a stroke stays pending until the server commits it, then becomes part of t
   ]);
   expect(client.getState().pending[0].target).toEqual(TARGET);
   expect(pixels(client)).toEqual([0, 0]);
+  const { sprite } = client.getState();
+  const drawnOn = sprite && getCel(sprite, TARGET).pixels;
+  if (!drawnOn) {
+    throw new Error("The client has no document yet.");
+  }
+  const versionBefore = pixelVersion(drawnOn);
 
   const transaction = session.submit(
     { kind: "human", id: "human", name: "You" },
@@ -78,6 +85,7 @@ test("a stroke stays pending until the server commits it, then becomes part of t
   const state = client.getState();
   expect(state.pending).toEqual([]);
   expect(pixels(client)).toEqual([0, 1]);
+  expect(pixelVersion(drawnOn)).toBeGreaterThan(versionBefore);
   expect(state.history.map((entry) => entry.id)).toEqual(["T1"]);
   expect(state.remoteChange).toBeNull();
 });
