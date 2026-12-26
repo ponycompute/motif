@@ -1925,6 +1925,17 @@ button:disabled {
   font-size: 11px;
 }
 
+.license-notice summary {
+  cursor: pointer;
+}
+
+.license-notice pre {
+  margin: 8px 0 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
 .shortcut-groups {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

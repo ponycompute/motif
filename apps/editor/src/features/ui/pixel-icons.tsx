@@ -100,9 +100,6 @@ export const FlipVertical2: PixelIcon = (props) => (
   <Glyph {...props} name="FlipVertical2" />
 );
 export const Folder: PixelIcon = (props) => <Glyph {...props} name="Folder" />;
-export const FolderCog: PixelIcon = (props) => (
-  <Glyph {...props} name="FolderCog" />
-);
 export const FolderOpen: PixelIcon = (props) => (
   <Glyph {...props} name="FolderOpen" />
 );
@@ -175,7 +172,6 @@ export const Slash: PixelIcon = (props) => <Glyph {...props} name="Slash" />;
 export const SlidersHorizontal: PixelIcon = (props) => (
   <Glyph {...props} name="SlidersHorizontal" />
 );
-export const Spark: PixelIcon = (props) => <Glyph {...props} name="Spark" />;
 export const Square: PixelIcon = (props) => <Glyph {...props} name="Square" />;
 export const SquareDashed: PixelIcon = (props) => (
   <Glyph {...props} name="SquareDashed" />
