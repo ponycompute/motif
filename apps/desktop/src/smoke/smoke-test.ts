@@ -11,7 +11,7 @@ export interface SmokeReport {
   /** The window title, which names the project. */
   title: string;
   documentTitle: string;
-  /** What the editor shows for the document, e.g. "Untitled · 32×32". */
+  /** What the editor shows for the document, e.g. "Untitled". */
   sprite: string;
 }
 
@@ -22,11 +22,12 @@ interface EditorProbe {
 }
 
 // Connected and showing a sprite means the page loaded, its WebSocket passed the daemon's
-// token and origin checks, and the document arrived.
+// token and origin checks, and the document arrived. The name is in the selected document tab,
+// or in .sprite-name when the daemon has no tabs.
 const PROBE = `({
   documentTitle: document.title,
   connected: document.querySelector(".app")?.getAttribute("data-connection") === "open",
-  sprite: document.querySelector(".sprite-name")?.textContent ?? "",
+  sprite: document.querySelector(".document-tab.active .document-tab-name, .sprite-name")?.textContent ?? "",
 })`;
 
 async function waitForEditor(contents: WebContents): Promise<EditorProbe> {
