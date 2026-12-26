@@ -7,6 +7,7 @@ import {
   type Rect,
   revertPatches,
   type Sprite,
+  type Task,
   type Transaction,
 } from "@motif/core";
 
@@ -19,6 +20,11 @@ export interface Submission {
   /** Shown to the human in the activity list. */
   label: string;
   ops: Op[];
+  /**
+   * The request this is part of, in the actor's words. Edits an actor makes under the same
+   * task can be reverted together.
+   */
+  task?: string;
   /** Pixel ops change nothing outside this region. */
   clip?: Rect;
 }
@@ -30,6 +36,11 @@ export interface Presence {
   /** The palette index they are painting with. */
   color: number;
   selection: Rect | null;
+}
+
+export interface RevertScope {
+  /** Every edit of the same task that is still in effect, in one step, rather than just the one. */
+  wholeTask?: boolean;
 }
 
 export interface RevertOutcome {
@@ -51,10 +62,14 @@ export interface Session {
   isReverted(transactionId: string): boolean;
   /** Applies the ops as one transaction. Returns null when they changed nothing. */
   submit(actor: Actor, submission: Submission): Transaction | null;
-  /** Reverts one edit, whoever made it. `actor` is who asked for the revert. */
-  revert(actor: Actor, transactionId: string): RevertOutcome;
+  /** Reverts one edit, or the task it belongs to, whoever made it. `actor` is who asked for the revert. */
+  revert(
+    actor: Actor,
+    transactionId: string,
+    scope?: RevertScope,
+  ): RevertOutcome;
   /** Reverts the actor's own latest edit that is still in effect. Null when there is none. */
-  undo(actor: Actor): RevertOutcome | null;
+  undo(actor: Actor, scope?: RevertScope): RevertOutcome | null;
   /** Re-applies the actor's latest undo, unless they have made a new edit since. */
   redo(actor: Actor): RevertOutcome | null;
   reset(sprite: Sprite): void;
@@ -81,7 +96,7 @@ export function createSession(options: { sprite: Sprite }): Session {
   const record = (
     fields: Pick<
       Transaction,
-      "actor" | "label" | "kind" | "ops" | "patches" | "revertOf"
+      "actor" | "label" | "kind" | "ops" | "patches" | "task" | "revertOf"
     >,
   ): Transaction => {
     seq += 1;
@@ -96,13 +111,18 @@ export function createSession(options: { sprite: Sprite }): Session {
     kind: "undo" | "redo",
     label: string,
     patches: readonly Patch[],
-    target: string,
+    targets: string[],
+    protectOthersWork = false,
   ): RevertOutcome => {
-    const result = revertPatches(sprite, patches);
-    if (kind === "undo") {
-      reverted.add(target);
-    } else {
-      reverted.delete(target);
+    const result = revertPatches(sprite, patches, {
+      protectOthersWork,
+    });
+    for (const target of targets) {
+      if (kind === "undo") {
+        reverted.add(target);
+      } else {
+        reverted.delete(target);
+      }
     }
     // Recorded even when every pixel was skipped, so clients learn the edit's new status.
     const transaction = record({
@@ -111,7 +131,7 @@ export function createSession(options: { sprite: Sprite }): Session {
       kind,
       ops: [],
       patches: result.patches,
-      revertOf: target,
+      revertOf: targets,
     });
     return {
       transaction,
@@ -120,8 +140,44 @@ export function createSession(options: { sprite: Sprite }): Session {
     };
   };
 
-  const revertEdit = (actor: Actor, edit: Transaction): RevertOutcome =>
-    applyRevert(actor, "undo", `Revert "${edit.label}"`, edit.patches, edit.id);
+  const editsOfTask = (taskId: string): Transaction[] =>
+    history.filter((transaction) => transaction.task?.id === taskId);
+
+  /**
+   * The task an edit belongs to: the actor's current one while the name stays the same. Once
+   * all of it has been reverted, the same name means the request was made again.
+   */
+  const resolveTask = (actor: Actor, label: string): Task => {
+    const current = [...history]
+      .reverse()
+      .find(
+        (transaction) => transaction.actor.id === actor.id && transaction.task,
+      )?.task;
+    return current?.label === label &&
+      editsOfTask(current.id).some((edit) => !reverted.has(edit.id))
+      ? current
+      : { id: `R${seq + 1}`, label };
+  };
+
+  const revertEdit = (
+    actor: Actor,
+    edit: Transaction,
+    scope: RevertScope = {},
+  ): RevertOutcome => {
+    const { task } = edit;
+    const edits =
+      scope.wholeTask && task
+        ? editsOfTask(task.id).filter((each) => !reverted.has(each.id))
+        : [edit];
+    return applyRevert(
+      actor,
+      "undo",
+      `Revert "${scope.wholeTask && task ? task.label : edit.label}"`,
+      edits.flatMap((each) => each.patches),
+      edits.map((each) => each.id),
+      scope.wholeTask,
+    );
+  };
 
   return {
     getSprite: () => sprite,
@@ -142,10 +198,11 @@ export function createSession(options: { sprite: Sprite }): Session {
         kind: "edit",
         ops: submission.ops,
         patches,
+        task: submission.task ? resolveTask(actor, submission.task) : undefined,
       });
     },
 
-    revert(actor, transactionId) {
+    revert(actor, transactionId, scope) {
       const edit = history.find(
         (transaction) => transaction.id === transactionId,
       );
@@ -158,7 +215,7 @@ export function createSession(options: { sprite: Sprite }): Session {
       if (edit.kind !== "edit") {
         throw new MotifError(
           "invalid_argument",
-          `${transactionId} is itself an ${edit.kind}. Revert the edit it refers to (${edit.revertOf}) instead.`,
+          `${transactionId} is itself an ${edit.kind}. Revert the edit it refers to (${edit.revertOf?.join(", ")}) instead.`,
         );
       }
       if (reverted.has(edit.id)) {
@@ -167,10 +224,10 @@ export function createSession(options: { sprite: Sprite }): Session {
           `${transactionId} is already reverted.`,
         );
       }
-      return revertEdit(actor, edit);
+      return revertEdit(actor, edit, scope);
     },
 
-    undo(actor) {
+    undo(actor, scope) {
       for (let index = history.length - 1; index >= 0; index--) {
         const candidate = history[index];
         if (
@@ -178,7 +235,7 @@ export function createSession(options: { sprite: Sprite }): Session {
           candidate.kind === "edit" &&
           !reverted.has(candidate.id)
         ) {
-          return revertEdit(actor, candidate);
+          return revertEdit(actor, candidate, scope);
         }
       }
       return null;
@@ -197,15 +254,12 @@ export function createSession(options: { sprite: Sprite }): Session {
         if (
           candidate.kind === "undo" &&
           candidate.revertOf &&
-          reverted.has(candidate.revertOf)
+          candidate.revertOf.every((id) => reverted.has(id))
         ) {
-          const edit = history.find(
-            (transaction) => transaction.id === candidate.revertOf,
-          );
           return applyRevert(
             actor,
             "redo",
-            `Redo "${edit?.label ?? candidate.revertOf}"`,
+            candidate.label.replace(/^Revert/, "Redo"),
             candidate.patches,
             candidate.revertOf,
           );

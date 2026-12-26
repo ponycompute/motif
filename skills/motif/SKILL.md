@@ -32,7 +32,7 @@ Build it as ramps, dark to light, one per material: 2 or 3 steps each, sharing t
 
 ## 3. Draw in passes
 
-Give each pass its own call and a label the user would recognise, so they can revert one without the others.
+Give each pass its own call and a label the user would recognise, so they can revert one without the others. Give every call you make for the same request the same `task` text, such as "blue cape", so they can also revert the whole request in one step.
 
 1. **Silhouette**: the whole shape with `paint_grid`, in one flat colour plus outline. It should be recognisable with no detail inside.
 2. **Shading**: one light direction, top left by default. Light and shadow follow the form; do not run a dark band around every edge.
@@ -58,7 +58,7 @@ To correct, prefer `transform` (move, flip, replace a colour) to repainting. Avo
 
 - "This", "here", "the selected part": call `get_selection`, then pass `clipToSelection: true`.
 - They may have painted since you last looked. Read again with `read_pixels` or `screenshot` before editing something you drew earlier, and keep what they changed.
-- `undo` takes back your own latest edit. Use `get_history` and a `transactionId` for any other, and do not revert the user's edits unless asked.
+- `undo` takes back your own latest edit. Pass `wholeTask: true` to take back everything you did for that request. Use `get_history` and a `transactionId` for any other, and do not revert the user's edits unless asked.
 
 ## 5. Export
 

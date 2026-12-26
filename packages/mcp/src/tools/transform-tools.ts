@@ -20,6 +20,7 @@ import {
   resolveRegion,
   resolveTarget,
   respond,
+  taskSchema,
   text,
 } from "./shared";
 
@@ -91,6 +92,7 @@ export function registerTransformTools(
           .max(80)
           .describe('What this step is, such as "nudge helmet right".'),
         steps: z.array(stepSchema).min(1),
+        task: taskSchema,
         layer: layerSchema,
         frame: frameSchema,
         clipToSelection: clipToSelectionSchema,
@@ -100,7 +102,7 @@ export function registerTransformTools(
           .describe("Also return a screenshot of the frame after the change."),
       },
     },
-    ({ label, steps, layer, frame, preview, clipToSelection }) =>
+    ({ label, task, steps, layer, frame, preview, clipToSelection }) =>
       respond(() => {
         const sprite = session.getSprite();
         const target: CelTarget = resolveTarget(sprite, layer, frame);
@@ -133,6 +135,7 @@ export function registerTransformTools(
         });
         const summary = describeCommit(
           session.submit(actor(), {
+            task,
             label,
             ops,
             clip: resolveClip(session, clipToSelection),

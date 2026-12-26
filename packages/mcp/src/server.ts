@@ -56,7 +56,7 @@ How to work
 8. export to write PNGs, a sprite sheet or a GIF into the user's project, or an .aseprite file to keep editing elsewhere. With remember: true the export is kept in the document, so it can be re-run after later edits by export with no arguments, or \`motif export\` in a terminal or build script.
 9. open_file brings in an existing .aseprite, .pxo or .png file. A PNG sprite sheet is cut into frames by the frame data .json beside it, or by a frame size you give.
 
-Every change is one step in the user's activity list, attributed to you, and they can revert it. Give it a short label that says what it is, such as "slime outline".`;
+Every change is one step in the user's activity list, attributed to you, and they can revert it. Give it a short label that says what it is, such as "slime outline". Also give every edit you make for one request the same task text, such as "blue cape", so the user can revert the whole request in one step.`;
 
 export function createMotifMcpServer(options: MotifMcpOptions): McpServer {
   const server = new McpServer(

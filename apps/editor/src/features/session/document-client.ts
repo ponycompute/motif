@@ -104,7 +104,8 @@ export interface DocumentClient {
   submit(label: string, ops: ClientOp[]): void;
   undo(): void;
   redo(): void;
-  revert(transactionId: string): void;
+  /** Reverts one edit, or with `wholeTask` every edit of the request it was part of. */
+  revert(transactionId: string, wholeTask?: boolean): void;
   /** Tells the server what the user is looking at, so an agent can be pointed at it. */
   setPresence(presence: Presence): void;
   /**
@@ -373,7 +374,8 @@ export function createDocumentClient(dependencies: {
     },
     undo: () => void send({ type: "undo" }),
     redo: () => void send({ type: "redo" }),
-    revert: (transactionId) => void send({ type: "revert", transactionId }),
+    revert: (transactionId, wholeTask) =>
+      void send({ type: "revert", transactionId, wholeTask }),
     setPresence(next) {
       presence = next;
       send({ type: "presence", ...next });

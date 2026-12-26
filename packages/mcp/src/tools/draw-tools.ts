@@ -20,6 +20,7 @@ import {
   resolveColor,
   resolveTarget,
   respond,
+  taskSchema,
   text,
 } from "./shared";
 
@@ -133,12 +134,14 @@ export function registerDrawTools(
 
   const commit = (
     label: string,
+    task: string | undefined,
     ops: Op[],
     frame: string,
     preview: boolean | undefined,
     clipToSelection: boolean | undefined,
   ) => {
     const transaction = session.submit(actor(), {
+      task,
       label,
       ops,
       clip: resolveClip(session, clipToSelection),
@@ -168,18 +171,20 @@ export function registerDrawTools(
       inputSchema: {
         label: labelSchema,
         shapes: z.array(shapeSchema).min(1),
+        task: taskSchema,
         layer: layerSchema,
         frame: frameSchema,
         clipToSelection: clipToSelectionSchema,
         preview: previewSchema,
       },
     },
-    ({ label, shapes, layer, frame, preview, clipToSelection }) =>
+    ({ label, task, shapes, layer, frame, preview, clipToSelection }) =>
       respond(() => {
         const sprite = session.getSprite();
         const target = resolveTarget(sprite, layer, frame);
         return commit(
           label,
+          task,
           shapes.map((shape) => toOp(sprite, shape, target)),
           target.frame,
           preview,
@@ -204,13 +209,14 @@ export function registerDrawTools(
           .describe(
             'Rows from top to bottom, such as ["..11..", ".1221.", ".1221.", "..11.."].',
           ),
+        task: taskSchema,
         layer: layerSchema,
         frame: frameSchema,
         clipToSelection: clipToSelectionSchema,
         preview: previewSchema,
       },
     },
-    ({ label, x, y, rows, layer, frame, preview, clipToSelection }) =>
+    ({ label, task, x, y, rows, layer, frame, preview, clipToSelection }) =>
       respond(() => {
         const sprite = session.getSprite();
         const target = resolveTarget(sprite, layer, frame);
@@ -220,6 +226,7 @@ export function registerDrawTools(
         );
         return commit(
           label,
+          task,
           [
             {
               type: "paint_grid",

@@ -7,7 +7,7 @@ import {
 } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
-import { describeCommit, respond, text } from "./shared";
+import { describeCommit, respond, taskSchema, text } from "./shared";
 
 /** The user's project on disk. Supplied by whoever hosts the server, since only they know where it is. */
 export interface ProjectFileAccess {
@@ -132,6 +132,7 @@ export function registerExportTools(
           .boolean()
           .optional()
           .describe("With path: stop remembering that export. Writes nothing."),
+        task: taskSchema,
       },
     },
     ({
@@ -149,6 +150,7 @@ export function registerExportTools(
       tileset,
       remember,
       forget,
+      task,
     }) =>
       respond(async () => {
         const sprite = session.getSprite();
@@ -160,6 +162,7 @@ export function registerExportTools(
             );
           }
           const transaction = session.submit(actor(), {
+            task,
             label: `Forget export ${path}`,
             ops: [{ type: "remove_export_target", path }],
           });
@@ -211,6 +214,7 @@ export function registerExportTools(
         const lines = [await writeExport(files, rendered)];
         if (remember) {
           const transaction = session.submit(actor(), {
+            task,
             label: `Remember export ${rendered.target.path}`,
             ops: [{ type: "set_export_target", target: rendered.target }],
           });

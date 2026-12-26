@@ -12,7 +12,7 @@ import { MAX_SPRITE_SIZE, MotifError, referenceLayerOps } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
 import type { ProjectFileAccess } from "./export-tools";
-import { describeCommit, respond, text } from "./shared";
+import { describeCommit, respond, taskSchema, text } from "./shared";
 
 interface SheetArguments {
   frameWidth?: number;
@@ -288,9 +288,10 @@ export function registerImportTools(
             'A .png relative to the project root, such as "refs/knight.png".',
           ),
         name: z.string().min(1).max(80).optional(),
+        task: taskSchema,
       },
     },
-    ({ path, name }) =>
+    ({ path, name, task }) =>
       respond(async () => {
         if (!path.toLowerCase().endsWith(".png")) {
           throw new MotifError(
@@ -302,6 +303,7 @@ export function registerImportTools(
         const sprite = session.getSprite();
         const layer = `L${sprite.nextLayerNumber}`;
         const transaction = session.submit(options.actor(), {
+          task,
           label: `Add reference ${path}`,
           ops: referenceLayerOps(sprite, image, name ?? "Reference"),
         });

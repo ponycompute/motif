@@ -188,3 +188,52 @@ test("resize_canvas keeps the drawing where the anchor says and is undoable", as
   expect(session.getSprite().width).toBe(8);
   expect(session.getSprite().cels.get("L1:F1")?.pixels[7 * 8]).toBe(1);
 });
+
+test("everything drawn for one request comes back in one undo", async () => {
+  const { session, client, call } = await connect();
+  const { tools } = await client.listTools();
+  const edits = tools.filter((tool) => tool.inputSchema.properties?.task);
+  expect(edits.map((tool) => tool.name).sort()).toEqual([
+    "draw",
+    "edit_frames",
+    "edit_layers",
+    "edit_palette",
+    "edit_slices",
+    "edit_tilesets",
+    "paint_grid",
+    "resize_canvas",
+    "set_color_mode",
+    "transform",
+  ]);
+
+  const task = "red roof";
+  await call("edit_palette", {
+    task,
+    actions: [{ type: "add", colors: ["#ff0000"] }],
+  });
+  await call("draw", {
+    label: "roof",
+    task,
+    shapes: [{ type: "line", color: 2, from: [0, 0], to: [7, 0] }],
+  });
+  session.submit(HUMAN, {
+    label: "Pencil",
+    ops: [
+      {
+        type: "set_pixels",
+        target: { layer: "L1", frame: "F1" },
+        pixels: [{ x: 3, y: 5, color: 1 }],
+      },
+    ],
+  });
+  const history = await call("get_history");
+  expect(history.text).toContain('[task "red roof"]');
+
+  const undone = await call("undo", { wholeTask: true });
+  expect(undone.text).toContain("Reverted T1, T2: restored 8 px.");
+  expect(session.getSprite().palette.colors).toHaveLength(2);
+  const pixels = [...(session.getSprite().cels.get("L1:F1")?.pixels ?? [])];
+  expect(pixels.flatMap((color, at) => (color ? [[at, color]] : []))).toEqual([
+    [5 * 8 + 3, 1],
+  ]);
+});

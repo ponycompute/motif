@@ -48,6 +48,7 @@ export {
   createSession,
   type Presence,
   type RevertOutcome,
+  type RevertScope,
   type Session,
   type SessionEvent,
   type Submission,

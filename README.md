@@ -26,7 +26,7 @@ You share one live canvas: watch them draw, paint over it, undo any step.
 Coding agents can write your game, but they draw blind. Motif gives them a canvas they can see, and keeps you in charge of it.
 
 - **The agent checks its own work.** It gets enlarged screenshots with pixel coordinates, contact sheets with every change outlined, and an `analyze` report that catches stray pixels, identical frames and sliding feet.
-- **You work on the same canvas, live.** Every edit has a name and an author. Revert one of the agent's steps and keep what you painted after it.
+- **You work on the same canvas, live.** Every edit has a name and an author. Revert one of the agent's steps, or everything it did for a request, and keep what you painted after it.
 - **It stays in your repo.** Everything runs on your machine, with no account. Documents are plain JSON in `.motif/`, next to your game.
 
 ## Start from a generated image
