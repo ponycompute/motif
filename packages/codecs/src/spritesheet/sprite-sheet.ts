@@ -48,6 +48,11 @@ export interface SheetRect {
 
 export interface SpriteSheetMetadata {
   frames: {
+    /**
+     * The frame's number in this sheet, such as "0": Phaser's `createFromAseprite` looks
+     * frames up by it. With split layers, "<sprite> (<layer>) <number>", since a number
+     * alone would repeat for every layer.
+     */
     filename: string;
     frame: SheetRect;
     rotated: false;
@@ -284,20 +289,20 @@ export function buildSpriteSheet(
   const fullHeight = sprite.height * scale;
 
   // What each frame is made of: the flattened frame, or each visible layer on its own.
-  const sources: { sprite: Sprite; suffix: string; layer?: Layer }[] =
+  const sources: { sprite: Sprite; prefix: string; layer?: Layer }[] =
     options.splitLayers
       ? sprite.layers.flatMap((layer, index) =>
           !layer.group && !layer.reference && isLayerShown(sprite.layers, index)
             ? [
                 {
                   sprite: soloLayer(sprite, index),
-                  suffix: ` (${layer.name})`,
+                  prefix: `${sprite.name} (${layer.name}) `,
                   layer,
                 },
               ]
             : [],
         )
-      : [{ sprite, suffix: "" }];
+      : [{ sprite, prefix: "" }];
 
   const cells: Cell[] = [];
   const seen = new Map<string, number[]>();
@@ -324,7 +329,7 @@ export function buildSpriteSheet(
           ? whole
           : crop(whole, fullWidth, rect);
       const cell: Cell = {
-        filename: `${sprite.name}${source.suffix} ${frameIndex}`,
+        filename: `${source.prefix}${frameIndex}`,
         duration: frame.durationMs,
         rgba,
         source: rect,
