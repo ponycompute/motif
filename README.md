@@ -1,50 +1,105 @@
+<div align="center">
+
+<img src=".github/assets/icon.png" width="96" alt="Motif icon" />
+
 # Motif
 
-> Development: `bun install`, `bun run build`, `bun test`. The npm package is built into `apps/cli/dist` by `bun run build`; see `docs/plan.md` for the architecture and roadmap.
->
-> Until the package is published, install from the repository with `bun run install:local`: it puts the `motif` command on your PATH (`npm install -g` of the packed CLI) and Motif.app in /Applications, and running it again updates both. Then use `motif install <agent>` in place of `npx motif-cli install <agent>` below; configs it writes start `motif mcp`.
->
-> The landing page is in `apps/landing`: `bun run landing:dev` to work on it, `bun run landing:build` for a static site in `apps/landing/dist`. The download link and the commands it shows live in `apps/landing/src/site.ts`. It is live at https://motif.dievas.ai (a Cloudflare Worker serving static files), and Cloudflare deploys it when a change reaches `main`; see `docs/landing-deploy.md`. Its live demo (`/try/`, in an iframe) is the real editor running on an in-page session, with a scripted stand-in for the agent.
->
-> The signed and notarized Motif .dmg is built by GitHub Actions when a `v*` tag is pushed; see `docs/releasing.md`.
+**Pixel art for your game, drawn with your coding agent.**
 
-A pixel-art and sprite-animation editor built for you and your coding agent together.
+A full sprite editor that Claude Code, Codex, Cursor and Gemini CLI can use too.<br />
+You share one live canvas: watch them draw, paint over it, undo any step.
 
-Your agent (Claude Code, Codex, Cursor, Gemini CLI) draws, animates and exports sprites through MCP. You watch the same canvas live in your browser, paint over it, and undo any of its steps. Everything stays on your machine, in your game's repository.
+[![Release](https://img.shields.io/github/v/release/ponycompute/motif?color=b98af5)](https://github.com/ponycompute/motif/releases/latest)
+[![CI](https://github.com/ponycompute/motif/actions/workflows/ci.yml/badge.svg)](https://github.com/ponycompute/motif/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6abe30)](LICENSE)
 
-## Start in one click
+[**Try it in your browser**](https://motif.dievas.ai) · [**Download for macOS**](https://github.com/ponycompute/motif/releases/latest/download/Motif-mac-arm64.dmg) · [Quick start](#quick-start) · [Questions](#questions)
 
-In the Motif app, open **Settings → Agents** and press **Connect** next to your agent. That sets up all it needs: the `motif` command, its MCP config and Motif's skills. The command comes with the app, so it needs no Node.js and updates when the app does. macOS asks for your password only when your PATH has no folder of your own to put it in.
+<img src=".github/assets/demo.gif" width="860" alt="An agent draws a slime in the Motif editor, makes its eyes bigger, lays grass tiles under it and animates a four-frame idle. Every step shows up in the activity list." />
 
-## Start in one line
+<sub>The real editor, recorded from the demo on <a href="https://motif.dievas.ai">motif.dievas.ai</a>. The agent in the demo follows a script; yours will not.</sub>
 
-Without the app, run this in your game project:
+</div>
 
-| Agent       | Command                        |
-| ----------- | ------------------------------ |
-| Claude Code | `npx motif-cli install claude` |
-| Codex       | `npx motif-cli install codex`  |
-| Cursor      | `npx motif-cli install cursor` |
-| Gemini CLI  | `npx motif-cli install gemini` |
+## Why Motif
 
-Then start your agent in that folder and ask for something, such as:
+Coding agents can write your game, but they draw blind. Motif gives them a canvas they can see, and keeps you in charge of it.
+
+- **The agent checks its own work.** It gets enlarged screenshots with pixel coordinates, contact sheets with every change outlined, and an `analyze` report that catches stray pixels, identical frames and sliding feet.
+- **You work on the same canvas, live.** Every edit has a name and an author. Revert one of the agent's steps and keep what you painted after it.
+- **It stays in your repo.** Everything runs on your machine, with no account. Documents are plain JSON in `.motif/`, next to your game.
+
+## Quick start
+
+### Mac app (Apple silicon)
+
+1. [Download Motif](https://github.com/ponycompute/motif/releases/latest/download/Motif-mac-arm64.dmg) and open your game's folder in it.
+2. Open **Settings → Agents** and press **Connect** next to your agent. This sets up the `motif` command, the MCP config and Motif's skills. You do not need Node.js.
+3. Start your agent in that folder and ask for something:
 
 > Draw a 32x32 knight with a 6-colour palette, animate a 4-frame idle, and export it as a sprite sheet into assets/characters.
 
-The agent tells you the editor URL so you can watch. To open it yourself, run `npx motif-cli serve`.
+### From source (Windows, Linux, Intel Macs)
 
-If you prefer your agent's own command: `claude mcp add motif -- npx -y motif-cli mcp` or `codex mcp add motif -- npx -y motif-cli mcp`.
+You need [Bun](https://bun.sh) and Node.js 20 or newer. The same editor opens in your browser.
 
-## What the agent can do
+```sh
+git clone https://github.com/ponycompute/motif
+cd motif && bun install
+bun run install:local --no-app
+```
 
-- **See its work.** It gets enlarged screenshots with pixel coordinates, contact sheets of every frame with the changes between frames outlined, and an `analyze` report that catches stray pixels, identical frames and characters sliding when they should stand still.
-- **Draw precisely.** Pixels are read and written as a text grid of palette indices. Shapes, fills, moves, flips and recolours are single steps.
-- **Work where you point.** Select a region in the editor and say "fix this part". The agent only changes pixels inside your selection.
-- **Stay undoable.** Every change is a labelled step in the activity list, attributed to you or to the agent. Revert any of them without losing what you painted afterwards.
-- **Ship assets.** It exports PNGs, sprite sheets with Aseprite-style JSON, and GIFs into your project. Remembered exports re-run with `npx motif-cli export`, in a build script or CI too.
-- **Open what you have.** It imports `.aseprite`, `.ase` and Pixelorama `.pxo` files with their layers, frames and tags, and PNGs: a single image, or a sprite sheet cut into frames by its `.json` frame data or by a frame size.
-- **Clean up generated art.** An AI-generated or upscaled image of pixel art opens at its true resolution: Motif finds the uneven pixel grid, gives each cell one colour and merges noisy shades. A solid or painted-checkerboard background can be made transparent, and a generated GIF or animated PNG keeps its frames on one shared grid and palette. `motif restore in.png out.png` does the same from a script.
-- **Take it elsewhere.** It exports `.aseprite` files with every layer, frame, tag and the palette, to keep working in Aseprite or anything that opens its files.
+Then, in your game's folder:
+
+```sh
+motif install claude   # or codex, cursor, gemini
+motif serve            # opens the editor for this project
+```
+
+Any other agent that can use an MCP server works too: point it at `motif mcp`.
+
+## What you can do with it
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src=".github/assets/point.png" alt="A slime with its eyes selected and the request: make these bigger" /><br />
+      <b>Point, then ask</b><br />
+      Select a region and say what to change. The agent only touches the pixels inside it.
+    </td>
+    <td width="33%" valign="top">
+      <img src=".github/assets/undo.png" alt="An activity list with edits by Claude Code, Codex and you, one of them reverted" /><br />
+      <b>Take back any one step</b><br />
+      Revert a single edit, yours or an agent's, and keep everything drawn after it.
+    </td>
+    <td width="33%" valign="top">
+      <img src=".github/assets/restore.png" alt="A noisy 178 by 141 image of a slime restored to 20 by 15 pixels and 8 colours" /><br />
+      <b>Rescue AI images</b><br />
+      Motif finds the real pixel grid of a generated image, cleans the colours and clears the background.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src=".github/assets/onion.png" alt="A hopping slime with the frames before and after showing through in red and blue" /><br />
+      <b>Animate</b><br />
+      A real timeline with onion skin, tags, linked cels and a duration for every frame.
+    </td>
+    <td width="33%" valign="top">
+      <img src=".github/assets/tiles.png" alt="A small level built from grass and brick tiles" /><br />
+      <b>Build levels from tiles</b><br />
+      Redraw one tile and it changes everywhere it is used. Tiles can be flipped and turned.
+    </td>
+    <td width="33%" valign="top">
+      <img src=".github/assets/sheets.png" alt="A sprite sheet of six frames with its JSON frame data" /><br />
+      <b>Ship to your engine</b><br />
+      PNGs, GIFs and sprite sheets with Aseprite-style JSON, for Godot, Unity, GameMaker or Bevy.
+    </td>
+  </tr>
+</table>
+
+It is a complete editor without an agent as well: brushes, dithered gradients, shading ink, lasso and magic wand, layer groups, 19 blend modes, nine-slice panels, and indexed, RGB and grayscale colour.
+
+**Opens** `.aseprite`, `.ase`, `.pxo` (Pixelorama), PNG, sprite sheets and GIF. **Saves** `.aseprite`, PNG, sprite sheet + JSON and GIF.
 
 ## Agent skills
 
@@ -70,10 +125,35 @@ motif stop                                   Stop this project's background edit
 
 Every command takes `--project <dir>` (or `MOTIF_PROJECT`). The default is the current directory. Motif keeps the open documents in `<project>/.motif/`, one file per tab in `documents/` and their order in `tabs.json`; commit those if you want the source art in git. A project from before tabs has a single `document.json`, which opens as the first tab. A `.gitignore` there already keeps out the local access token.
 
-## Requirements
+## Questions
 
-Node.js 20 or newer, except for the `motif` command the Mac app installs, which brings its own. The editor runs in any modern browser at `http://127.0.0.1`. It only listens on your machine and needs a per-session token.
+<details>
+<summary><b>Can I move between Motif and Aseprite?</b></summary>
+
+Yes. Motif opens `.aseprite` files and exports them with every layer, group, frame, tag, slice and tilemap, so you can carry on in either. You do not need Aseprite to use Motif.
+
+</details>
+
+<details>
+<summary><b>Does my agent have to be good at art?</b></summary>
+
+It helps to describe the style you want. Motif shows the agent screenshots, contact sheets and an analysis of its frames, so it can see its mistakes and fix them.
+
+</details>
+
+<details>
+<summary><b>Does Motif upload anything?</b></summary>
+
+No. The editor and your agent talk over `127.0.0.1` with a per-session token. What your agent sends to its own model provider is up to that agent.
+
+</details>
+
+## Contributing
+
+Bug reports, sprites that came out wrong and pull requests are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to run Motif from source and where things live.
+
+If Motif drew something for your game, a star helps other game developers find it.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
