@@ -6,7 +6,7 @@ Look at how the project loads its existing sprites and do the same. This covers 
 
 It follows Aseprite's array layout, so it can be read with little code:
 
-- `frames[]`, in order: `frame` (rectangle in the PNG), `duration` in ms, `filename` as `"<sprite name> <number>"`, counted from 0, and `spriteSourceSize` and `sourceSize` for trimmed frames.
+- `frames[]`, in order: `frame` (rectangle in the PNG), `duration` in ms, `filename` as the frame's number in the sheet (`"0"`, `"1"`, ...), and `spriteSourceSize` and `sourceSize` for trimmed frames.
 - `meta.frameTags[]`: `name`, `from`, `to` (indices into `frames`, both included) and `direction`.
 - `meta.slices[]`: `name`, and in `keys[0]` the `bounds`, `center` for a nine-slice, and `pivot`.
 
@@ -27,28 +27,20 @@ Blurry sprites in a game come from its texture filter, not from the export. Set 
 
 ## Phaser
 
-`load.aseprite` loads the files, but `anims.createFromAseprite` does not work with them: it expects frames named by number alone. Create the animations from the same data:
+The Aseprite loader reads the files as they are, and makes one animation per tag:
 
 ```js
 this.load.aseprite("slime", "assets/slime.png", "assets/slime.json"); // preload
 
-const { frames, meta } = this.cache.json.get("slime"); // create
-for (const tag of meta.frameTags) {
-  const run = frames.slice(tag.from, tag.to + 1);
-  if (tag.direction === "reverse") run.reverse();
-  this.anims.create({
-    key: `slime-${tag.name}`,
-    frames: run.map((f) => ({
-      key: "slime",
-      frame: f.filename,
-      duration: f.duration,
-    })),
-    duration: run.reduce((sum, f) => sum + f.duration, 0),
-    yoyo: tag.direction === "pingpong",
-    repeat: -1,
-  });
-}
+const slime = this.add.sprite(x, y, "slime"); // create
+this.anims.createFromAseprite("slime", null, slime);
+slime.play({ key: "idle", repeat: -1 });
 ```
+
+- An animation's key is the tag's name alone. The third argument keeps the animations on that sprite; without it they are shared by the whole game, and a second sheet that also has an `idle` does not get its own.
+- Frames that belong to no tag get no animation, so tag every animation before exporting.
+- Do not use `splitLayers` here: its frames are named `"<sprite name> (<layer>) <number>"`, which the loader does not look for.
+- Motif 0.1.6 and earlier named frames `"slime 0"`, which `createFromAseprite` cannot find. If a sprite stays on its first frame with "has no frame" warnings, export the sheet again with a newer Motif. Game code that asks for a frame by such a name then needs the number instead: `"slime 0"` becomes `"0"`.
 
 ## Pivots, hit boxes and UI panels
 

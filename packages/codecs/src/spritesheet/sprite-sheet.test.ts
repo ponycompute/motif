@@ -75,6 +75,18 @@ test("a tag exports only its frames, renumbered from zero", () => {
   ).toThrow(/No tag "jump". Tags: run/);
 });
 
+test("frames are named by number, as Phaser's createFromAseprite looks them up", () => {
+  const names = (options: { tag?: string; mergeDuplicates?: boolean }) =>
+    buildSpriteSheet(animated(), {
+      imageName: "hero.png",
+      ...options,
+    }).metadata.frames.map((frame) => frame.filename);
+  expect(names({})).toEqual(["0", "1", "2"]);
+  expect(names({ mergeDuplicates: true })).toEqual(["0", "1", "2"]);
+  // Counted within the sheet, like the tags' from and to.
+  expect(names({ tag: "run" })).toEqual(["0", "1"]);
+});
+
 test("scaleNearest repeats each pixel", () => {
   const scaled = scaleNearest(
     Uint8ClampedArray.from([1, 2, 3, 4, 5, 6, 7, 8]),
