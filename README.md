@@ -29,6 +29,16 @@ Coding agents can write your game, but they draw blind. Motif gives them a canva
 - **You work on the same canvas, live.** Every edit has a name and an author. Revert one of the agent's steps and keep what you painted after it.
 - **It stays in your repo.** Everything runs on your machine, with no account. Documents are plain JSON in `.motif/`, next to your game.
 
+## Start from a generated image
+
+Generated sprites look good until you zoom in, or ask for one small change. Motif turns them into real pixels, so you and your agent can edit and animate them.
+
+<img src=".github/assets/compare.png" alt="A knight from ChatGPT has 30,507 colours and uneven blocks, and recolouring its plume changed 34% of the rest. Opened in Motif, the same knight has 16 colours on a 32 by 32 canvas, and recolouring its plume changed only the plume." />
+
+<img src=".github/assets/compare-idle.gif" alt="Two four-frame idle animations side by side. ChatGPT's helmet is redrawn between frames; the one animated in Motif moves by exactly one pixel." />
+
+In the editor, open the picture as an AI image. From a terminal: `motif restore knight.png sprite.png --transparent`.
+
 ## Quick start
 
 ### Mac app (Apple silicon)
