@@ -13,13 +13,13 @@ bun install
 bun run build
 ```
 
-| Command                 | What it does                                                               |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `bun run install:local` | Installs the `motif` command, and Motif.app on a Mac. Run again to update  |
-| `bun run desktop:dev`   | Runs the desktop app                                                       |
-| `bun run landing:dev`   | Runs the website, with the live demo at `/try/`                            |
-| `bun run test:rust`     | Tests the Rust core                                                        |
-| `bun run build:wasm`    | Rebuilds the WebAssembly core after a change in Rust                       |
+| Command                 | What it does                                                              |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `bun run install:local` | Installs the `motif` command, and Motif.app on a Mac. Run again to update |
+| `bun run desktop:dev`   | Runs the desktop app                                                      |
+| `bun run landing:dev`   | Runs the website, with the live demo at `/try/`                           |
+| `bun run test:rust`     | Tests the Rust core                                                       |
+| `bun run build:wasm`    | Rebuilds the WebAssembly core after a change in Rust                      |
 
 ## Before you open a pull request
 

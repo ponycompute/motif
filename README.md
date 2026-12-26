@@ -53,7 +53,7 @@ Then, in your game's folder:
 
 ```sh
 motif install claude   # or codex, cursor, gemini
-motif serve            # opens the editor for this project
+motif serve            # prints the editor's address; open it in your browser
 ```
 
 Any other agent that can use an MCP server works too: point it at `motif mcp`.
