@@ -1,6 +1,6 @@
 {
   "name": "@motif/desktop",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "type": "module",
   "description": "Motif desktop app: the editor in its own window, one per game project.",
