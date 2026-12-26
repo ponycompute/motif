@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AGENT_NAMES, type AgentName } from "@motif/session";
-import { commandLine, type Launcher, mcpServerEntry } from "./launcher";
-import { skillMarkdown } from "./skill";
+import { type Launcher, mcpServerEntry } from "./launcher";
+import { SKILL_FILES, skillFor } from "./skills";
 
 export {
   commandLine,
@@ -21,7 +21,7 @@ export const CURSOR_WORKSPACE_FOLDER = "${workspaceFolder}";
 
 export interface AgentLocations {
   projectDirectory: string;
-  /** The user's home folder, where Claude Code keeps its user-wide config and skills. */
+  /** The user's home folder, where Claude Code keeps its config, and Claude Code and Codex their skills. */
   homeDirectory: string;
   /** Where Codex keeps its config. Defaults to ~/.codex, or $CODEX_HOME. */
   codexHome: string;
@@ -58,6 +58,25 @@ export function agentConfigFile(
       return path.join(projectDirectory, ".gemini", "settings.json");
     case "codex":
       return path.join(codexHome, "config.toml");
+  }
+}
+
+/**
+ * The folder an agent loads skills from, with the same reach as its config. Codex, Cursor and
+ * Gemini CLI all read .agents/skills, so agents set up in one project share a copy.
+ */
+export function agentSkillsDirectory(
+  agent: AgentName,
+  { projectDirectory, homeDirectory }: AgentLocations,
+): string {
+  switch (agent) {
+    case "claude":
+      return path.join(homeDirectory, ".claude", "skills");
+    case "codex":
+      return path.join(homeDirectory, ".agents", "skills");
+    case "cursor":
+    case "gemini":
+      return path.join(projectDirectory, ".agents", "skills");
   }
 }
 
@@ -199,7 +218,7 @@ async function writeIfDifferent(
 }
 
 /**
- * Connects a coding agent to Motif. Claude Code and Codex get it user-wide, which works for
+ * Connects a coding agent to Motif and gives it Motif's skills. Claude Code and Codex get it user-wide, which works for
  * every project because they start MCP servers in the folder they run in. Cursor and Gemini
  * CLI get it in the project.
  */
@@ -207,18 +226,13 @@ export async function installAgent(
   agent: AgentName,
   options: InstallOptions,
 ): Promise<InstallResult> {
-  const { homeDirectory, launcher } = options;
+  const { launcher } = options;
   const result: InstallResult = { changed: [], unchanged: [], next: "" };
   switch (agent) {
     case "claude":
       await mergeMcpJson(
         agentConfigFile(agent, options),
         entryFor(agent, launcher),
-        result,
-      );
-      await writeIfDifferent(
-        path.join(homeDirectory, ".claude", "skills", "motif", "SKILL.md"),
-        skillMarkdown(commandLine(launcher, "export")),
         result,
       );
       result.next =
@@ -268,6 +282,14 @@ export async function installAgent(
         "Start Codex in any project folder; Motif uses the folder Codex runs in. Then ask for a sprite.";
       break;
     }
+  }
+  const skillsDirectory = agentSkillsDirectory(agent, options);
+  for (const [file, content] of Object.entries(SKILL_FILES)) {
+    await writeIfDifferent(
+      path.join(skillsDirectory, file),
+      skillFor(content, launcher),
+      result,
+    );
   }
   return result;
 }
