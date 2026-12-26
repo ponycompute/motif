@@ -24,7 +24,7 @@ const QUESTIONS = [
   {
     question: "Does it run on Windows or Linux?",
     answer:
-      "The desktop app is for Macs with Apple silicon. Elsewhere, build the motif command from the source and run motif serve: the same editor opens in your browser.",
+      "The desktop app is for Macs with Apple silicon. Elsewhere, install the motif command with npm install -g motif-cli and run motif serve: the same editor opens in your browser.",
   },
 ];
 

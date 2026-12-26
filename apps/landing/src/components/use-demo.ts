@@ -72,6 +72,10 @@ export function useDemo(frame: RefObject<HTMLIFrameElement | null>) {
         return;
       }
       if (data.type === "ready") {
+        // A newly loaded editor is blank, so its demo starts from the beginning.
+        queue.current = [...OPENING];
+        setLines([]);
+        setBusy(false);
         setReady(true);
       } else if (data.type === "call") {
         add({ kind: "call", tool: data.call.tool, text: data.call.detail });

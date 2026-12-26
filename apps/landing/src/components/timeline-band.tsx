@@ -20,6 +20,7 @@ export function TimelineBand({
     >
       <div
         aria-hidden
+        data-nosnippet
         className="flex h-7 overflow-hidden border-b border-[#3a3a3a] text-[#8e8e8e]"
       >
         {Array.from({ length: 72 }, (_, index) => (

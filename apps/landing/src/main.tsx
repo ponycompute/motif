@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { App } from "./app";
 import "./styles.css";
 
@@ -7,8 +7,14 @@ const root = document.getElementById("root");
 if (!root) {
   throw new Error("index.html has no #root element.");
 }
-createRoot(root).render(
+const page = (
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );
+// The built page already has its content (scripts/prerender.ts); the dev server's is empty.
+if (root.hasChildNodes()) {
+  hydrateRoot(root, page);
+} else {
+  createRoot(root).render(page);
+}
