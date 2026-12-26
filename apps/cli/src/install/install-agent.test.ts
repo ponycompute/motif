@@ -7,6 +7,7 @@ import {
   configuredCommand,
   INSTALLED_LAUNCHER,
   installAgent,
+  installedSkills,
   npxLauncher,
 } from "./install-agent";
 import { SKILL_FILES } from "./skills";
@@ -225,4 +226,17 @@ test("cursor and gemini share one copy of the skills in the project", () =>
     ]);
     const gemini = await installAgent("gemini", options(project, codexHome));
     expect(gemini.unchanged).toEqual(skills);
+  }));
+
+test("installedSkills tells missing, current and outdated skills apart", () =>
+  withDirectories(async (project, codexHome) => {
+    const install = options(project, codexHome);
+    expect(await installedSkills("claude", install)).toBe("missing");
+    await installAgent("claude", install);
+    expect(await installedSkills("claude", install)).toBe("current");
+    await writeFile(
+      path.join(install.homeDirectory, ".claude/skills/motif/SKILL.md"),
+      "an older version",
+    );
+    expect(await installedSkills("claude", install)).toBe("outdated");
   }));

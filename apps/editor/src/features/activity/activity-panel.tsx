@@ -6,6 +6,8 @@ import { AgentIcon } from "./agent-icon";
 interface ActivityPanelProps {
   history: TransactionSummary[];
   onRevert(transactionId: string): void;
+  /** Opens the agent settings; left out where there is no project to connect one to. */
+  onConnectAgent?(): void;
   /** A panel switcher shown in place of the title. */
   tabs?: ReactNode;
 }
@@ -28,7 +30,12 @@ function describe(entry: TransactionSummary): string {
 }
 
 /** Everything that happened to the document, newest first, with who did it. */
-export function ActivityPanel({ history, onRevert, tabs }: ActivityPanelProps) {
+export function ActivityPanel({
+  history,
+  onRevert,
+  onConnectAgent,
+  tabs,
+}: ActivityPanelProps) {
   const edits = history.filter((entry) => entry.kind === "edit").reverse();
   const agentEdits = edits.filter(
     (entry) => entry.actor.kind === "agent",
@@ -52,6 +59,15 @@ export function ActivityPanel({ history, onRevert, tabs }: ActivityPanelProps) {
             something. Its edits show up here as it makes them, and you can
             revert any one of them.
           </p>
+          {onConnectAgent && (
+            <button
+              type="button"
+              className="small-button"
+              onClick={onConnectAgent}
+            >
+              Connect an agent
+            </button>
+          )}
         </div>
       ) : (
         <ol className="entries">

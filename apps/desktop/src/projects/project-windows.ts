@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { CommandInstaller } from "@motif/cli/ensure-command";
 import { BrowserWindow, nativeTheme, shell, type WebContents } from "electron";
 import { navigationAction } from "../window/navigation";
 import {
@@ -19,6 +20,7 @@ export interface ProjectWindow {
 export interface ProjectWindowsOptions {
   editorDirectory: string;
   settingsFile?: string;
+  installCommand?: CommandInstaller;
   /** How often a daemon kept running for agents checks whether they are done. Defaults to a minute. */
   idleCheckMs?: number;
   /** False in smoke-test mode: windows load but never appear. */
@@ -101,6 +103,7 @@ export function createProjectWindows(
         projectDirectory,
         editorDirectory: options.editorDirectory,
         settingsFile: options.settingsFile,
+        installCommand: options.installCommand,
         log: options.log,
       }));
     const window = new BrowserWindow({

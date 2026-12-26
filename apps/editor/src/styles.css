@@ -1864,6 +1864,28 @@ button:disabled {
   font-size: 11px;
 }
 
+.agent-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.agent-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.agent-part.ready {
+  color: var(--human);
+}
+
+.callout.command-missing {
+  align-items: center;
+}
+
 .agent-result {
   margin-top: 4px;
   color: var(--human);
@@ -1884,7 +1906,8 @@ button:disabled {
   color: var(--human);
 }
 
-.status-chip.different {
+.status-chip.different,
+.status-chip.outdated {
   background: rgb(246 215 67 / 12%);
   color: #f6d743;
 }

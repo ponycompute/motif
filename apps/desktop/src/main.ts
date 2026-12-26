@@ -3,10 +3,13 @@ import { stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { CommandInstaller } from "@motif/cli/ensure-command";
 import type { AgentName } from "@motif/cli/install";
 import { INSTALLED_LAUNCHER } from "@motif/cli/install";
+import { loginShellEnv } from "@motif/cli/login-shell-env";
 import { app, type BrowserWindow, clipboard, dialog } from "electron";
 import { connectAgent } from "./agents/connect-agent";
+import { installCommand } from "./agents/install-command";
 import { AGENT_LABELS, mcpCommand } from "./agents/install-summary";
 import { setAppMenu } from "./menu/app-menu";
 import {
@@ -43,6 +46,25 @@ function findEditorDirectory(): string {
 /** Beside the app's other data, where the CLI's daemons look for it too on macOS. */
 const settingsFile = (): string =>
   path.join(app.getPath("userData"), "settings.json");
+
+/** Links the motif command in the app into the PATH. Only a packaged app on macOS has one. */
+function commandInstaller(): CommandInstaller | undefined {
+  if (!app.isPackaged || process.platform !== "darwin") {
+    return undefined;
+  }
+  let installing: Promise<string> | null = null;
+  return () => {
+    // Two windows asking at once share one password prompt.
+    installing ??= installCommand({
+      resourcesPath: process.resourcesPath,
+      homeDirectory: homedir(),
+      shellPath: async () => (await loginShellEnv()).PATH ?? "",
+    }).finally(() => {
+      installing = null;
+    });
+    return installing;
+  };
+}
 
 /** The editor page opens its settings when it sees this event. */
 const OPEN_SETTINGS_SCRIPT =
@@ -140,9 +162,11 @@ function runSmoke(smoke: SmokeOptions): void {
 
 /** The normal app, once Electron is ready. */
 async function startApp(): Promise<void> {
+  const installMotifCommand = commandInstaller();
   const windows = createProjectWindows({
     editorDirectory: findEditorDirectory(),
     settingsFile: settingsFile(),
+    installCommand: installMotifCommand,
     showWindows: true,
     log,
   });
@@ -258,6 +282,7 @@ async function startApp(): Promise<void> {
           agent,
           project?.projectDirectory ?? homedir(),
           project?.window,
+          installMotifCommand,
         );
       } catch (error) {
         showError(`Motif could not connect ${AGENT_LABELS[agent]}`, error);
@@ -273,7 +298,12 @@ async function startApp(): Promise<void> {
       return;
     }
     try {
-      await connectAgent(agent, project.projectDirectory, project.window);
+      await connectAgent(
+        agent,
+        project.projectDirectory,
+        project.window,
+        installMotifCommand,
+      );
     } catch (error) {
       showError(`Motif could not connect ${AGENT_LABELS[agent]}`, error);
     }

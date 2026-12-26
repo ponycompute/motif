@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AGENT_NAMES, type AgentName } from "@motif/session";
+import { AGENT_NAMES, type AgentName, type SkillsState } from "@motif/session";
 import { type Launcher, mcpServerEntry } from "./launcher";
 import { SKILL_FILES, skillFor } from "./skills";
 
@@ -159,6 +159,26 @@ export async function configuredCommand(
   } catch {
     return null;
   }
+}
+
+/** Whether an agent has Motif's skills, as connecting it now would write them. */
+export async function installedSkills(
+  agent: AgentName,
+  { launcher, ...locations }: InstallOptions,
+): Promise<SkillsState> {
+  const directory = agentSkillsDirectory(agent, locations);
+  const files = await Promise.all(
+    Object.entries(SKILL_FILES).map(async ([file, content]) => ({
+      wanted: skillFor(content, launcher),
+      found: await readText(path.join(directory, file)),
+    })),
+  );
+  if (files.every(({ found }) => found === null)) {
+    return "missing";
+  }
+  return files.every(({ found, wanted }) => found === wanted)
+    ? "current"
+    : "outdated";
 }
 
 async function readText(file: string): Promise<string | null> {

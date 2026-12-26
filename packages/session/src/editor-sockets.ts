@@ -55,6 +55,8 @@ export interface EditorContext {
   settings: SettingsStore;
   agentStatus(): Promise<AgentStatusReport>;
   connectAgent(agent: AgentName): Promise<InstallOutcome>;
+  /** Puts the `motif` command on the user's PATH; left out where this daemon cannot. */
+  installCommand?(): Promise<unknown>;
   /** Writes the remembered exports of the current document; one line per export. */
   runExports(): Promise<string[]>;
   revealProject(): void;
@@ -246,6 +248,17 @@ export function createEditorSockets(
                 status: await context.agentStatus(),
               });
             }),
+          );
+          return;
+        case "install_command":
+          later(
+            socket,
+            Promise.resolve(context.installCommand?.()).then(async () =>
+              send(socket, {
+                type: "agent_status",
+                status: await context.agentStatus(),
+              }),
+            ),
           );
           return;
         case "run_exports":

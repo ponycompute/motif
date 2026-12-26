@@ -31,6 +31,8 @@ interface SettingsDialogProps {
   client: DocumentClient;
   state: DocumentState;
   sprite: Sprite;
+  /** The tab to open on, instead of the one shown last time. */
+  openTab?: Tab;
   onClose(): void;
   onChangeSize(): void;
 }
@@ -40,10 +42,11 @@ export function SettingsDialog({
   client,
   state,
   sprite,
+  openTab,
   onClose,
   onChangeSize,
 }: SettingsDialogProps) {
-  const [tab, setTab] = useState<Tab>(lastTab);
+  const [tab, setTab] = useState<Tab>(openTab ?? lastTab);
   const choose = (next: Tab): void => {
     lastTab = next;
     setTab(next);

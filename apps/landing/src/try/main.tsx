@@ -48,10 +48,12 @@ const context: EditorContext = {
             : `${PROJECT}/${agent === "cursor" ? ".cursor/mcp.json" : ".gemini/settings.json"}`,
       command: null,
       expected: "motif mcp",
+      skills: "missing" as const,
     })),
     mcpCommand: "motif mcp",
     usesMotifCommand: false,
     motifCommand: null,
+    canInstallCommand: false,
   }),
   connectAgent: async () => {
     throw new MotifError("invalid_argument", IN_BROWSER);

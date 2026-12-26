@@ -37,6 +37,7 @@ export {
   MAX_OPEN_FILE_BYTES,
   type ServerMessage,
   type SheetSlicing,
+  type SkillsState,
   summarizeTransaction,
   type TransactionSummary,
   toWirePatches,

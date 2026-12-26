@@ -1,4 +1,5 @@
 import { findDaemon } from "@motif/cli/daemon";
+import type { CommandInstaller } from "@motif/cli/ensure-command";
 import { INSTALLED_LAUNCHER } from "@motif/cli/install";
 import { createProjectFiles } from "@motif/cli/project-files";
 import { serve } from "@motif/cli/serve";
@@ -20,6 +21,8 @@ export interface ConnectOptions {
   port?: number;
   /** The user's settings file, shared with daemons the CLI starts. */
   settingsFile?: string;
+  /** Installs the app's motif command; left out when this copy of the app has none. */
+  installCommand?: CommandInstaller;
   log: (message: string) => void;
 }
 

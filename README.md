@@ -12,9 +12,13 @@ A pixel-art and sprite-animation editor built for you and your coding agent toge
 
 Your agent (Claude Code, Codex, Cursor, Gemini CLI) draws, animates and exports sprites through MCP. You watch the same canvas live in your browser, paint over it, and undo any of its steps. Everything stays on your machine, in your game's repository.
 
+## Start in one click
+
+In the Motif app, open **Settings → Agents** and press **Connect** next to your agent. That sets up all it needs: the `motif` command, its MCP config and Motif's skills. The command comes with the app, so it needs no Node.js and updates when the app does. macOS asks for your password only when your PATH has no folder of your own to put it in.
+
 ## Start in one line
 
-Run this in your game project:
+Without the app, run this in your game project:
 
 | Agent       | Command                        |
 | ----------- | ------------------------------ |
@@ -68,7 +72,7 @@ Every command takes `--project <dir>` (or `MOTIF_PROJECT`). The default is the c
 
 ## Requirements
 
-Node.js 20 or newer. The editor runs in any modern browser at `http://127.0.0.1`. It only listens on your machine and needs a per-session token.
+Node.js 20 or newer, except for the `motif` command the Mac app installs, which brings its own. The editor runs in any modern browser at `http://127.0.0.1`. It only listens on your machine and needs a per-session token.
 
 ## License
 

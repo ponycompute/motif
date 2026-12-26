@@ -82,6 +82,8 @@ export interface DocumentState {
     unchanged: string[];
     next: string;
   } | null;
+  /** What this editor asked the daemon to set up and has no answer to yet. */
+  installing: AgentName | "command" | null;
   /** Lines from the last export run from this editor. */
   exported: string[] | null;
 }
@@ -120,6 +122,8 @@ export interface DocumentClient {
   updateSettings(patch: SettingsPatch): void;
   requestAgentStatus(): void;
   connectAgent(agent: AgentName): void;
+  /** Puts the `motif` command on the user's PATH; for daemons that can. */
+  installCommand(): void;
   runExports(): void;
   revealProject(): void;
   /** Starts a chat with the agent, ending any other one. */
@@ -171,6 +175,7 @@ export function createDocumentClient(dependencies: {
     chat: EMPTY_CHAT,
     agentStatus: null,
     agentConnected: null,
+    installing: null,
     exported: null,
   };
   const listeners = new Set<() => void>();
@@ -263,7 +268,10 @@ export function createDocumentClient(dependencies: {
         });
         return;
       case "agent_status":
-        update({ agentStatus: message.status });
+        update({
+          agentStatus: message.status,
+          installing: state.installing === "command" ? null : state.installing,
+        });
         return;
       case "agent_connected":
         update({
@@ -273,6 +281,7 @@ export function createDocumentClient(dependencies: {
             unchanged: message.unchanged,
             next: message.next,
           },
+          installing: null,
           lastError: null,
         });
         return;
@@ -293,6 +302,11 @@ export function createDocumentClient(dependencies: {
           pending: withoutPending(message.clientRef),
           lastError: message.message,
         });
+        if (state.installing && !message.clientRef) {
+          update({ installing: null });
+          // It may have got part of the way, such as the command but not the config.
+          send({ type: "agent_status" });
+        }
         return;
     }
   };
@@ -311,7 +325,7 @@ export function createDocumentClient(dependencies: {
       receive(JSON.parse(String(event.data)) as ServerMessage);
     opened.onclose = () => {
       socket = null;
-      update({ status: "closed", pending: [] });
+      update({ status: "closed", pending: [], installing: null });
       setTimeout(connect, RECONNECT_DELAY_MS);
     };
   };
@@ -404,8 +418,14 @@ export function createDocumentClient(dependencies: {
     },
     requestAgentStatus: () => void send({ type: "agent_status" }),
     connectAgent(agent) {
-      update({ agentConnected: null });
-      send({ type: "connect_agent", agent });
+      if (send({ type: "connect_agent", agent })) {
+        update({ agentConnected: null, installing: agent, lastError: null });
+      }
+    },
+    installCommand() {
+      if (send({ type: "install_command" })) {
+        update({ installing: "command", lastError: null });
+      }
     },
     runExports() {
       update({ exported: null });
