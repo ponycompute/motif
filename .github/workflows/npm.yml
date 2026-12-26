@@ -1,0 +1,46 @@
+# Publishes the motif-cli npm package when a GitHub Release is published, so it goes out together
+# with the Mac app and under the same version. npm trusts this repository and this file name
+# (trusted publishing), so there is no token. One-time setup: docs/releasing.md.
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  # Lets npm verify that the publish comes from this workflow.
+  id-token: write
+
+jobs:
+  npm:
+    name: motif-cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The Electron binary is only needed to run or pack the desktop app.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      # Trusted publishing needs npm 11.5.1 or newer, which Node 24 comes with.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+
+      - name: Check the packed command runs and matches the tag
+        run: |
+          npm pack ./apps/cli/dist --pack-destination "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/try" "$RUNNER_TEMP"/motif-cli-*.tgz
+          version=$("$RUNNER_TEMP/try/node_modules/.bin/motif" --version 2>&1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the package version $version."
+            exit 1
+          fi
+
+      - run: npm publish ./apps/cli/dist

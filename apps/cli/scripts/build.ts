@@ -1,7 +1,8 @@
 /**
  * Builds the publishable npm package in apps/cli/dist: one Node bundle with no dependencies,
  * the built editor beside it, and a package.json, README and LICENSE for npm.
- * Run after the editor is built (the root `bun run build` does both).
+ * Run after the editor is built (the root `bun run build` does both). The version is the
+ * desktop app's: both are released together, under one tag.
  */
 import { chmod, cp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -12,8 +13,11 @@ const editorBuild = path.resolve(cliDirectory, "../editor/dist");
 
 const manifest = JSON.parse(
   await readFile(path.join(cliDirectory, "package.json"), "utf8"),
-) as { version: string; motif: { packageName: string } };
+) as { motif: { packageName: string } };
 const packageName = manifest.motif.packageName;
+const { version } = JSON.parse(
+  await readFile(path.resolve(cliDirectory, "../desktop/package.json"), "utf8"),
+) as { version: string };
 
 await rm(distDirectory, { recursive: true, force: true });
 const result = await Bun.build({
@@ -24,7 +28,7 @@ const result = await Bun.build({
   banner: "#!/usr/bin/env node",
   define: {
     MOTIF_PACKAGE_NAME: JSON.stringify(packageName),
-    MOTIF_VERSION: JSON.stringify(manifest.version),
+    MOTIF_VERSION: JSON.stringify(version),
   },
 });
 if (!result.success) {
@@ -51,7 +55,7 @@ await writeFile(
   `${JSON.stringify(
     {
       name: packageName,
-      version: manifest.version,
+      version,
       description:
         "Pixel-art and sprite-animation editor for you and your coding agent, over MCP.",
       type: "module",
@@ -66,6 +70,14 @@ await writeFile(
         "gamedev",
         "aseprite",
       ],
+      homepage: "https://motif.dievas.ai",
+      // npm's trusted publishing refuses a package whose repository is not the one publishing it.
+      repository: {
+        type: "git",
+        url: "git+https://github.com/ponycompute/motif.git",
+        directory: "apps/cli",
+      },
+      bugs: "https://github.com/ponycompute/motif/issues",
       license: "MIT",
     },
     null,
@@ -81,4 +93,4 @@ await writeFile(
   path.join(distDirectory, "README.md"),
   readme.replaceAll("motif-cli", packageName),
 );
-console.log(`Built ${packageName}@${manifest.version} in ${distDirectory}`);
+console.log(`Built ${packageName}@${version} in ${distDirectory}`);

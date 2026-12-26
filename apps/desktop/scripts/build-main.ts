@@ -11,7 +11,10 @@ const desktopDirectory = path.resolve(import.meta.dir, "..");
 // The agent config the app writes names the published CLI package, as the CLI's own build does.
 const cliManifest = JSON.parse(
   await readFile(path.resolve(desktopDirectory, "../cli/package.json"), "utf8"),
-) as { version: string; motif: { packageName: string } };
+) as { motif: { packageName: string } };
+const { version } = JSON.parse(
+  await readFile(path.join(desktopDirectory, "package.json"), "utf8"),
+) as { version: string };
 
 async function bundle(entrypoint: string, outdir: string): Promise<void> {
   await rm(outdir, { recursive: true, force: true });
@@ -24,7 +27,7 @@ async function bundle(entrypoint: string, outdir: string): Promise<void> {
     external: ["electron"],
     define: {
       MOTIF_PACKAGE_NAME: JSON.stringify(cliManifest.motif.packageName),
-      MOTIF_VERSION: JSON.stringify(cliManifest.version),
+      MOTIF_VERSION: JSON.stringify(version),
     },
   });
   if (!result.success) {
