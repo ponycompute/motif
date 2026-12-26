@@ -29,6 +29,16 @@ Coding agents can write your game, but they draw blind. Motif gives them a canva
 - **You work on the same canvas, live.** Every edit has a name and an author. Revert one of the agent's steps and keep what you painted after it.
 - **It stays in your repo.** Everything runs on your machine, with no account. Documents are plain JSON in `.motif/`, next to your game.
 
+## Why not just generate the image?
+
+Generated sprites look good until you zoom in, or ask for one small change. We gave the same brief to ChatGPT's image model and to Claude drawing in Motif.
+
+<img src=".github/assets/compare.png" alt="A knight from ChatGPT has 30,507 colours and uneven blocks, and recolouring its plume changed 34% of the rest. The knight Claude drew in Motif has 12 colours, and recolouring its plume changed only the plume." />
+
+<img src=".github/assets/compare-idle.gif" alt="The two four-frame idle animations side by side. ChatGPT's helmet is redrawn between frames; the one from Motif moves by exactly one pixel." />
+
+If you prefer the generated look, start there: Motif can [restore the image to real pixels](skills/motif-restore/SKILL.md), and you carry on from that.
+
 ## Quick start
 
 ### Mac app (Apple silicon)
