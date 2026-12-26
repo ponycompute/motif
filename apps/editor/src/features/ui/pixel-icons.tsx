@@ -1,4 +1,5 @@
-import type { SVGProps } from "react";
+import { type SVGProps, useSyncExternalStore } from "react";
+import { deviceScale, watchDeviceScale } from "./device-scale";
 import { PIXEL_ICONS, type PixelIconName } from "./pixel-bitmaps";
 
 const GRID = 12;
@@ -28,8 +29,9 @@ const PATHS = new Map(
 );
 
 /**
- * Draws one icon, scaled by a whole number and centred on whole pixels so its edges never
- * fall between screen pixels: a 16 px box shows it at 12 px, a 24 px box at 24 px.
+ * Draws one icon, its pixels a whole number of screen pixels wide and centred on them, so
+ * edges never blur. An 18 px box shows it at 18 px on a Retina screen and at 12 px on a
+ * standard one; a 24 px box shows it at 24 px on both.
  * Icons are decoration: the button or text beside them carries the name.
  */
 function Glyph({
@@ -37,9 +39,12 @@ function Glyph({
   size = 16,
   ...props
 }: PixelIconProps & { name: PixelIconName }) {
-  const scale = Math.max(1, Math.floor(size / GRID));
-  const view = size / scale;
-  const offset = Math.floor((view - GRID) / 2);
+  const density = useSyncExternalStore(watchDeviceScale, deviceScale);
+  // Everything below counts in screen pixels until it is divided by the icon's pixel size.
+  const box = size * density;
+  const pixel = Math.max(1, Math.floor(box / GRID));
+  const view = box / pixel;
+  const offset = Math.floor((box - GRID * pixel) / 2) / pixel;
   return (
     <svg
       aria-hidden="true"

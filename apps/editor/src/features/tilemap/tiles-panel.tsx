@@ -52,7 +52,6 @@ export function TilesPanel({
         <IconButton
           icon={Plus}
           label="New empty tile"
-          size={14}
           className="compact"
           onClick={() => {
             client.submit(`Add tile to ${tileset.name}`, [
@@ -109,14 +108,12 @@ export function TilesPanel({
           <IconButton
             icon={FlipHorizontal2}
             label="Place flipped left to right"
-            size={14}
             className="compact"
             onClick={() => onOrient(flipShownX(shown))}
           />
           <IconButton
             icon={FlipVertical2}
             label="Place flipped top to bottom"
-            size={14}
             className="compact"
             onClick={() => onOrient(flipShownY(shown))}
           />
@@ -127,7 +124,6 @@ export function TilesPanel({
                 ? "Place turned a quarter clockwise"
                 : "Only square tiles can be turned"
             }
-            size={14}
             className="compact"
             disabled={!square}
             onClick={() => onOrient(turnShown(shown))}

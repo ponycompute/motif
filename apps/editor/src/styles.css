@@ -135,7 +135,7 @@ button:disabled {
   place-items: center;
   width: 28px;
   height: 28px;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .icon-button.compact {
@@ -145,7 +145,6 @@ button:disabled {
 
 .icon-button:not(:disabled):hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .icon-button[aria-pressed="true"] {
@@ -383,12 +382,11 @@ button:disabled {
   place-items: center;
   width: 34px;
   height: 34px;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .tool:hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .tool[aria-pressed="true"] {

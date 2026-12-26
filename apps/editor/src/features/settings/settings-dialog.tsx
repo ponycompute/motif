@@ -66,7 +66,7 @@ export function SettingsDialog({
               aria-current={tab === id ? "page" : undefined}
               onClick={() => choose(id)}
             >
-              <Icon size={15} aria-hidden />
+              <Icon size={18} aria-hidden />
               {label}
             </button>
           ))}
@@ -80,7 +80,7 @@ export function SettingsDialog({
               aria-label="Close settings"
               onClick={onClose}
             >
-              <X size={16} aria-hidden />
+              <X size={18} aria-hidden />
             </button>
           </header>
           {state.lastError && (
