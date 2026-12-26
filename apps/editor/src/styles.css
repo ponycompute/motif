@@ -961,8 +961,8 @@ button:disabled {
 }
 
 /* The row above already says who made them, which leaves room for the labels. */
-.task-edits .avatar,
-.task-edits .actor {
+.task-edits .entry .avatar,
+.task-edits .entry .actor {
   display: none;
 }
 
