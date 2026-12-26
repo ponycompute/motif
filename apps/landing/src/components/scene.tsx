@@ -6,30 +6,18 @@ import {
   HOP,
   SCENE_SLIMES,
 } from "../art/scene";
+import { useMediaQuery } from "./use-media-query";
 import { useTicks } from "./use-ticks";
 
 /** CSS pixels per art pixel. */
 const SCALE = 4;
-
-const useNight = (): boolean => {
-  const [night, setNight] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => setNight(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return night;
-};
 
 /** The pixel landscape, filling its positioned parent. Day in light mode, night in dark. */
 export function Scene() {
   const ref = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [backdrop, setBackdrop] = useState<ImageData | null>(null);
-  const night = useNight();
+  const night = useMediaQuery("(prefers-color-scheme: dark)");
   const ticks = useTicks(ref, 110);
 
   useEffect(() => {
@@ -48,7 +36,7 @@ export function Scene() {
   }, []);
 
   useEffect(() => {
-    if (size.width > 0 && size.height > 0) {
+    if (size.width > 0 && size.height > 0 && night !== null) {
       setBackdrop(drawScene(size.width, size.height, night));
     }
   }, [size, night]);

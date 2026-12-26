@@ -1,5 +1,7 @@
 /** Everything on the page that depends on how Motif is released. */
 
+export const SITE_URL = "https://motif.dievas.ai/";
+
 export const REPOSITORY_URL = "https://github.com/ponycompute/motif";
 
 /** The newest published release's signed .dmg, under the name the release workflow gives it on every release. */

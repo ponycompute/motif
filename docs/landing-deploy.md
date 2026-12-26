@@ -17,3 +17,9 @@ In the Cloudflare dashboard, under **Workers & Pages → motif-landing → Setti
 ## By hand
 
 `bun run --cwd apps/landing deploy` builds and deploys from your machine, after `bunx wrangler login`.
+
+## Search engines
+
+The build writes the page's content into `dist/index.html` (`apps/landing/scripts/prerender.ts`), and the page's script takes over from there. Components therefore also run without a browser: read `window` and the like in effects, and use `useMediaQuery` for anything that depends on the screen.
+
+`public/robots.txt` and `public/sitemap.xml` are written by hand. Add a page to the sitemap when the website gets one. `/try/` is left out on purpose: it is only the editor inside the page, and asks not to be indexed.
