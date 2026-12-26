@@ -178,13 +178,17 @@ button:disabled {
     "rail canvas side" 1fr
     "rail timeline side" auto
     "status status status" 26px
-    / 48px 1fr 288px;
+    / 48px minmax(240px, 1fr) 288px;
   height: 100vh;
+  /* Hidden would still let the browser scroll the whole editor to a focused button. */
+  overflow: clip;
   background: var(--desk-a);
 }
 
 .topbar {
   grid-area: top;
+  container: topbar / inline-size;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -229,7 +233,7 @@ button:disabled {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  min-width: 0;
+  min-width: 112px;
   margin-bottom: -1px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -245,6 +249,8 @@ button:disabled {
   border-radius: 5px 5px 0 0;
   background: var(--surface-3);
   color: var(--muted);
+  /* The + button stays over the strip's right end, so tabs stop short of it. */
+  scroll-margin-right: 30px;
 }
 
 .document-tab.active {
@@ -281,8 +287,12 @@ button:disabled {
 }
 
 .document-tab-new {
+  position: sticky;
+  right: 0;
+  z-index: 1;
   align-self: center;
-  margin: 0 4px;
+  width: 28px;
+  background: var(--surface);
 }
 
 .document-tab-close:hover,
@@ -310,6 +320,7 @@ button:disabled {
 }
 
 .sprite-size {
+  flex: none;
   padding: 2px 6px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -321,6 +332,7 @@ button:disabled {
 }
 
 .color-mode {
+  flex: none;
   height: 24px;
   padding: 0 4px;
   color: var(--muted);
@@ -340,6 +352,7 @@ button:disabled {
 }
 
 .connection {
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -364,6 +377,87 @@ button:disabled {
 
 .connection.closed .dot {
   background: var(--danger);
+}
+
+.tile-mode-icon {
+  display: none;
+}
+
+/* A narrower window drops words first, then what a key or another button also does. */
+@container topbar (max-width: 1240px) {
+  .project-name,
+  .title-separator {
+    display: none;
+  }
+}
+
+@container topbar (max-width: 1080px) {
+  .brand strong,
+  .text-button-label,
+  .connection-label {
+    display: none;
+  }
+
+  .text-button {
+    padding: 0 3px;
+  }
+
+  .connection {
+    padding: 8px;
+  }
+
+  /* The list becomes an icon with the select over it, unseen but still clickable. */
+  .tile-mode-field {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+  }
+
+  .tile-mode-field:hover {
+    background: var(--surface-3);
+  }
+
+  .tile-mode-field.on {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .tile-mode-field:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .tile-mode-icon {
+    display: block;
+  }
+
+  .tile-mode-field .tile-mode {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
+@container topbar (max-width: 800px) {
+  .brand,
+  .sprite-size,
+  .zoom-step,
+  .group .divider {
+    display: none;
+  }
+
+  .document-title {
+    gap: 0;
+  }
+
+  .document-tabs {
+    min-width: 96px;
+  }
 }
 
 /* Tool rail */
@@ -393,6 +487,25 @@ button:disabled {
 .tool[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* Too short for one column of tools and the colours under it. */
+@media (max-height: 640px) {
+  .app {
+    grid-template-columns: 80px minmax(240px, 1fr) 288px;
+  }
+
+  .tool-rail {
+    display: grid;
+    grid-template-columns: 34px 34px;
+    align-content: start;
+    justify-content: center;
+  }
+
+  .rail-colors {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
 }
 
 .rail-colors {
@@ -683,11 +796,14 @@ button:disabled {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--surface);
   border-left: 1px solid var(--ink);
 }
 
 .panel {
+  flex: none;
   padding: 0 10px 10px;
   border-bottom: 1px solid var(--ink);
 }
@@ -750,6 +866,12 @@ button:disabled {
   );
   background-size: 12px 12px;
   overflow: hidden;
+}
+
+@media (max-height: 760px) {
+  .preview-stage {
+    height: 96px;
+  }
 }
 
 .preview-stage canvas {
@@ -826,8 +948,9 @@ button:disabled {
   cursor: pointer;
 }
 
+/* Fills what the panels above leave; when that is too little, the sidebar scrolls. */
 .activity {
-  flex: 1;
+  flex: 1 0 200px;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1009,6 +1132,7 @@ button:disabled {
   min-width: 0;
   background: var(--surface);
   border-top: 1px solid var(--ink);
+  container: timeline / inline-size;
 }
 
 .timeline-bar {
@@ -1042,7 +1166,7 @@ button:disabled {
 }
 
 .timeline-scroll {
-  max-height: 176px;
+  max-height: clamp(144px, 28vh, 480px);
   overflow: auto;
 }
 
@@ -1051,6 +1175,16 @@ button:disabled {
   grid-auto-rows: var(--cel-size);
   width: max-content;
   min-width: 100%;
+}
+
+@container timeline (max-width: 600px) {
+  .timeline-grid {
+    --layer-column: 224px;
+  }
+
+  .layers-head > span:first-child {
+    display: none;
+  }
 }
 
 .layers-head {
@@ -2147,7 +2281,7 @@ kbd {
 
 /* Agent chat */
 .chat {
-  flex: 1;
+  flex: 1 0 400px;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2300,6 +2434,9 @@ kbd {
 }
 
 .chat-question {
+  flex: none;
+  max-height: 200px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2367,13 +2504,56 @@ kbd {
   min-width: 0;
   padding: 0 8px;
   overflow-x: auto;
+  scrollbar-width: none;
   white-space: nowrap;
   background: var(--surface);
   border-bottom: 1px solid var(--ink);
   color: var(--muted);
 }
 
+/* These bars hide their scroll bar, so a faded edge says there is more that way. */
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fade-edges {
+  from {
+    --fade-left: 0px;
+    --fade-right: 32px;
+  }
+  10%,
+  90% {
+    --fade-left: 32px;
+    --fade-right: 32px;
+  }
+  to {
+    --fade-left: 32px;
+    --fade-right: 0px;
+  }
+}
+
+.tool-options,
+.timeline-bar {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-left) calc(100% - var(--fade-right)),
+    transparent
+  );
+  animation: fade-edges linear;
+  animation-timeline: scroll(self inline);
+}
+
 .option-group {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;

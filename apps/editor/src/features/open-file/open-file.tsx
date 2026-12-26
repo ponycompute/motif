@@ -107,11 +107,12 @@ export function OpenFileButton({ opener }: { opener: FileOpener }) {
       <button
         type="button"
         className="text-button"
+        aria-label="Open…"
         onClick={() => input.current?.click()}
         title="Open an Aseprite (.aseprite, .ase) or Pixelorama (.pxo) file, a PNG image or sprite sheet, or a GIF or animated PNG. Pick a sheet together with its .json to use its frame data. You can also drop files on the window."
       >
         <FolderOpen size={24} aria-hidden />
-        Open…
+        <span className="text-button-label">Open…</span>
       </button>
       <input
         ref={input}

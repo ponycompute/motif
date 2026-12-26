@@ -96,6 +96,7 @@ import { isSelectTool, type Tool, toolForKey } from "./features/tools/tools";
 import { IconButton } from "./features/ui/icon-button";
 import {
   FilePlus,
+  Grid2x2,
   Grid3x3,
   Maximize,
   Redo2,
@@ -878,11 +879,12 @@ export function App({
           <button
             type="button"
             className="text-button"
+            aria-label="New…"
             title="Start a new, empty sprite"
             onClick={() => setDialog("new")}
           >
             <FilePlus size={24} aria-hidden />
-            New…
+            <span className="text-button-label">New…</span>
           </button>
           <OpenFileButton opener={opener} />
           <span className="divider" />
@@ -977,21 +979,31 @@ export function App({
               })
             }
           />
-          <select
-            className="option-select tile-mode"
-            value={tileMode}
-            aria-label="Tile mode"
-            title="Tile mode: repeat the sprite around the canvas to check a seamless pattern. Drawing wraps around the edges."
-            onChange={(event) => setTileMode(event.target.value as TileMode)}
+          <span
+            className={
+              tileMode === "none" ? "tile-mode-field" : "tile-mode-field on"
+            }
           >
-            <option value="none">No tiling</option>
-            <option value="both">Tile both ways</option>
-            <option value="x">Tile across</option>
-            <option value="y">Tile down</option>
-          </select>
+            <span className="tile-mode-icon" aria-hidden>
+              <Grid2x2 size={24} />
+            </span>
+            <select
+              className="option-select tile-mode"
+              value={tileMode}
+              aria-label="Tile mode"
+              title="Tile mode: repeat the sprite around the canvas to check a seamless pattern. Drawing wraps around the edges."
+              onChange={(event) => setTileMode(event.target.value as TileMode)}
+            >
+              <option value="none">No tiling</option>
+              <option value="both">Tile both ways</option>
+              <option value="x">Tile across</option>
+              <option value="y">Tile down</option>
+            </select>
+          </span>
           <span className="divider" />
           <IconButton
             icon={ZoomOut}
+            className="zoom-step"
             label="Zoom out"
             shortcut="−"
             onClick={() => viewport.zoom(-1)}
@@ -1006,6 +1018,7 @@ export function App({
           </button>
           <IconButton
             icon={ZoomIn}
+            className="zoom-step"
             label="Zoom in"
             shortcut="+"
             onClick={() => viewport.zoom(1)}
@@ -1029,11 +1042,13 @@ export function App({
           title={STATUS_TEXT[state.status]}
         >
           <span className="dot" aria-hidden />
-          {state.status === "open"
-            ? "Live"
-            : state.status === "connecting"
-              ? "Connecting"
-              : "Offline"}
+          <span className="connection-label">
+            {state.status === "open"
+              ? "Live"
+              : state.status === "connecting"
+                ? "Connecting"
+                : "Offline"}
+          </span>
         </span>
       </header>
 
