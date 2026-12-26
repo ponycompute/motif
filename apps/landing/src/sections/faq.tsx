@@ -1,11 +1,15 @@
-import { Plus } from "lucide-react";
-import { Reveal } from "../components/reveal";
+import { Plus } from "@motif/editor/pixel-icons";
 
 const QUESTIONS = [
   {
     question: "Which agents work with Motif?",
     answer:
-      "Any agent that can use an MCP server. One install command sets up Claude Code, Codex, Cursor or Gemini CLI; for anything else, point it at motif mcp.",
+      "Any agent that can use an MCP server. One command sets up Claude Code, Codex, Cursor or Gemini CLI; for anything else, point it at motif mcp.",
+  },
+  {
+    question: "Can I use it without an agent?",
+    answer:
+      "Yes. It is a complete sprite editor: brushes, gradients, selections, layers and groups, a timeline with onion skin and tags, tilemaps and exports. An agent is one more pair of hands.",
   },
   {
     question: "Does my agent have to be good at art?",
@@ -13,53 +17,40 @@ const QUESTIONS = [
       "It helps to describe the style you want. Motif shows the agent enlarged screenshots, contact sheets and an analysis of its frames, so it can see its mistakes and fix them.",
   },
   {
-    question: "Can I draw by hand too?",
+    question: "Can I move between Motif and Aseprite?",
     answer:
-      "Yes. Pencil, fill, line, rectangle, eyedropper, layers, onion skin and a timeline. Your strokes and the agent's share one history.",
+      "Yes. Motif opens .aseprite files and exports them with every layer, group, frame, tag, slice and tilemap, so you can carry on in either.",
   },
   {
-    question: "What does it export?",
+    question: "Does it run on Windows or Linux?",
     answer:
-      "PNG frames, sprite sheets with a JSON of frames, durations and tags in Aseprite's layout, and looping GIFs. Exports you keep re-run with motif export.",
-  },
-  {
-    question: "Where is my work stored?",
-    answer:
-      "In a .motif folder inside your project, as plain JSON. Nothing is stored anywhere else.",
+      "The desktop app is for Macs with Apple silicon. Elsewhere, build the motif command from the source and run motif serve: the same editor opens in your browser.",
   },
 ];
 
 export function Faq() {
   return (
-    <section
-      id="faq"
-      className="mx-auto max-w-[1200px] scroll-mt-20 px-5 py-24 md:px-8 md:py-32"
-    >
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
-        <Reveal>
-          <h2 className="text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] md:text-[44px]">
-            Questions
-          </h2>
-        </Reveal>
-        <Reveal delay={0.05}>
-          <div className="divide-y divide-line border-y border-line">
-            {QUESTIONS.map(({ question, answer }) => (
-              <details key={question} className="faq group">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-[16.5px] font-medium">
-                  {question}
-                  <Plus
-                    size={18}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-muted transition-transform duration-300 group-open:rotate-45"
-                  />
-                </summary>
-                <p className="max-w-[62ch] pb-6 pr-10 text-[15px] leading-relaxed text-muted">
-                  {answer}
-                </p>
-              </details>
-            ))}
-          </div>
-        </Reveal>
+    <section id="faq" className="border-t border-line bg-surface">
+      <div className="mx-auto grid max-w-[1240px] gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
+        <h2 className="font-pixel text-[34px] leading-[1.08] sm:text-[46px]">
+          Questions
+        </h2>
+        <div className="border-t border-line">
+          {QUESTIONS.map(({ question, answer }) => (
+            <details key={question} className="faq group border-b border-line">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-4 font-pixel text-[20px]">
+                {question}
+                <Plus
+                  size={24}
+                  className="shrink-0 transition-transform group-open:rotate-45"
+                />
+              </summary>
+              <p className="max-w-[64ch] pb-6 pr-10 text-[15.5px] leading-relaxed text-muted">
+                {answer}
+              </p>
+            </details>
+          ))}
+        </div>
       </div>
     </section>
   );

@@ -75,8 +75,10 @@ const client = createDocumentClient({
 
 const tell = (message: FromDemo): void =>
   window.parent.postMessage(message, window.location.origin);
-const agent = createDemoAgent(session, (status) =>
-  tell({ source: "motif-demo", type: "status", status }),
+const agent = createDemoAgent(
+  session,
+  (status) => tell({ source: "motif-demo", type: "status", status }),
+  (call) => tell({ source: "motif-demo", type: "call", call }),
 );
 window.addEventListener("message", (event) => {
   if (event.origin === window.location.origin && isToDemo(event.data)) {

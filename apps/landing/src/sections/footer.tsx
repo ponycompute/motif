@@ -1,28 +1,29 @@
 import { Mark } from "../components/mark";
+import { REPOSITORY_URL } from "../site";
 
 export function Footer() {
   return (
-    <footer className="border-t border-line">
-      <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-5 py-10 text-[13.5px] text-muted md:flex-row md:items-center md:px-8">
-        <span className="flex items-center gap-2.5 font-semibold text-ink">
+    <footer className="border-t border-line bg-surface">
+      <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-8 gap-y-3 px-5 py-6 font-pixel text-[15px] text-muted sm:px-8">
+        <span className="flex items-center gap-2.5 text-ink">
           <Mark size={16} />
           Motif
         </span>
-        <span>
-          A pixel-art and sprite-animation editor for you and your coding agent.
+        <a href={REPOSITORY_URL} className="hover:text-ink hover:underline">
+          GitHub
+        </a>
+        <a
+          href={`${REPOSITORY_URL}/releases`}
+          className="hover:text-ink hover:underline"
+        >
+          Releases
+        </a>
+        <a href="#faq" className="hover:text-ink hover:underline">
+          Questions
+        </a>
+        <span className="font-sans text-[13px] text-faint sm:ml-auto">
+          © 2026 Motif
         </span>
-        <nav className="flex gap-5 md:ml-auto">
-          <a href="#how" className="hover:text-ink">
-            How it works
-          </a>
-          <a href="#features" className="hover:text-ink">
-            Features
-          </a>
-          <a href="#faq" className="hover:text-ink">
-            FAQ
-          </a>
-        </nav>
-        <span className="text-faint">© 2026 Motif</span>
       </div>
     </footer>
   );
