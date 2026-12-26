@@ -12,12 +12,29 @@ interface PreviewPanelProps {
 
 const ALL_FRAMES = "";
 
-/** The room inside the preview box, in CSS pixels. */
-const STAGE = { width: 240, height: 144 };
+/** Left clear around the sprite in the preview box, in CSS pixels. */
+const STAGE_MARGIN = 14;
 
 /** The animation at its own pace, as it will look in the game, while you edit one frame. */
 export function PreviewPanel({ sprite, revision }: PreviewPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  /** The room inside the preview box, which is lower in a short window. */
+  const [stage, setStage] = useState({ width: 240, height: 144 });
+  useEffect(() => {
+    const box = stageRef.current;
+    if (!box) {
+      return;
+    }
+    const observer = new ResizeObserver(() =>
+      setStage({
+        width: Math.max(1, box.clientWidth - STAGE_MARGIN),
+        height: Math.max(1, box.clientHeight - STAGE_MARGIN),
+      }),
+    );
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const [playing, setPlaying] = useState(true);
   const [tagName, setTagName] = useState(ALL_FRAMES);
   const [position, setPosition] = useState(0);
@@ -27,8 +44,8 @@ export function PreviewPanel({ sprite, revision }: PreviewPanelProps) {
   );
   // A whole-number scale keeps every pixel the same size; tiny boxes shrink below 1.
   const fit = Math.min(
-    STAGE.width / sprite.width,
-    STAGE.height / sprite.height,
+    stage.width / sprite.width,
+    stage.height / sprite.height,
   );
   const previewScale = fit >= 1 ? Math.floor(fit) : fit;
   const frame = frames[position % frames.length] ?? sprite.frames[0];
@@ -86,7 +103,7 @@ export function PreviewPanel({ sprite, revision }: PreviewPanelProps) {
           />
         </span>
       </header>
-      <div className="preview-stage">
+      <div className="preview-stage" ref={stageRef}>
         <canvas
           ref={canvasRef}
           width={sprite.width}

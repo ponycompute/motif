@@ -11,6 +11,7 @@ import {
   Scaling,
   Square,
 } from "../ui/pixel-icons";
+import { scrollSideways } from "../ui/wheel-scroll";
 import {
   type BrushOptions,
   clampBrushSize,
@@ -85,7 +86,12 @@ export function ToolOptions({
         : "the whole layer in this frame";
 
   return (
-    <div className="tool-options" role="toolbar" aria-label="Tool options">
+    <div
+      className="tool-options"
+      role="toolbar"
+      aria-label="Tool options"
+      onWheel={scrollSideways}
+    >
       {usesBrush && (
         <div className="option-group">
           <span className="option-label">Size</span>

@@ -141,6 +141,7 @@ export function ChatPanel({
   const [picked, setPicked] = useState<ChatAgent>(chat.agent ?? "antigravity");
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const running =
     chat.status === "starting" ||
     chat.status === "ready" ||
@@ -157,6 +158,13 @@ export function ChatPanel({
     }
   }, [scrollKey]);
 
+  // In a short window the sidebar scrolls, and a question must not wait below its edge.
+  const waiting = chat.permissions.length > 0;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new question brings the chat into sight.
+  useEffect(() => {
+    panelRef.current?.scrollIntoView({ block: "end" });
+  }, [waiting]);
+
   const submit = (): void => {
     const text = draft.trim();
     if (!text || chat.status !== "ready") {
@@ -167,7 +175,7 @@ export function ChatPanel({
   };
 
   return (
-    <section className="panel chat">
+    <section className="panel chat" ref={panelRef}>
       <header className="panel-header">
         {tabs}
         <span className={`chat-status ${chat.status}`}>

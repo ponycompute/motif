@@ -40,6 +40,7 @@ import {
   Trash,
   Unlink,
 } from "../ui/pixel-icons";
+import { scrollSideways } from "../ui/wheel-scroll";
 import { isEmptyCel } from "./cel-pixels";
 import { CelThumbnail } from "./cel-thumbnail";
 import {
@@ -394,7 +395,7 @@ export const Timeline = memo(function Timeline({
 
   return (
     <section className="timeline" aria-label="Timeline">
-      <div className="timeline-bar">
+      <div className="timeline-bar" onWheel={scrollSideways}>
         <div className="group">
           <IconButton
             icon={SkipBack}
