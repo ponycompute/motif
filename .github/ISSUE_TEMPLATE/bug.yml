@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in Motif does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot, or the file that caused it, helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Ask the agent to ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Motif version
+      placeholder: "0.1.6"
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [None, Claude Code, Codex, Cursor, Gemini CLI, Other]
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: macOS 26, Mac app
