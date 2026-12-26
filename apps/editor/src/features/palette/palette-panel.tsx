@@ -131,7 +131,6 @@ function AddColorButton({
       <IconButton
         icon={Plus}
         label="Add a new colour"
-        size={14}
         className="compact"
         onClick={() => {
           const input = inputRef.current;
@@ -191,7 +190,6 @@ export function PalettePanel({
         <IconButton
           icon={SwatchBook}
           label="Palettes: presets, open or save a palette file"
-          size={14}
           className="compact"
           onClick={() => setDialogOpen(true)}
         />

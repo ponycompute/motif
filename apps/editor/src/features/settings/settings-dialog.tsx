@@ -4,7 +4,7 @@ import type { DocumentClient, DocumentState } from "../session/document-client";
 import { Dialog } from "../ui/dialog";
 import {
   Bot,
-  FolderCog,
+  Folder,
   Info,
   type PixelIcon,
   SlidersHorizontal,
@@ -20,7 +20,7 @@ type Tab = "editor" | "agents" | "project" | "about";
 const TABS: { id: Tab; label: string; icon: PixelIcon }[] = [
   { id: "editor", label: "Editor", icon: SlidersHorizontal },
   { id: "agents", label: "Agents", icon: Bot },
-  { id: "project", label: "Project", icon: FolderCog },
+  { id: "project", label: "Project", icon: Folder },
   { id: "about", label: "About", icon: Info },
 ];
 
@@ -66,7 +66,7 @@ export function SettingsDialog({
               aria-current={tab === id ? "page" : undefined}
               onClick={() => choose(id)}
             >
-              <Icon size={15} aria-hidden />
+              <Icon size={24} aria-hidden />
               {label}
             </button>
           ))}
@@ -80,7 +80,7 @@ export function SettingsDialog({
               aria-label="Close settings"
               onClick={onClose}
             >
-              <X size={16} aria-hidden />
+              <X size={24} aria-hidden />
             </button>
           </header>
           {state.lastError && (

@@ -7,7 +7,6 @@ interface IconButtonProps {
   shortcut?: string;
   pressed?: boolean;
   disabled?: boolean;
-  size?: number;
   className?: string;
   onClick(): void;
 }
@@ -18,7 +17,6 @@ export function IconButton({
   shortcut,
   pressed,
   disabled,
-  size = 16,
   className,
   onClick,
 }: IconButtonProps) {
@@ -32,7 +30,7 @@ export function IconButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon size={size} aria-hidden />
+      <Icon size={24} aria-hidden />
     </button>
   );
 }

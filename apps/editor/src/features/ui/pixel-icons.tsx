@@ -1,4 +1,5 @@
 import type { SVGProps } from "react";
+import { FULL_SIZE, FULL_SIZE_ICONS } from "./full-size-icons";
 import { PIXEL_ICONS, type PixelIconName } from "./pixel-bitmaps";
 
 const GRID = 12;
@@ -28,8 +29,8 @@ const PATHS = new Map(
 );
 
 /**
- * Draws one icon, scaled by a whole number and centred on whole pixels so its edges never
- * fall between screen pixels: a 16 px box shows it at 12 px, a 24 px box at 24 px.
+ * Draws one icon at 24 px where it fits, the size it was designed for, and at 12 px beside
+ * small text. Both land on whole pixels, so edges stay sharp on every screen.
  * Icons are decoration: the button or text beside them carries the name.
  */
 function Glyph({
@@ -37,9 +38,11 @@ function Glyph({
   size = 16,
   ...props
 }: PixelIconProps & { name: PixelIconName }) {
-  const scale = Math.max(1, Math.floor(size / GRID));
+  const fullSize = size >= FULL_SIZE ? FULL_SIZE_ICONS[name] : undefined;
+  const grid = fullSize ? FULL_SIZE : GRID;
+  const scale = Math.max(1, Math.floor(size / grid));
   const view = size / scale;
-  const offset = Math.floor((view - GRID) / 2);
+  const offset = Math.floor((view - grid) / 2);
   return (
     <svg
       aria-hidden="true"
@@ -50,7 +53,7 @@ function Glyph({
       shapeRendering="crispEdges"
       {...props}
     >
-      <path d={PATHS.get(name)} />
+      <path d={fullSize ?? PATHS.get(name)} />
     </svg>
   );
 }
@@ -100,9 +103,6 @@ export const FlipVertical2: PixelIcon = (props) => (
   <Glyph {...props} name="FlipVertical2" />
 );
 export const Folder: PixelIcon = (props) => <Glyph {...props} name="Folder" />;
-export const FolderCog: PixelIcon = (props) => (
-  <Glyph {...props} name="FolderCog" />
-);
 export const FolderOpen: PixelIcon = (props) => (
   <Glyph {...props} name="FolderOpen" />
 );
@@ -175,7 +175,6 @@ export const Slash: PixelIcon = (props) => <Glyph {...props} name="Slash" />;
 export const SlidersHorizontal: PixelIcon = (props) => (
   <Glyph {...props} name="SlidersHorizontal" />
 );
-export const Spark: PixelIcon = (props) => <Glyph {...props} name="Spark" />;
 export const Square: PixelIcon = (props) => <Glyph {...props} name="Square" />;
 export const SquareDashed: PixelIcon = (props) => (
   <Glyph {...props} name="SquareDashed" />

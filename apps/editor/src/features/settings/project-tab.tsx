@@ -119,7 +119,6 @@ export function ProjectTab({
                 <IconButton
                   icon={Trash}
                   label={`Stop exporting to ${target.path}`}
-                  size={14}
                   className="compact"
                   onClick={() =>
                     client.submit(`Forget export ${target.path}`, [

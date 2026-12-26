@@ -43,7 +43,7 @@
   --canvas-bg: light-dark(#e4e4e4, #1b1b1b);
   --checker-light: #c8c8c8;
   --checker-dark: #9a9a9a;
-  --layer-column: 232px;
+  --layer-column: 280px;
   --cel-size: 36px;
   --font-label: "Silkscreen", ui-monospace, monospace;
   --dither:
@@ -131,11 +131,12 @@ button:disabled {
 }
 
 .icon-button {
+  flex: none;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  color: var(--muted);
+  width: 32px;
+  height: 32px;
+  color: var(--text);
 }
 
 .icon-button.compact {
@@ -145,7 +146,6 @@ button:disabled {
 
 .icon-button:not(:disabled):hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .icon-button[aria-pressed="true"] {
@@ -383,12 +383,11 @@ button:disabled {
   place-items: center;
   width: 34px;
   height: 34px;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .tool:hover {
   background: var(--surface-3);
-  color: var(--text);
 }
 
 .tool[aria-pressed="true"] {
@@ -990,6 +989,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
 }
@@ -1925,6 +1926,17 @@ button:disabled {
   font-size: 11px;
 }
 
+.license-notice summary {
+  cursor: pointer;
+}
+
+.license-notice pre {
+  margin: 8px 0 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
 .shortcut-groups {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -2246,6 +2258,7 @@ kbd {
   min-width: 0;
   padding: 0 8px;
   overflow-x: auto;
+  white-space: nowrap;
   background: var(--surface);
   border-bottom: 1px solid var(--ink);
   color: var(--muted);

@@ -2,6 +2,7 @@ import type { DocumentState } from "../session/document-client";
 import { shareableAddress } from "../window/title-bar";
 import { CopyButton, SettingRow } from "./controls";
 import { SHORTCUTS } from "./shortcuts";
+import { PIXELARTICONS_LICENSE } from "./third-party-licenses";
 
 export function AboutTab({ state }: { state: DocumentState }) {
   const address = shareableAddress();
@@ -38,6 +39,13 @@ export function AboutTab({ state }: { state: DocumentState }) {
             </div>
           ))}
         </div>
+      </section>
+      <section className="settings-section">
+        <h3>Credits</h3>
+        <details className="license-notice">
+          <summary>Icons based on Pixelarticons (MIT)</summary>
+          <pre>{PIXELARTICONS_LICENSE}</pre>
+        </details>
       </section>
     </>
   );

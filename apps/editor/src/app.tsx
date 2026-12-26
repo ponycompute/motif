@@ -853,7 +853,7 @@ export function App({
             title="Start a new, empty sprite"
             onClick={() => setDialog("new")}
           >
-            <FilePlus size={15} aria-hidden />
+            <FilePlus size={24} aria-hidden />
             New…
           </button>
           <OpenFileButton opener={opener} />

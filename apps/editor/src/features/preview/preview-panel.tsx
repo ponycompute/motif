@@ -80,7 +80,6 @@ export function PreviewPanel({ sprite, revision }: PreviewPanelProps) {
           <IconButton
             icon={playing ? Pause : Play}
             label={playing ? "Pause preview" : "Play preview"}
-            size={14}
             className="compact"
             disabled={frames.length < 2}
             onClick={() => setPlaying((value) => !value)}
