@@ -12,7 +12,13 @@ import {
   rgbaToPixels,
   tilesetOfLayer,
 } from "@motif/core";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   CanvasView,
   type HoverInfo,
@@ -815,6 +821,28 @@ export function App({
     }
   };
 
+  // The timeline skips renders while its props stay the same, so these must not change.
+  const selectCel = useCallback(
+    ({ layer, frame }: { layer?: string; frame?: string }): void => {
+      if (layer) {
+        setSelectedLayer(layer);
+      }
+      if (frame) {
+        setPlaying(false);
+        setSelectedFrame(frame);
+      }
+    },
+    [],
+  );
+  const togglePlay = useCallback(() => setPlaying((value) => !value), []);
+  const toggleOnion = useCallback(
+    () =>
+      client.updateSettings({
+        onion: { enabled: !settingsRef.current.onion.enabled },
+      }),
+    [client],
+  );
+
   const layerName = sprite?.layers.find(
     (layer) => layer.id === activeLayer,
   )?.name;
@@ -1111,16 +1139,8 @@ export function App({
           playing={playing && canPlay}
           onion={settings.onion.enabled}
           newFrameMs={settings.defaults.frameMs}
-          onSelect={({ layer, frame }) => {
-            if (layer) {
-              setSelectedLayer(layer);
-            }
-            if (frame) {
-              setPlaying(false);
-              setSelectedFrame(frame);
-            }
-          }}
-          onTogglePlay={() => setPlaying((value) => !value)}
+          onSelect={selectCel}
+          onTogglePlay={togglePlay}
           loopTag={
             loopTag && sprite.tags.some((tag) => tag.name === loopTag)
               ? loopTag
@@ -1131,11 +1151,7 @@ export function App({
           onSpeedChange={setSpeed}
           range={celRange}
           onRangeChange={setCelRange}
-          onToggleOnion={() =>
-            client.updateSettings({
-              onion: { enabled: !settings.onion.enabled },
-            })
-          }
+          onToggleOnion={toggleOnion}
         />
       )}
 

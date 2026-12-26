@@ -7,8 +7,9 @@ import {
   type Sprite,
   type Tag as SpriteTag,
 } from "@motif/core";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
+import { pixelVersion } from "../session/pixel-version";
 import { TilemapLayerDialog } from "../tilemap/tilemap-layer-dialog";
 import { IconButton } from "../ui/icon-button";
 import {
@@ -39,7 +40,8 @@ import {
   Trash,
   Unlink,
 } from "../ui/pixel-icons";
-import { CelThumbnail, isEmptyCel } from "./cel-thumbnail";
+import { isEmptyCel } from "./cel-pixels";
+import { CelThumbnail } from "./cel-thumbnail";
 import {
   type CelRange,
   inRange,
@@ -56,6 +58,7 @@ const DIRECTION_MARKS = { forward: "→", reverse: "←", pingpong: "⇄" } as c
 interface TimelineProps {
   client: DocumentClient;
   sprite: Sprite;
+  /** Bumped when the sprite changes in place, so that the timeline renders again. */
   revision: number;
   activeLayer: string;
   activeFrame: string;
@@ -171,11 +174,13 @@ function LayerName({
   );
 }
 
-/** Layers as rows and frames as columns, like Aseprite's timeline. */
-export function Timeline({
+/**
+ * Layers as rows and frames as columns, like Aseprite's timeline. Memoized, because the app
+ * renders on every pointer move: pass callbacks that stay the same between renders.
+ */
+export const Timeline = memo(function Timeline({
   client,
   sprite,
-  revision,
   activeLayer,
   activeFrame,
   shownFrame,
@@ -891,9 +896,11 @@ export function Timeline({
                     }
                   >
                     <CelThumbnail
-                      sprite={sprite}
-                      revision={revision}
+                      colors={sprite.palette.colors}
                       pixels={pixels}
+                      version={pixels ? pixelVersion(pixels) : 0}
+                      width={sprite.width}
+                      height={sprite.height}
                     />
                   </button>
                 );
@@ -971,4 +978,4 @@ export function Timeline({
       )}
     </section>
   );
-}
+});
