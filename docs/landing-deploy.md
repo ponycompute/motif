@@ -2,18 +2,17 @@
 
 https://motif.dievas.ai is the Cloudflare Worker `motif-landing`, serving the static build of `apps/landing`.
 
-`.github/workflows/landing.yml` builds and deploys it whenever a change to the landing page, the editor or the packages reaches `main` (the page runs the real editor at `/try/`). To deploy again without a change, run **Deploy landing page** from the Actions tab on `main`.
+Cloudflare deploys it: the Worker is connected to this repository, and a push to `main` builds and publishes the page. The page runs the real editor at `/try/`, so a change to `apps/editor` or `packages` can change it too.
 
-## Repository secrets
+## Build settings
 
-Set these under **Settings → Secrets and variables → Actions**.
+In the Cloudflare dashboard, under **Workers & Pages → motif-landing → Settings → Builds**:
 
-| Secret                  | Value                                                                                                                                          |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | An API token made from Cloudflare's **Edit Cloudflare Workers** template, limited to the account that owns the Worker and the `dievas.ai` zone |
-| `CLOUDFLARE_ACCOUNT_ID` | The ID of that account                                                                                                                         |
-
-If one is missing, the deploy fails with its name and the live page stays as it was.
+- Production branch: `main`
+- Root directory: empty. Dependencies are installed from the workspace's `bun.lock`, which is at the top of the repository.
+- Build command: `bun run landing:build`
+- Deploy command: `cd apps/landing && bunx wrangler deploy`
+- Preview builds: off. The default preview command runs at the top of the repository, where there is no Wrangler configuration.
 
 ## By hand
 
