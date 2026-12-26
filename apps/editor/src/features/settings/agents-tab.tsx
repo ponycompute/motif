@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import type { DocumentClient, DocumentState } from "../session/document-client";
 import { Check, CircleCheck, CircleX, Info, X } from "../ui/pixel-icons";
 import { CopyButton, SettingRow, Toggle } from "./controls";
+import { InstallLog } from "./install-log";
 import { shortPath } from "./paths";
 
 type AgentRow = AgentStatusReport["agents"][number];
@@ -142,6 +143,16 @@ export function AgentsTab({
   }, [client]);
   const status = state.agentStatus;
   const project = state.hello?.projectDirectory;
+  const logFor = (target: AgentName | "command") =>
+    state.installLog?.target === target && (
+      <InstallLog
+        key={state.installLog.run}
+        title={target === "command" ? "motif command" : AGENT_LABELS[target]}
+        steps={state.installLog.steps}
+        running={state.installing === target}
+        project={project}
+      />
+    );
   return (
     <>
       <section className="settings-section">
@@ -161,13 +172,10 @@ export function AgentsTab({
               installing={state.installing !== null}
               onInstall={client.installCommand}
             />
+            {logFor("command")}
             <ul className="agent-list">
               {status.agents.map((row) => {
                 const current = rowState(row);
-                const result =
-                  state.agentConnected?.agent === row.agent
-                    ? state.agentConnected
-                    : null;
                 return (
                   <li key={row.agent} className={`agent-row ${current}`}>
                     <div className="agent-main">
@@ -201,14 +209,6 @@ export function AgentsTab({
                           <code>{row.expected}</code>.
                         </div>
                       )}
-                      {result && (
-                        <div className="agent-result">
-                          {result.changed.length > 0
-                            ? "All set. "
-                            : "Already set up. "}
-                          {result.next}
-                        </div>
-                      )}
                     </div>
                     <button
                       type="button"
@@ -224,6 +224,7 @@ export function AgentsTab({
                         ? "Connecting…"
                         : ACTION_LABEL[current]}
                     </button>
+                    {logFor(row.agent)}
                   </li>
                 );
               })}

@@ -13,6 +13,7 @@ import {
   type AgentStatusReport,
   clientMessageSchema,
   type GridRestoreChoice,
+  type InstallStep,
   type ServerMessage,
   type SheetSlicing,
   summarizeTransaction,
@@ -54,9 +55,12 @@ export interface EditorContext {
   projectDirectory: string;
   settings: SettingsStore;
   agentStatus(): Promise<AgentStatusReport>;
-  connectAgent(agent: AgentName): Promise<InstallOutcome>;
+  connectAgent(
+    agent: AgentName,
+    onStep: (step: InstallStep) => void,
+  ): Promise<InstallOutcome>;
   /** Puts the `motif` command on the user's PATH; left out where this daemon cannot. */
-  installCommand?(): Promise<unknown>;
+  installCommand?(onStep: (step: InstallStep) => void): Promise<unknown>;
   /** Writes the remembered exports of the current document; one line per export. */
   runExports(): Promise<string[]>;
   revealProject(): void;
@@ -157,6 +161,11 @@ export function createEditorSockets(
     work.catch((error: unknown) => reject(socket, error));
   };
 
+  const sendSteps =
+    (socket: EditorSocket) =>
+    (step: InstallStep): void =>
+      send(socket, { type: "install_step", step });
+
   const handle = (socket: EditorSocket, raw: string): void => {
     let clientRef: string | undefined;
     try {
@@ -237,27 +246,30 @@ export function createEditorSockets(
         case "connect_agent":
           later(
             socket,
-            context.connectAgent(message.agent).then(async (result) => {
-              send(socket, {
-                type: "agent_connected",
-                agent: message.agent,
-                ...result,
-              });
-              send(socket, {
-                type: "agent_status",
-                status: await context.agentStatus(),
-              });
-            }),
+            context
+              .connectAgent(message.agent, sendSteps(socket))
+              .then(async (result) => {
+                send(socket, {
+                  type: "agent_connected",
+                  agent: message.agent,
+                  ...result,
+                });
+                send(socket, {
+                  type: "agent_status",
+                  status: await context.agentStatus(),
+                });
+              }),
           );
           return;
         case "install_command":
           later(
             socket,
-            Promise.resolve(context.installCommand?.()).then(async () =>
-              send(socket, {
-                type: "agent_status",
-                status: await context.agentStatus(),
-              }),
+            Promise.resolve(context.installCommand?.(sendSteps(socket))).then(
+              async () =>
+                send(socket, {
+                  type: "agent_status",
+                  status: await context.agentStatus(),
+                }),
             ),
           );
           return;

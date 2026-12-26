@@ -211,17 +211,22 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
       motifCommand: usesMotifCommand ? await findMotifCommand() : null,
       canInstallCommand: installCommand !== undefined,
     }),
-    connectAgent: async (agent) => {
+    connectAgent: async (agent, onStep) => {
       // First, so that cancelling its password prompt leaves nothing half set up.
       const command =
-        installCommand && (await ensureMotifCommand(installCommand));
-      const result = await installAgent(agent, { ...locations, launcher });
+        installCommand && (await ensureMotifCommand(installCommand, onStep));
+      const result = await installAgent(agent, {
+        ...locations,
+        launcher,
+        onStep,
+      });
       return command
         ? { ...result, changed: [command, ...result.changed] }
         : result;
     },
     installCommand:
-      installCommand && (() => ensureMotifCommand(installCommand)),
+      installCommand &&
+      ((onStep) => ensureMotifCommand(installCommand, onStep)),
     runExports: () => {
       const sprite = session.getSprite();
       return writeExports(sprite, sprite.exportTargets, fileAccess);

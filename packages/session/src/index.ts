@@ -33,6 +33,7 @@ export {
   clientMessageSchema,
   clientOpSchema,
   type GridRestoreChoice,
+  type InstallStep,
   MAX_FRAME_DATA_LENGTH,
   MAX_OPEN_FILE_BYTES,
   type ServerMessage,

@@ -330,6 +330,15 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
+/** One line of what setting up an agent or the `motif` command is doing, sent as it happens. */
+export interface InstallStep {
+  /** Under way, written, already as it should be, or what went wrong. */
+  kind: "note" | "done" | "kept" | "error";
+  text: string;
+  /** The file it is about, absolute. */
+  file?: string;
+}
+
 export type SkillsState = "missing" | "outdated" | "current";
 
 /** Whether each agent is set up to start Motif in this project, and how. */
@@ -414,6 +423,8 @@ export type ServerMessage =
   | { type: "tabs"; documents: DocumentInfo[]; active: string }
   | { type: "settings"; settings: Settings }
   | { type: "agent_status"; status: AgentStatusReport }
+  /** A step of the setup this client asked for. */
+  | { type: "install_step"; step: InstallStep }
   | {
       type: "agent_connected";
       agent: AgentName;

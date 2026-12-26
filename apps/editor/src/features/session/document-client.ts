@@ -18,6 +18,7 @@ import {
   type DocumentInfo,
   EMPTY_CHAT,
   type GridRestoreChoice,
+  type InstallStep,
   MAX_OPEN_FILE_BYTES,
   mergeSettings,
   type ServerMessage,
@@ -75,15 +76,15 @@ export interface DocumentState {
   /** The project's agent chat, as the daemon keeps it. */
   chat: ChatState;
   agentStatus: AgentStatusReport | null;
-  /** What the last agent connection from this editor wrote. */
-  agentConnected: {
-    agent: AgentName;
-    changed: string[];
-    unchanged: string[];
-    next: string;
-  } | null;
   /** What this editor asked the daemon to set up and has no answer to yet. */
   installing: AgentName | "command" | null;
+  /** What the last setup from this editor did, line by line, while it runs and after. */
+  installLog: {
+    /** Tells one setup from the next. */
+    run: number;
+    target: AgentName | "command";
+    steps: InstallStep[];
+  } | null;
   /** Lines from the last export run from this editor. */
   exported: string[] | null;
 }
@@ -174,8 +175,8 @@ export function createDocumentClient(dependencies: {
     hello: null,
     chat: EMPTY_CHAT,
     agentStatus: null,
-    agentConnected: null,
     installing: null,
+    installLog: null,
     exported: null,
   };
   const listeners = new Set<() => void>();
@@ -196,6 +197,20 @@ export function createDocumentClient(dependencies: {
     clientRef
       ? state.pending.filter((stroke) => stroke.clientRef !== clientRef)
       : state.pending;
+
+  let installRuns = 0;
+  /** The setup finished or failed, and only the new status is still to come. */
+  let setupEnded = false;
+  const logStep = (step: InstallStep): void => {
+    if (state.installLog) {
+      update({
+        installLog: {
+          ...state.installLog,
+          steps: [...state.installLog.steps, step],
+        },
+      });
+    }
+  };
 
   const receive = (message: ServerMessage): void => {
     switch (message.type) {
@@ -270,18 +285,20 @@ export function createDocumentClient(dependencies: {
       case "agent_status":
         update({
           agentStatus: message.status,
-          installing: state.installing === "command" ? null : state.installing,
+          // An agent stays "connecting" until the status that shows how it went.
+          installing:
+            setupEnded || state.installing === "command"
+              ? null
+              : state.installing,
         });
         return;
+      case "install_step":
+        logStep(message.step);
+        return;
       case "agent_connected":
+        setupEnded = true;
+        logStep({ kind: "done", text: `All set. ${message.next}` });
         update({
-          agentConnected: {
-            agent: message.agent,
-            changed: message.changed,
-            unchanged: message.unchanged,
-            next: message.next,
-          },
-          installing: null,
           lastError: null,
         });
         return;
@@ -303,9 +320,15 @@ export function createDocumentClient(dependencies: {
           lastError: message.message,
         });
         if (state.installing && !message.clientRef) {
-          update({ installing: null });
-          // It may have got part of the way, such as the command but not the config.
-          send({ type: "agent_status" });
+          logStep({ kind: "error", text: message.message });
+          if (setupEnded) {
+            // Even the status failed, so there is nothing more to wait for.
+            update({ installing: null });
+          } else {
+            setupEnded = true;
+            // It may have got part of the way, such as the command but not the config.
+            send({ type: "agent_status" });
+          }
         }
         return;
     }
@@ -419,12 +442,22 @@ export function createDocumentClient(dependencies: {
     requestAgentStatus: () => void send({ type: "agent_status" }),
     connectAgent(agent) {
       if (send({ type: "connect_agent", agent })) {
-        update({ agentConnected: null, installing: agent, lastError: null });
+        setupEnded = false;
+        update({
+          installing: agent,
+          installLog: { run: ++installRuns, target: agent, steps: [] },
+          lastError: null,
+        });
       }
     },
     installCommand() {
       if (send({ type: "install_command" })) {
-        update({ installing: "command", lastError: null });
+        setupEnded = false;
+        update({
+          installing: "command",
+          installLog: { run: ++installRuns, target: "command", steps: [] },
+          lastError: null,
+        });
       }
     },
     runExports() {

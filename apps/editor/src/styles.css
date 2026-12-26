@@ -1839,6 +1839,7 @@ button:disabled {
 
 .agent-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   padding: 10px 0;
@@ -1886,10 +1887,69 @@ button:disabled {
   align-items: center;
 }
 
-.agent-result {
-  margin-top: 4px;
-  color: var(--human);
+/* A terminal, dark in both themes. */
+.install-log {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 2px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ink);
+  background: #111111;
+  color: #d6d6d6;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 11px;
+  line-height: 1.6;
+  user-select: text;
+}
+
+.log-line {
+  display: grid;
+  grid-template-columns: 2ch 1fr;
+  overflow-wrap: anywhere;
+}
+
+.log-line.prompt {
+  display: block;
+  color: #ffffff;
+}
+
+.log-line.note {
+  color: #a8a8a8;
+}
+
+.log-line.done > :first-child {
+  color: #7be38a;
+}
+
+.log-line.kept > :first-child {
+  color: #8e8e8e;
+}
+
+.log-line.error {
+  color: #ff8a80;
+}
+
+.log-file {
+  color: #c58bff;
+}
+
+.log-cursor {
+  width: 1ch;
+  height: 1.3em;
+  background: #d6d6d6;
+  animation: log-blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes log-blink {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-cursor {
+    animation: none;
+  }
 }
 
 .status-chip {

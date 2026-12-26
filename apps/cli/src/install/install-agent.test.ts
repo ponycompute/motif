@@ -240,3 +240,18 @@ test("installedSkills tells missing, current and outdated skills apart", () =>
     );
     expect(await installedSkills("claude", install)).toBe("outdated");
   }));
+
+test("each file is reported as it is written, and as up to date the next time", () =>
+  withDirectories(async (project, codexHome) => {
+    const steps: string[] = [];
+    const install = {
+      ...options(project, codexHome),
+      onStep: (step: { kind: string; file?: string }) =>
+        steps.push(`${step.kind} ${step.file}`),
+    };
+    const first = await installAgent("claude", install);
+    expect(steps).toEqual(first.changed.map((file) => `done ${file}`));
+    steps.length = 0;
+    await installAgent("claude", install);
+    expect(steps).toEqual(first.changed.map((file) => `kept ${file}`));
+  }));

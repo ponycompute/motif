@@ -1,6 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AGENT_NAMES, type AgentName, type SkillsState } from "@motif/session";
+import {
+  AGENT_NAMES,
+  type AgentName,
+  type InstallStep,
+  type SkillsState,
+} from "@motif/session";
 import { type Launcher, mcpServerEntry } from "./launcher";
 import { SKILL_FILES, skillFor } from "./skills";
 
@@ -30,6 +35,8 @@ export interface AgentLocations {
 export interface InstallOptions extends AgentLocations {
   /** How the agent starts Motif: the installed command, or npx. */
   launcher: Launcher;
+  /** Told about each file as it is written or found to be right already. */
+  onStep?: (step: InstallStep) => void;
 }
 
 export interface InstallResult {
@@ -197,11 +204,35 @@ async function writeText(file: string, content: string): Promise<void> {
   await writeFile(file, content);
 }
 
+/** Keeps what an install wrote and found, and reports each file as it goes. */
+interface Recorder {
+  result: InstallResult;
+  wrote(file: string): void;
+  kept(file: string): void;
+}
+
+function createRecorder(
+  onStep: (step: InstallStep) => void = () => {},
+): Recorder {
+  const result: InstallResult = { changed: [], unchanged: [], next: "" };
+  return {
+    result,
+    wrote(file) {
+      result.changed.push(file);
+      onStep({ kind: "done", text: "Wrote", file });
+    },
+    kept(file) {
+      result.unchanged.push(file);
+      onStep({ kind: "kept", text: "Up to date", file });
+    },
+  };
+}
+
 /** Adds Motif to the "mcpServers" object of a JSON config, keeping everything else in it. */
 async function mergeMcpJson(
   file: string,
   entry: McpServerEntry,
-  result: InstallResult,
+  result: Recorder,
 ): Promise<void> {
   const existing = await readText(file);
   let config: Record<string, unknown> = {};
@@ -216,25 +247,25 @@ async function mergeMcpJson(
   }
   const servers = (config.mcpServers ?? {}) as Record<string, unknown>;
   if (JSON.stringify(servers.motif) === JSON.stringify(entry)) {
-    result.unchanged.push(file);
+    result.kept(file);
     return;
   }
   config.mcpServers = { ...servers, motif: entry };
   await writeText(file, `${JSON.stringify(config, null, 2)}\n`);
-  result.changed.push(file);
+  result.wrote(file);
 }
 
 async function writeIfDifferent(
   file: string,
   content: string,
-  result: InstallResult,
+  result: Recorder,
 ): Promise<void> {
   if ((await readText(file)) === content) {
-    result.unchanged.push(file);
+    result.kept(file);
     return;
   }
   await writeText(file, content);
-  result.changed.push(file);
+  result.wrote(file);
 }
 
 /**
@@ -247,13 +278,14 @@ export async function installAgent(
   options: InstallOptions,
 ): Promise<InstallResult> {
   const { launcher } = options;
-  const result: InstallResult = { changed: [], unchanged: [], next: "" };
+  const recorder = createRecorder(options.onStep);
+  const { result } = recorder;
   switch (agent) {
     case "claude":
       await mergeMcpJson(
         agentConfigFile(agent, options),
         entryFor(agent, launcher),
-        result,
+        recorder,
       );
       result.next =
         'Start Claude Code in any project folder; Motif uses the folder Claude Code runs in. Then ask for a sprite, such as "draw a 16x16 slime and animate it idling".';
@@ -262,7 +294,7 @@ export async function installAgent(
       await mergeMcpJson(
         agentConfigFile(agent, options),
         entryFor(agent, launcher),
-        result,
+        recorder,
       );
       result.next =
         "Open this folder in Cursor and turn on the motif server under Settings → MCP if it is off. Then ask the agent for a sprite.";
@@ -271,7 +303,7 @@ export async function installAgent(
       await mergeMcpJson(
         agentConfigFile(agent, options),
         entryFor(agent, launcher),
-        result,
+        recorder,
       );
       result.next =
         "Start Gemini CLI in this folder; /mcp lists motif when it is connected. Then ask for a sprite.";
@@ -284,19 +316,19 @@ export async function installAgent(
       const block = codexBlock(entryFor(agent, launcher));
       const table = findCodexTable(existing);
       if (table && table.text.trimEnd() === block) {
-        result.unchanged.push(file);
+        recorder.kept(file);
       } else if (table) {
         const after = existing.slice(table.end);
         await writeText(
           file,
           `${existing.slice(0, table.start)}${block}\n${after.startsWith("\n") || after === "" ? "" : "\n"}${after}`,
         );
-        result.changed.push(file);
+        recorder.wrote(file);
       } else {
         const separator =
           existing === "" ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
         await writeText(file, `${existing}${separator}${block}\n`);
-        result.changed.push(file);
+        recorder.wrote(file);
       }
       result.next =
         "Start Codex in any project folder; Motif uses the folder Codex runs in. Then ask for a sprite.";
@@ -308,7 +340,7 @@ export async function installAgent(
     await writeIfDifferent(
       path.join(skillsDirectory, file),
       skillFor(content, launcher),
-      result,
+      recorder,
     );
   }
   return result;
