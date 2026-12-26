@@ -176,9 +176,9 @@ export function App({
   const [speed, setSpeed] = useState(1);
   const [celRange, setCelRange] = useState<CelRange | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
-  const [dialog, setDialog] = useState<"new" | "size" | "settings" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    "new" | "size" | "settings" | "agents" | null
+  >(null);
   const { sprite, settings } = state;
   const opener = useFileOpener(client);
   const drop = useFileDrop(opener);
@@ -1125,7 +1125,11 @@ export function App({
             )}
           </>
         )}
-        <SidePanels client={client} state={state} />
+        <SidePanels
+          client={client}
+          state={state}
+          onConnectAgent={embedded ? undefined : () => setDialog("agents")}
+        />
       </aside>
 
       {sprite && (
@@ -1238,8 +1242,9 @@ export function App({
         />
       )}
 
-      {dialog === "settings" && sprite && (
+      {(dialog === "settings" || dialog === "agents") && sprite && (
         <SettingsDialog
+          openTab={dialog === "agents" ? "agents" : undefined}
           client={client}
           state={state}
           sprite={sprite}

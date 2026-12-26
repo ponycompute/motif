@@ -5,37 +5,94 @@ import {
 } from "@motif/session";
 import { useEffect } from "react";
 import type { DocumentClient, DocumentState } from "../session/document-client";
-import { CircleCheck, CircleX, Info } from "../ui/pixel-icons";
+import { Check, CircleCheck, CircleX, Info, X } from "../ui/pixel-icons";
 import { CopyButton, SettingRow, Toggle } from "./controls";
+import { InstallLog } from "./install-log";
 import { shortPath } from "./paths";
 
 type AgentRow = AgentStatusReport["agents"][number];
 
-function rowState(row: AgentRow): "connected" | "different" | "missing" {
+type RowState = "connected" | "different" | "outdated" | "missing";
+
+function rowState(row: AgentRow): RowState {
   if (row.command === null) {
     return "missing";
   }
-  return row.command === row.expected ? "connected" : "different";
+  if (row.command !== row.expected) {
+    return "different";
+  }
+  return row.skills === "current" ? "connected" : "outdated";
+}
+
+const STATE_LABEL: Record<RowState, string> = {
+  connected: "Connected",
+  different: "Set up differently",
+  outdated: "Update available",
+  missing: "Not connected",
+};
+
+const ACTION_LABEL: Record<RowState, string> = {
+  connected: "Reconnect",
+  different: "Update",
+  outdated: "Update",
+  missing: "Connect",
+};
+
+/** One of the things an agent needs, and whether it has it. */
+function Part({ label, ready }: { label: string; ready: boolean }) {
+  return (
+    <span className={ready ? "agent-part ready" : "agent-part"}>
+      {ready ? <Check size={12} aria-hidden /> : <X size={12} aria-hidden />}
+      {label}
+      <span className="visually-hidden">
+        {ready ? " set up" : " not set up"}
+      </span>
+    </span>
+  );
 }
 
 const SCOPE: Record<AgentName, string> = {
-  claude: "This project",
+  claude: "Every project",
   cursor: "This project",
   gemini: "This project",
-  codex: "Every project (Codex has one config)",
+  codex: "Every project",
 };
 
 function MotifCommandStatus({
   status,
   version,
+  installing,
+  onInstall,
 }: {
   status: AgentStatusReport;
   version: string | undefined;
+  installing: boolean;
+  onInstall(): void;
 }) {
   if (!status.usesMotifCommand) {
     return null;
   }
   const found = status.motifCommand;
+  if (!found && status.canInstallCommand) {
+    return (
+      <div className="callout command-missing">
+        <Info size={16} aria-hidden />
+        <div>
+          <strong>The motif command is not installed yet.</strong> Agents start
+          Motif with it. Connecting an agent installs it too, and macOS may ask
+          for your password.
+        </div>
+        <button
+          type="button"
+          className="small-button"
+          disabled={installing}
+          onClick={onInstall}
+        >
+          {installing ? "Installing…" : "Install"}
+        </button>
+      </div>
+    );
+  }
   if (!found) {
     return (
       <div className="callout error">
@@ -86,13 +143,24 @@ export function AgentsTab({
   }, [client]);
   const status = state.agentStatus;
   const project = state.hello?.projectDirectory;
+  const logFor = (target: AgentName | "command") =>
+    state.installLog?.target === target && (
+      <InstallLog
+        key={state.installLog.run}
+        title={target === "command" ? "motif command" : AGENT_LABELS[target]}
+        steps={state.installLog.steps}
+        running={state.installing === target}
+        project={project}
+      />
+    );
   return (
     <>
       <section className="settings-section">
         <h3>Coding agents</h3>
         <p className="section-intro">
-          Connecting writes the agent's MCP config so it can draw in this
-          project. Start the agent in the project folder afterwards.
+          Connecting sets up everything an agent needs to draw in this project:
+          the motif command, its MCP config and Motif's skills. Start the agent
+          in the project folder afterwards.
         </p>
         {!status ? (
           <p className="muted">Checking…</p>
@@ -101,44 +169,44 @@ export function AgentsTab({
             <MotifCommandStatus
               status={status}
               version={state.hello?.version}
+              installing={state.installing !== null}
+              onInstall={client.installCommand}
             />
+            {logFor("command")}
             <ul className="agent-list">
               {status.agents.map((row) => {
                 const current = rowState(row);
-                const result =
-                  state.agentConnected?.agent === row.agent
-                    ? state.agentConnected
-                    : null;
                 return (
                   <li key={row.agent} className={`agent-row ${current}`}>
                     <div className="agent-main">
                       <div className="agent-name">
                         <strong>{AGENT_LABELS[row.agent]}</strong>
                         <span className={`status-chip ${current}`}>
-                          {current === "connected"
-                            ? "Connected"
-                            : current === "different"
-                              ? "Set up differently"
-                              : "Not connected"}
+                          {STATE_LABEL[current]}
                         </span>
                       </div>
                       <div className="agent-detail">
                         {SCOPE[row.agent]} ·{" "}
                         <code>{shortPath(row.file, project)}</code>
                       </div>
+                      <div className="agent-parts">
+                        {status.usesMotifCommand && (
+                          <Part
+                            label="Command"
+                            ready={status.motifCommand !== null}
+                          />
+                        )}
+                        <Part
+                          label="MCP"
+                          ready={row.command === row.expected}
+                        />
+                        <Part label="Skills" ready={row.skills === "current"} />
+                      </div>
                       {current === "different" && (
                         <div className="agent-detail">
                           Starts Motif with <code>{row.command}</code>.
                           Connecting again changes it to{" "}
                           <code>{row.expected}</code>.
-                        </div>
-                      )}
-                      {result && (
-                        <div className="agent-result">
-                          {result.changed.length > 0
-                            ? `Wrote ${result.changed.map((file) => shortPath(file, project)).join(", ")}. `
-                            : "Already set up. "}
-                          {result.next}
                         </div>
                       )}
                     </div>
@@ -149,14 +217,14 @@ export function AgentsTab({
                           ? "small-button"
                           : "small-button primary"
                       }
+                      disabled={state.installing !== null}
                       onClick={() => client.connectAgent(row.agent)}
                     >
-                      {current === "missing"
-                        ? "Connect"
-                        : current === "different"
-                          ? "Update"
-                          : "Reconnect"}
+                      {state.installing === row.agent
+                        ? "Connecting…"
+                        : ACTION_LABEL[current]}
                     </button>
+                    {logFor(row.agent)}
                   </li>
                 );
               })}

@@ -207,7 +207,7 @@ async function assertNotarized(app: string): Promise<void> {
   await $`spctl --assess --type execute --verbose=2 ${app}`;
 }
 
-/** Starts the signed app on an empty project and waits for its editor to come up. */
+/** Starts the signed app on an empty project, waits for its editor to come up, and runs its motif command. */
 async function assertRuns(app: string): Promise<void> {
   const project = await mkdtemp(path.join(tmpdir(), "motif-release-"));
   try {
@@ -227,6 +227,13 @@ async function assertRuns(app: string): Promise<void> {
     }
     // The report itself is not printed: it holds the address and token of the editor.
     console.log("The signed app runs and its editor came up.");
+    // The command writes to stderr; stdout belongs to its MCP server.
+    const version = (
+      await $`${path.join(app, "Contents/Resources/bin/motif")} --version`.quiet()
+    ).stderr
+      .toString()
+      .trim();
+    console.log(`The motif command in the app runs: ${version}.`);
   } finally {
     await rm(project, { recursive: true, force: true });
   }

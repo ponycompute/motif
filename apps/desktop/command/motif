@@ -1,0 +1,17 @@
+#!/bin/sh
+# The motif command inside Motif.app: runs the CLI bundled in the app with the app's own
+# Node.js, so it needs nothing else installed. Settings > Agents links it into the PATH.
+set -e
+
+# The app is found from this file's real place, which a link on the PATH leads to.
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink "$self")
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dirname "$self")/$target ;;
+  esac
+done
+contents=$(cd "$(dirname "$self")/../.." && pwd -P)
+
+ELECTRON_RUN_AS_NODE=1 exec "$contents/MacOS/Motif" "$contents/Resources/cli/main.mjs" "$@"

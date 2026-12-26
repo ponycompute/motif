@@ -32,6 +32,7 @@ function testContext(overrides: Partial<EditorContext> = {}): EditorContext {
       mcpCommand: "motif mcp",
       usesMotifCommand: true,
       motifCommand: null,
+      canInstallCommand: false,
     }),
     connectAgent: async () => ({
       changed: ["/games/knight/.mcp.json"],
@@ -337,6 +338,32 @@ test("connecting an agent reports what was written, then the new status", async 
   expect(
     editor.received.filter((message) => message.type === "rejected"),
   ).toHaveLength(1);
+});
+
+test("installing the motif command answers with the new status, or why it failed", async () => {
+  let cancelled = false;
+  const sockets = createEditorSockets(
+    blankWorkspace(),
+    testContext({
+      installCommand: async () => {
+        if (cancelled) {
+          throw new Error("The motif command was not installed.");
+        }
+      },
+    }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({ type: "install_command" });
+  await settle();
+  expect(editor.received.at(-1)?.type).toBe("agent_status");
+  cancelled = true;
+  editor.message({ type: "install_command" });
+  await settle();
+  expect(editor.received.at(-1)).toMatchObject({
+    type: "rejected",
+    message: "The motif command was not installed.",
+  });
 });
 
 test("exports run from the editor, and a failure comes back as a rejection", async () => {

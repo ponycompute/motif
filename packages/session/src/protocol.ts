@@ -291,8 +291,13 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("update_settings"), patch: settingsPatchSchema }),
   /** Asks which agents this project is connected to. */
   z.object({ type: z.literal("agent_status") }),
-  /** Writes an agent's MCP config for this project, as `motif install` does. */
+  /**
+   * Connects an agent as `motif install` does: its MCP config and skills, after putting the
+   * `motif` command on the PATH where that is missing and this daemon can.
+   */
   z.object({ type: z.literal("connect_agent"), agent: z.enum(AGENT_NAMES) }),
+  /** Puts the `motif` command on the user's PATH, where the daemon can. */
+  z.object({ type: z.literal("install_command") }),
   /** Writes every remembered export into the project now. */
   z.object({ type: z.literal("run_exports") }),
   /** Shows the project folder in the system's file manager. */
@@ -325,6 +330,17 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
+/** One line of what setting up an agent or the `motif` command is doing, sent as it happens. */
+export interface InstallStep {
+  /** Under way, written, already as it should be, or what went wrong. */
+  kind: "note" | "done" | "kept" | "error";
+  text: string;
+  /** The file it is about, absolute. */
+  file?: string;
+}
+
+export type SkillsState = "missing" | "outdated" | "current";
+
 /** Whether each agent is set up to start Motif in this project, and how. */
 export interface AgentStatusReport {
   agents: {
@@ -335,6 +351,8 @@ export interface AgentStatusReport {
     command: string | null;
     /** The command connecting now would write. */
     expected: string;
+    /** Whether the agent has Motif's skills, and whether they are this version's. */
+    skills: SkillsState;
   }[];
   /** Motif's MCP server as one command, for agents set up by hand. */
   mcpCommand: string;
@@ -342,6 +360,8 @@ export interface AgentStatusReport {
   usesMotifCommand: boolean;
   /** The `motif` command found in the user's shell, or null when there is none. */
   motifCommand: { path: string; version: string | null } | null;
+  /** This daemon can install the `motif` command: it belongs to the desktop app. */
+  canInstallCommand: boolean;
 }
 
 /** What the activity list shows for one transaction. */
@@ -403,6 +423,8 @@ export type ServerMessage =
   | { type: "tabs"; documents: DocumentInfo[]; active: string }
   | { type: "settings"; settings: Settings }
   | { type: "agent_status"; status: AgentStatusReport }
+  /** A step of the setup this client asked for. */
+  | { type: "install_step"; step: InstallStep }
   | {
       type: "agent_connected";
       agent: AgentName;

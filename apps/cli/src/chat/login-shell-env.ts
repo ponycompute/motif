@@ -31,11 +31,15 @@ export async function loginShellEnv(
   run: ShellRunner = userShellRunner,
   base: NodeJS.ProcessEnv = process.env,
 ): Promise<NodeJS.ProcessEnv> {
+  // Set when this runs on the app's own Node.js; an Electron app an agent starts would not
+  // open with it.
+  const { ELECTRON_RUN_AS_NODE: _, ...own } = base;
   if (process.platform === "win32") {
-    return base;
+    return own;
   }
   const shellEnv = parseMarkedEnv(
     await run(`printf ${MARKER}; env -0; printf ${MARKER}`),
   );
-  return shellEnv ? { ...base, ...shellEnv } : base;
+  delete shellEnv?.ELECTRON_RUN_AS_NODE;
+  return { ...own, ...shellEnv };
 }

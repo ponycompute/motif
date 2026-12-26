@@ -25,6 +25,8 @@
   "exports": {
     "./serve": "./src/serve/serve.ts",
     "./install": "./src/install/install-agent.ts",
+    "./ensure-command": "./src/install/ensure-command.ts",
+    "./login-shell-env": "./src/chat/login-shell-env.ts",
     "./package-name": "./src/install/package-name.ts",
     "./daemon": "./src/mcp-proxy/find-daemon.ts",
     "./project-files": "./src/project/project-files.ts"

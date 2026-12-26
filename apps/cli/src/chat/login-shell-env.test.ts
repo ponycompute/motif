@@ -23,6 +23,17 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
+  "leaves out the variable that makes Electron apps run as Node.js",
+  async () => {
+    const env = await loginShellEnv(
+      async () => "__MOTIF_ENV__A=1\0ELECTRON_RUN_AS_NODE=1\0__MOTIF_ENV__",
+      { ELECTRON_RUN_AS_NODE: "1", HOME: "/Users/sam" },
+    );
+    expect(env).toEqual({ A: "1", HOME: "/Users/sam" });
+  },
+);
+
+test.skipIf(process.platform === "win32")(
   "keeps this process's variables when the shell gives nothing",
   async () => {
     const env = await loginShellEnv(async () => "", { PATH: "/usr/bin" });

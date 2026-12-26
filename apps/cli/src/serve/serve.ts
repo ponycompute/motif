@@ -15,6 +15,10 @@ import { createWorkspace } from "@motif/session";
 import { WebSocketServer } from "ws";
 import { createChatHost } from "../chat/chat-host";
 import { createAgentLauncher } from "../chat/launch-agent";
+import {
+  type CommandInstaller,
+  ensureMotifCommand,
+} from "../install/ensure-command";
 import { findMotifCommand } from "../install/find-motif-command";
 import {
   AGENTS,
@@ -25,6 +29,7 @@ import {
   entryFor,
   INSTALLED_LAUNCHER,
   installAgent,
+  installedSkills,
   type Launcher,
   launcherFor,
 } from "../install/install-agent";
@@ -53,6 +58,8 @@ export interface ServeOptions {
   settingsFile?: string;
   /** How agent configs written from the editor start Motif. Defaults to how this process was started. */
   launcher?: Launcher;
+  /** Puts the `motif` command on the user's PATH, where this process brings one with it. */
+  installCommand?: CommandInstaller;
   log?: (message: string) => void;
 }
 
@@ -75,6 +82,8 @@ export interface RunningServer {
 function findEditorDirectory(): string {
   const candidates = [
     "./editor",
+    // In the desktop app, the editor is beside the CLI's folder.
+    "../editor",
     "../../editor/dist",
     "../../../editor/dist",
   ].map((relative) => fileURLToPath(new URL(relative, import.meta.url)));
@@ -147,6 +156,7 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
     homeDirectory: homedir(),
     codexHome: process.env.CODEX_HOME ?? path.join(homedir(), ".codex"),
   };
+  const { installCommand } = options;
   const usesMotifCommand = launcher.command === INSTALLED_LAUNCHER.command;
   const settings = createSettingsStore(
     options.settingsFile ?? defaultSettingsFile(),
@@ -193,13 +203,30 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
           file: agentConfigFile(agent, locations),
           command: await configuredCommand(agent, locations),
           expected: entryCommand(entryFor(agent, launcher)),
+          skills: await installedSkills(agent, { ...locations, launcher }),
         })),
       ),
       mcpCommand: commandLine(launcher, "mcp"),
       usesMotifCommand,
       motifCommand: usesMotifCommand ? await findMotifCommand() : null,
+      canInstallCommand: installCommand !== undefined,
     }),
-    connectAgent: (agent) => installAgent(agent, { ...locations, launcher }),
+    connectAgent: async (agent, onStep) => {
+      // First, so that cancelling its password prompt leaves nothing half set up.
+      const command =
+        installCommand && (await ensureMotifCommand(installCommand, onStep));
+      const result = await installAgent(agent, {
+        ...locations,
+        launcher,
+        onStep,
+      });
+      return command
+        ? { ...result, changed: [command, ...result.changed] }
+        : result;
+    },
+    installCommand:
+      installCommand &&
+      ((onStep) => ensureMotifCommand(installCommand, onStep)),
     runExports: () => {
       const sprite = session.getSprite();
       return writeExports(sprite, sprite.exportTargets, fileAccess);

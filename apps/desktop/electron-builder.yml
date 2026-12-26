@@ -14,6 +14,11 @@ files:
 extraResources:
   - from: ../editor/dist
     to: editor
+  # The motif command agents run, which Settings > Agents links into the PATH, and the CLI it starts.
+  - from: command
+    to: bin
+  - from: dist-cli
+    to: cli
   # The updater reads this to know where releases are, and fails without it.
   - from: build-resources/app-update.yml
     to: app-update.yml

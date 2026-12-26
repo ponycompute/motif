@@ -185,3 +185,51 @@ test("settings apply at once and reach the daemon as one change", async () => {
     },
   ]);
 });
+
+test("a setup logs its steps, then how it ended, and starts over the next time", () => {
+  const socket: SocketLike = {
+    onopen: null,
+    onclose: null,
+    onmessage: null,
+    send: () => {},
+  };
+  const deliver = (message: ServerMessage) =>
+    socket.onmessage?.({ data: JSON.stringify(message) });
+  const client = createDocumentClient({ createSocket: () => socket });
+  const status: ServerMessage = {
+    type: "agent_status",
+    status: {
+      agents: [],
+      mcpCommand: "motif mcp",
+      usesMotifCommand: true,
+      motifCommand: null,
+      canInstallCommand: true,
+    },
+  };
+  const kinds = () =>
+    client.getState().installLog?.steps.map((step) => step.kind);
+  socket.onopen?.();
+
+  client.connectAgent("claude");
+  expect(client.getState().installing).toBe("claude");
+  deliver({ type: "install_step", step: { kind: "note", text: "Looking" } });
+  deliver({
+    type: "agent_connected",
+    agent: "claude",
+    changed: [],
+    unchanged: [],
+    next: "Start Claude Code.",
+  });
+  expect(kinds()).toEqual(["note", "done"]);
+  // Until the new status is here, the row would still say it is not connected.
+  expect(client.getState().installing).toBe("claude");
+  deliver(status);
+  expect(client.getState().installing).toBeNull();
+
+  client.connectAgent("codex");
+  expect(kinds()).toEqual([]);
+  deliver({ type: "rejected", code: "internal", message: "Cancelled." });
+  expect(kinds()).toEqual(["error"]);
+  deliver(status);
+  expect(client.getState().installing).toBeNull();
+});

@@ -7,13 +7,21 @@ import { ChatPanel } from "./chat-panel";
 export function SidePanels({
   client,
   state,
+  onConnectAgent,
 }: {
   client: DocumentClient;
   state: DocumentState;
+  onConnectAgent?(): void;
 }) {
   const [shown, setShown] = useState<"activity" | "chat">("activity");
   if (!state.hello?.chat) {
-    return <ActivityPanel history={state.history} onRevert={client.revert} />;
+    return (
+      <ActivityPanel
+        history={state.history}
+        onRevert={client.revert}
+        onConnectAgent={onConnectAgent}
+      />
+    );
   }
   const waiting = shown !== "chat" && state.chat.permissions.length > 0;
   const tabs = (
@@ -50,6 +58,7 @@ export function SidePanels({
     <ActivityPanel
       history={state.history}
       onRevert={client.revert}
+      onConnectAgent={onConnectAgent}
       tabs={tabs}
     />
   );
