@@ -1,5 +1,6 @@
 import type { Patch } from "../ops/op";
 import { restoreCels } from "../sprite/cel-links";
+import { markPixelsChanged } from "../sprite/pixel-version";
 import type { Sprite } from "../sprite/sprite";
 import { restoreStructure } from "../structure/structure";
 
@@ -18,6 +19,7 @@ export function forcePatch(
       if (!cel) {
         return;
       }
+      markPixelsChanged(cel.pixels);
       const { rect } = patch;
       for (let row = 0; row < rect.height; row++) {
         const start = row * rect.width;

@@ -74,6 +74,7 @@ export {
   deserializeSprite,
   type SpriteJson,
   serializeSprite,
+  serializeSpriteWith,
 } from "./serialize/sprite-json";
 export {
   linkedKeys,
@@ -108,6 +109,7 @@ export {
   layerStep,
   validateLayerTree,
 } from "./sprite/layer-tree";
+export { markPixelsChanged, pixelVersion } from "./sprite/pixel-version";
 export {
   anchorOffset,
   CANVAS_ANCHORS,

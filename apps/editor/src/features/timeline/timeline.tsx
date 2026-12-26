@@ -4,12 +4,12 @@ import {
   layerBlock,
   layerDepth,
   layerStep,
+  pixelVersion,
   type Sprite,
   type Tag as SpriteTag,
 } from "@motif/core";
 import { memo, useRef, useState } from "react";
 import type { DocumentClient } from "../session/document-client";
-import { pixelVersion } from "../session/pixel-version";
 import { TilemapLayerDialog } from "../tilemap/tilemap-layer-dialog";
 import { IconButton } from "../ui/icon-button";
 import {

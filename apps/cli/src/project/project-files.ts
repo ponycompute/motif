@@ -7,7 +7,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import type { SpriteJson } from "@motif/core";
+import type { Sprite, SpriteJson } from "@motif/core";
+import { encodeDocument } from "./encode-document";
 
 /** What a running daemon records so that `motif mcp` and `motif stop` can find it. */
 export interface DaemonInfo {
@@ -29,7 +30,7 @@ export interface ProjectFiles {
   readDaemon(): Promise<DaemonInfo | null>;
   writeDaemon(info: DaemonInfo): Promise<void>;
   loadWorkspace(): Promise<SavedWorkspace>;
-  saveDocument(id: string, document: SpriteJson): Promise<void>;
+  saveDocument(id: string, sprite: Sprite): Promise<void>;
   deleteDocument(id: string): Promise<void>;
   saveTabs(order: string[], active: string): Promise<void>;
   /** Adds a document as a new tab in front, for when no daemon holds the project. Returns its id. */
@@ -74,7 +75,10 @@ export function createProjectFiles(projectDirectory: string): ProjectFiles {
     await writeFile(path.join(directory, ".gitignore"), "daemon.json\n*.tmp\n");
   };
   // Written to a temporary file first so a crash cannot leave half a file.
-  const writeAtomically = async (file: string, text: string): Promise<void> => {
+  const writeAtomically = async (
+    file: string,
+    text: string | Iterable<Uint8Array>,
+  ): Promise<void> => {
     await prepare();
     const temporary = `${file}.tmp`;
     await writeFile(temporary, text);
@@ -141,8 +145,8 @@ export function createProjectFiles(projectDirectory: string): ProjectFiles {
       });
     },
     loadWorkspace,
-    async saveDocument(id, document) {
-      await writeAtomically(documentFile(id), JSON.stringify(document));
+    async saveDocument(id, sprite) {
+      await writeAtomically(documentFile(id), encodeDocument(sprite));
     },
     async deleteDocument(id) {
       await rm(documentFile(id), { force: true });

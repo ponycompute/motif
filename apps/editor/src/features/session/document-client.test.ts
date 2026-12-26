@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { createSprite, getCel, serializeSprite } from "@motif/core";
+import {
+  createSprite,
+  getCel,
+  pixelVersion,
+  serializeSprite,
+} from "@motif/core";
 import {
   createSession,
   DEFAULT_SETTINGS,
@@ -13,7 +18,6 @@ import {
   type DocumentClient,
   type SocketLike,
 } from "./document-client";
-import { pixelVersion } from "./pixel-version";
 
 const TARGET = { layer: "L1", frame: "F1" };
 

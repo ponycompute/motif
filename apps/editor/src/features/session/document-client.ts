@@ -1,6 +1,5 @@
 import {
   bytesToBase64,
-  type CelKey,
   deserializeSprite,
   type Rect,
   type Sprite,
@@ -27,7 +26,6 @@ import {
   type SheetSlicing,
   type TransactionSummary,
 } from "@motif/session";
-import { markPixelsChanged } from "./pixel-version";
 
 export type Presence = Omit<
   Extract<ClientMessage, { type: "presence" }>,
@@ -228,16 +226,6 @@ export function createDocumentClient(dependencies: {
           return;
         }
         applyWirePatches(state.sprite, message.patches);
-        for (const patch of message.patches) {
-          // Palette and structure patches put new arrays in place instead.
-          const cel =
-            patch.kind === "pixels"
-              ? state.sprite.cels.get(patch.celKey as CelKey)
-              : undefined;
-          if (cel) {
-            markPixelsChanged(cel.pixels);
-          }
-        }
         const { transaction } = message;
         const isRemote =
           transaction.actor.kind === "agent" && transaction.bounds !== null;
