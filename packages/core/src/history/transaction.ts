@@ -9,6 +9,12 @@ export interface Actor {
   name: string;
 }
 
+/** One request the actor was working on, which may take several transactions. */
+export interface Task {
+  id: string;
+  label: string;
+}
+
 /** The unit of undo and attribution: one human gesture or one agent tool call. */
 export interface Transaction {
   id: string;
@@ -16,12 +22,14 @@ export interface Transaction {
   seq: number;
   actor: Actor;
   label: string;
-  /** An "undo" reverts an edit; a "redo" reverts that undo. Both name the edit in `revertOf`. */
+  /** An "undo" reverts an edit; a "redo" reverts that undo. Both name what they cover in `revertOf`. */
   kind: "edit" | "undo" | "redo";
   ops: Op[];
   patches: Patch[];
-  /** The edit an undo or redo refers to. */
-  revertOf?: string;
+  /** The request this edit was part of, so all of it can be reverted in one step. */
+  task?: Task;
+  /** The edits an undo or redo covers, oldest first: one, or those of a whole task. */
+  revertOf?: string[];
 }
 
 /**

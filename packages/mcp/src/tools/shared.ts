@@ -33,6 +33,15 @@ export const colorSchema = z
   .describe(
     'Palette index (0 is transparent), its text-grid character such as "a" for index 10, or in an rgb or grayscale sprite any colour as "#rrggbb" or "#rrggbbaa".',
   );
+export const taskSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .optional()
+  .describe(
+    'The user\'s request this edit is for, in a few words of their language, such as "blue cape". Always set it, with exactly the same text on every edit for that request: the user can then revert the whole request in one step. Use new text for their next request.',
+  );
 export const regionShape = {
   x: z
     .number()
@@ -246,5 +255,5 @@ export function describeRevert(outcome: RevertOutcome): string {
   )
     ? " Palette, layer or frame changes were undone too."
     : "";
-  return `Reverted ${outcome.transaction.revertOf}: restored ${outcome.restoredPixels} px.${skipped}${structural}`;
+  return `Reverted ${outcome.transaction.revertOf?.join(", ")}: restored ${outcome.restoredPixels} px.${skipped}${structural}`;
 }

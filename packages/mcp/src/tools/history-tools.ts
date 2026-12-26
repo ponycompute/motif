@@ -46,8 +46,9 @@ export function registerHistoryTools(
           const where = summary.bounds
             ? `, ${describeRect(summary.bounds)}`
             : "";
+          const task = summary.task ? ` [task "${summary.task.label}"]` : "";
           const status = summary.reverted ? " [reverted]" : "";
-          return `${transaction.id} ${transaction.kind} by ${who}: ${transaction.label} (${summary.changedPixels} px${where})${status}`;
+          return `${transaction.id} ${transaction.kind} by ${who}: ${transaction.label} (${summary.changedPixels} px${where})${task}${status}`;
         });
         return text(lines.join("\n"));
       }),
@@ -58,7 +59,7 @@ export function registerHistoryTools(
     {
       title: "Undo",
       description:
-        "Reverts an edit. With no transactionId, reverts your own latest edit that is still in effect. Pixels someone drew over afterwards are left as they are.",
+        "Reverts an edit. With no transactionId, reverts your own latest edit that is still in effect. With wholeTask, reverts every edit made for the same request in one step: use it when the user wants the whole request undone. Pixels someone drew over afterwards are left as they are.",
       inputSchema: {
         transactionId: z
           .string()
@@ -66,14 +67,24 @@ export function registerHistoryTools(
           .describe(
             'A specific edit from get_history, such as "T12". It may be anyone\'s edit.',
           ),
+        wholeTask: z
+          .boolean()
+          .optional()
+          .describe(
+            "Revert the edit's whole task: every edit given the same task text.",
+          ),
       },
     },
-    ({ transactionId }) =>
+    ({ transactionId, wholeTask }) =>
       respond(() => {
         if (transactionId) {
-          return text(describeRevert(session.revert(actor(), transactionId)));
+          return text(
+            describeRevert(
+              session.revert(actor(), transactionId, { wholeTask }),
+            ),
+          );
         }
-        const outcome = session.undo(actor());
+        const outcome = session.undo(actor(), { wholeTask });
         return text(
           outcome ? describeRevert(outcome) : "You have no edits left to undo.",
         );

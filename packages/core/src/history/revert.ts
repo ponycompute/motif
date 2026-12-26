@@ -144,6 +144,27 @@ function needsDroppedColors(sprite: Sprite, patch: StructurePatch): boolean {
   );
 }
 
+/** Whether someone drew on a layer or frame the patch added, once the edits being reverted are gone. */
+function drawnOnAddedCels(sprite: Sprite, patch: StructurePatch): boolean {
+  return patch.celsAdded.some((snapshot) =>
+    sprite.cels
+      .get(snapshot.key)
+      ?.pixels.some((value, index) => value !== snapshot.pixels[index]),
+  );
+}
+
+const startsWith = (colors: readonly string[], start: readonly string[]) =>
+  start.every((color, index) => colors[index] === color);
+
+export interface RevertOptions {
+  /**
+   * For reverting several edits at once, where other people may have worked in between.
+   * Colours the edits added stay when they are in use or the palette has changed since, and
+   * layers or frames the edits added are not removed while they hold someone else's drawing.
+   */
+  protectOthersWork?: boolean;
+}
+
 function revertStructure(
   sprite: Sprite,
   patch: StructurePatch,
@@ -182,11 +203,12 @@ function revertStructure(
  *
  * Palette and structure cannot be merged that way: they are reverted only if they are
  * still exactly as the patch left them. Otherwise nothing is changed and a
- * `revert_conflict` error says why.
+ * `revert_conflict` error says why. `protectOthersWork` adjusts this.
  */
 export function revertPatches(
   sprite: Sprite,
   patches: readonly Patch[],
+  options: RevertOptions = {},
 ): RevertResult {
   const result: RevertResult = {
     patches: [],
@@ -209,15 +231,25 @@ export function revertPatches(
         break;
       case "palette": {
         const current = sprite.palette.colors;
-        if (
+        const changedSince =
           current.length !== patch.after.length ||
-          current.some((color, index) => color !== patch.after[index])
+          current.some((color, index) => color !== patch.after[index]);
+        const inUse = highestIndexInUse(sprite) >= patch.before.length;
+        if (
+          options.protectOthersWork &&
+          (changedSince || inUse) &&
+          startsWith(patch.after, patch.before) &&
+          startsWith(current, patch.before)
         ) {
+          // The edit only added colours, so leaving them there changes nothing drawn.
+          break;
+        }
+        if (changedSince) {
           conflict(
             "The palette has been changed again since this edit, so it cannot be reverted on its own. Revert the later palette edits first.",
           );
         }
-        if (highestIndexInUse(sprite) >= patch.before.length) {
+        if (inUse) {
           conflict(
             "Pixels have been drawn with the colours this edit added. Replace or erase them first.",
           );
@@ -244,6 +276,11 @@ export function revertPatches(
         if (drawnOnSwappedCels(sprite, patch)) {
           conflict(
             "Pixels have been drawn on the cels this edit changed, and undoing it would lose them. Revert the later drawing first.",
+          );
+        }
+        if (options.protectOthersWork && drawnOnAddedCels(sprite, patch)) {
+          conflict(
+            "Someone else has drawn on a layer or frame this work added, and undoing it would lose their drawing. Revert single edits instead.",
           );
         }
         if (needsDroppedColors(sprite, patch)) {

@@ -13,7 +13,13 @@ import {
 } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
-import { describeCommit, describeSlice, respond, text } from "./shared";
+import {
+  describeCommit,
+  describeSlice,
+  respond,
+  taskSchema,
+  text,
+} from "./shared";
 
 const layerId = z.string().describe('Layer id such as "L1".');
 const frameId = z.string().describe('Frame id such as "F1".');
@@ -287,10 +293,11 @@ export function registerStructureTools(
         "Recolours a palette index, appends new colours, or replaces the whole palette, as one undoable step. Indices never move, so existing pixels keep pointing at the same slot. A replacement may be shorter only if no pixel uses the slots it drops.",
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
+        task: taskSchema,
         actions: z.array(paletteAction).min(1),
       },
     },
-    ({ label, actions }) =>
+    ({ label, task, actions }) =>
       respond(() => {
         const ops = actions.map(
           (action): Op =>
@@ -305,6 +312,7 @@ export function registerStructureTools(
                 : { type: "add_palette_colors", colors: action.colors },
         );
         const transaction = session.submit(actor(), {
+          task,
           label: label ?? "Edit palette",
           ops,
         });
@@ -323,13 +331,15 @@ export function registerStructureTools(
         "Adds, removes, renames, hides, fades or restacks layers, as one undoable step. A new layer starts empty on every frame and gets the next id (reported back). Layers are listed bottom first; later ones draw on top.",
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
+        task: taskSchema,
         actions: z.array(layerAction).min(1),
       },
     },
-    ({ label, actions }) =>
+    ({ label, task, actions }) =>
       respond(() => {
         const ops = actions.map(toLayerOp);
         const transaction = session.submit(actor(), {
+          task,
           label: label ?? "Edit layers",
           ops,
         });
@@ -347,6 +357,7 @@ export function registerStructureTools(
         "Adds, changes or removes slices: named rectangles that game engines read from the sprite sheet JSON (meta.slices) and .aseprite files, such as a UI panel's nine-slice, a hit box, or a pivot where the sprite stands. One shape per slice for every frame. As one undoable step.",
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
+        task: taskSchema,
         actions: z
           .array(
             z.discriminatedUnion("type", [
@@ -394,7 +405,7 @@ export function registerStructureTools(
           .min(1),
       },
     },
-    ({ label, actions }) =>
+    ({ label, task, actions }) =>
       respond(() => {
         const ops: Op[] = actions.map((action) =>
           action.type === "remove"
@@ -402,6 +413,7 @@ export function registerStructureTools(
             : { ...action, type: "set_slice" },
         );
         const transaction = session.submit(actor(), {
+          task,
           label: label ?? "Edit slices",
           ops,
         });
@@ -420,9 +432,10 @@ export function registerStructureTools(
         "Converts the whole sprite to indexed, rgb or grayscale colour, as one undoable step. Indexed pixels are palette indices; rgb pixels hold any colour; grayscale is rgb in greys. Going to indexed, the colours in use are added to the palette (up to 255) and any beyond that become the nearest palette colour.",
       inputSchema: {
         mode: z.enum(COLOR_MODES as [ColorMode, ...ColorMode[]]),
+        task: taskSchema,
       },
     },
-    ({ mode }) =>
+    ({ mode, task }) =>
       respond(() => {
         const sprite = session.getSprite();
         if (sprite.colorMode === mode) {
@@ -430,6 +443,7 @@ export function registerStructureTools(
         }
         const lost = colorsLostToIndexed(sprite);
         const transaction = session.submit(actor(), {
+          task,
           label: `Convert to ${mode}`,
           ops: colorModeOps(sprite, mode),
         });
@@ -454,13 +468,15 @@ export function registerStructureTools(
           .describe(
             'Defaults to "center". For a character that stands on the ground, "bottom" keeps its feet in place.',
           ),
+        task: taskSchema,
       },
     },
-    ({ width, height, anchor }) =>
+    ({ width, height, anchor, task }) =>
       respond(() => {
         const before = session.getSprite();
         const from = `${before.width}x${before.height}`;
         const transaction = session.submit(actor(), {
+          task,
           label: `Resize canvas to ${width}x${height}`,
           ops: [{ type: "resize_canvas", width, height, anchor }],
         });
@@ -480,13 +496,15 @@ export function registerStructureTools(
         'Adds, removes, moves or retimes animation frames, links cels across frames, and names runs of frames with tags (such as "idle" or "walk") that play forward, reverse or pingpong, as one undoable step. A new frame gets the next id (reported back).',
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
+        task: taskSchema,
         actions: z.array(frameAction).min(1),
       },
     },
-    ({ label, actions }) =>
+    ({ label, task, actions }) =>
       respond(() => {
         const ops = actions.map(toFrameOp);
         const transaction = session.submit(actor(), {
+          task,
           label: label ?? "Edit frames",
           ops,
         });

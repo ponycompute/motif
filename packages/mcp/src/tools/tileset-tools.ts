@@ -22,6 +22,7 @@ import {
   layerSchema,
   resolveTarget,
   respond,
+  taskSchema,
   text,
 } from "./shared";
 
@@ -187,14 +188,16 @@ export function registerTilesetTools(
         'Tilesets are same-sized tiles that tilemap layers place on a grid, as game levels are built. Adds, renames or removes tilesets, draws tiles, and places tiles on a tilemap layer\'s grid, as one undoable step. Make a tilemap layer with edit_layers (add with "tileset"). Redrawing a tile changes every place it is used; drawing with the other tools on a tilemap layer edits its tiles the same way.',
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
+        task: taskSchema,
         actions: z.array(tilesetAction).min(1),
       },
     },
-    ({ label, actions }) =>
+    ({ label, task, actions }) =>
       respond(() => {
         const sprite = session.getSprite();
         const ops = actions.map((action) => tileOps(sprite, action));
         const transaction = session.submit(actor(), {
+          task,
           label: label ?? "Edit tilesets",
           ops,
         });

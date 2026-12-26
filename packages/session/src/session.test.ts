@@ -65,10 +65,101 @@ describe("session", () => {
     session.submit(AGENT, { label: "agent fill", ops: [fillAll(1)] });
     session.submit(HUMAN, { label: "human dot", ops: [dot(3, 2)] });
     const outcome = session.undo(AGENT);
-    expect(outcome?.transaction.revertOf).toBe("T1");
+    expect(outcome?.transaction.revertOf).toEqual(["T1"]);
     expect(outcome?.skippedPixels).toBe(1);
     expect(row(session.getSprite())).toBe("...2");
     expect(session.undo(AGENT)).toBeNull();
+  });
+
+  test("a whole task is reverted in one step, keeping what others drew in between", () => {
+    const session = createSession({ sprite: newSprite() });
+    session.submit(HUMAN, { label: "before", ops: [dot(0, 2)] });
+    session.submit(AGENT, { label: "a", task: "blue", ops: [dot(1, 1)] });
+    session.submit(HUMAN, { label: "between", ops: [dot(3, 2)] });
+    session.submit(AGENT, { label: "b", task: "blue", ops: [dot(2, 1)] });
+    session.submit(HUMAN, { label: "over", ops: [dot(1, 2)] });
+    const drawn = row(session.getSprite());
+
+    const outcome = session.revert(HUMAN, "T4", { wholeTask: true });
+    expect(outcome.transaction.revertOf).toEqual(["T2", "T4"]);
+    expect(outcome.transaction.label).toBe('Revert "blue"');
+    expect(outcome.skippedPixels).toBe(1);
+    expect(row(session.getSprite())).toBe("22.2");
+    expect(session.isReverted("T2") && session.isReverted("T4")).toBe(true);
+    expect(() => session.revert(HUMAN, "T2", { wholeTask: true })).toThrow(
+      /already reverted/,
+    );
+
+    session.redo(HUMAN);
+    expect(row(session.getSprite())).toBe(drawn);
+    expect(session.isReverted("T2") || session.isReverted("T4")).toBe(false);
+  });
+
+  test("a task covers one actor's edits under one name, and starts over once reverted", () => {
+    const session = createSession({ sprite: newSprite() });
+    const task = (actor: Actor, name: string | undefined, x: number) =>
+      session.submit(actor, {
+        label: "dot",
+        task: name,
+        ops: [dot(x, session.getSeq() % 2 === 0 ? 1 : 2)],
+      })?.task?.id;
+    const other: Actor = { ...AGENT, id: "agent:2" };
+    const first = task(AGENT, "blue", 0);
+    expect(task(AGENT, undefined, 1)).toBeUndefined();
+    expect(task(other, "blue", 2)).not.toBe(first);
+    expect(task(AGENT, "blue", 3)).toBe(first);
+    session.undo(AGENT, { wholeTask: true });
+    const again = task(AGENT, "blue", 0);
+    expect(again).toBeDefined();
+    expect(again).not.toBe(first);
+    expect(task(AGENT, "red", 1)).not.toBe(again);
+  });
+
+  test("reverting a task leaves colours it added that someone else now uses", () => {
+    const session = createSession({ sprite: newSprite() });
+    session.submit(AGENT, {
+      label: "colour",
+      task: "blue",
+      ops: [{ type: "add_palette_colors", colors: ["#0000ff"] }],
+    });
+    session.submit(AGENT, { label: "dot", task: "blue", ops: [dot(3, 3)] });
+    session.submit(HUMAN, { label: "blue dot", ops: [dot(0, 3)] });
+    session.submit(HUMAN, {
+      label: "own colour",
+      ops: [{ type: "add_palette_colors", colors: ["#00ff00"] }],
+    });
+    session.submit(HUMAN, { label: "own dot", ops: [dot(1, 4)] });
+    session.undo(AGENT, { wholeTask: true });
+    expect(row(session.getSprite())).toBe("34..");
+    expect(session.getSprite().palette.colors).toHaveLength(5);
+  });
+
+  test("a task that added a layer is not reverted while someone else's drawing is on it", () => {
+    const session = createSession({ sprite: newSprite() });
+    session.submit(AGENT, {
+      label: "layer",
+      task: "hat",
+      ops: [{ type: "add_layer", name: "hat" }],
+    });
+    const layer = session.getSprite().layers[1].id;
+    const target = { layer, frame: "F1" };
+    const paint = (x: number, color: number): Op => ({
+      type: "set_pixels",
+      target,
+      pixels: [{ x, y: 0, color }],
+    });
+    session.submit(AGENT, { label: "hat", task: "hat", ops: [paint(0, 1)] });
+    session.submit(HUMAN, { label: "feather", ops: [paint(1, 2)] });
+    const before = JSON.stringify(serializeSprite(session.getSprite()));
+    expect(() => session.undo(AGENT, { wholeTask: true })).toThrow(
+      /Someone else has drawn/,
+    );
+    expect(JSON.stringify(serializeSprite(session.getSprite()))).toBe(before);
+    expect(session.isReverted("T2")).toBe(false);
+
+    session.undo(HUMAN);
+    session.undo(AGENT, { wholeTask: true });
+    expect(session.getSprite().layers).toHaveLength(1);
   });
 
   test("undo walks back through an actor's edits and redo replays them in reverse", () => {

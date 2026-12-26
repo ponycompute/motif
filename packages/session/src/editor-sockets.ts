@@ -190,7 +190,9 @@ export function createEditorSockets(
           session.redo(HUMAN);
           return;
         case "revert":
-          session.revert(HUMAN, message.transactionId);
+          session.revert(HUMAN, message.transactionId, {
+            wholeTask: message.wholeTask,
+          });
           return;
         case "open_file": {
           const { sprite, warnings } = context.importFile(

@@ -18,6 +18,7 @@ import {
   type Sprite,
   type SpriteJson,
   type Structure,
+  type Task,
   type Transaction,
 } from "@motif/core";
 import { z } from "zod";
@@ -260,7 +261,12 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("undo") }),
   z.object({ type: z.literal("redo") }),
-  z.object({ type: z.literal("revert"), transactionId: z.string() }),
+  z.object({
+    type: z.literal("revert"),
+    transactionId: z.string(),
+    /** Every edit of the same task, in one step. */
+    wholeTask: z.boolean().optional(),
+  }),
   /** Opens an .aseprite, .ase, .pxo or .png file the user picked, in a new tab. */
   z.object({
     type: z.literal("open_file"),
@@ -372,7 +378,9 @@ export interface TransactionSummary {
   actor: Actor;
   label: string;
   kind: Transaction["kind"];
-  revertOf?: string;
+  /** The request it was part of; see Transaction. */
+  task?: Task;
+  revertOf?: string[];
   /** Which parts of the document it touched. */
   changes: Patch["kind"][];
   changedPixels: number;
@@ -478,6 +486,7 @@ export function summarizeTransaction(
     actor: transaction.actor,
     label: transaction.label,
     kind: transaction.kind,
+    task: transaction.task,
     revertOf: transaction.revertOf,
     changes: [...changes],
     changedPixels,
@@ -563,13 +572,13 @@ export function applyWirePatches(
   }
 }
 
-/** Adds a committed transaction to a client's history, updating the edit it undoes or redoes. */
+/** Adds a committed transaction to a client's history, updating the edits it undoes or redoes. */
 export function appendSummary(
   history: readonly TransactionSummary[],
   summary: TransactionSummary,
 ): TransactionSummary[] {
   const next = history.map((entry) =>
-    entry.id === summary.revertOf && summary.kind !== "edit"
+    summary.kind !== "edit" && summary.revertOf?.includes(entry.id)
       ? { ...entry, reverted: summary.kind === "undo" }
       : entry,
   );

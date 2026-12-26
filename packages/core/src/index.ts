@@ -24,8 +24,17 @@ export {
 } from "./export/export-target";
 export { intersectRects, type Point, type Rect } from "./geometry/rect";
 export { forcePatch } from "./history/force-patch";
-export { type RevertResult, revertPatches } from "./history/revert";
-export { type Actor, applyOps, type Transaction } from "./history/transaction";
+export {
+  type RevertOptions,
+  type RevertResult,
+  revertPatches,
+} from "./history/revert";
+export {
+  type Actor,
+  applyOps,
+  type Task,
+  type Transaction,
+} from "./history/transaction";
 export { type ApplyOptions, applyOp } from "./ops/apply-op";
 export { highestIndexInUse } from "./ops/apply-palette-op";
 export { MAX_FRAMES, MAX_LAYERS } from "./ops/apply-structure-op";
