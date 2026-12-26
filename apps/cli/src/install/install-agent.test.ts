@@ -9,6 +9,10 @@ import {
   installAgent,
   npxLauncher,
 } from "./install-agent";
+import { SKILL_FILES } from "./skills";
+
+const skillPaths = (directory: string): string[] =>
+  Object.keys(SKILL_FILES).map((file) => path.join(directory, file));
 
 async function withDirectories(
   body: (project: string, codexHome: string) => Promise<void>,
@@ -32,7 +36,7 @@ const options = (projectDirectory: string, codexHome: string) => ({
   launcher: npxLauncher("motif-cli"),
 });
 
-test("claude: user-wide ~/.claude.json and skill, keeping the rest", () =>
+test("claude: user-wide ~/.claude.json and skills, keeping the rest", () =>
   withDirectories(async (project, codexHome) => {
     const home = homeFor(codexHome);
     const config = path.join(home, ".claude.json");
@@ -43,7 +47,7 @@ test("claude: user-wide ~/.claude.json and skill, keeping the rest", () =>
     const first = await installAgent("claude", options(project, codexHome));
     expect(first.changed).toEqual([
       config,
-      path.join(home, ".claude/skills/motif/SKILL.md"),
+      ...skillPaths(path.join(home, ".claude/skills")),
     ]);
     expect(JSON.parse(await readFile(config, "utf8"))).toEqual({
       mcpServers: {
@@ -61,7 +65,7 @@ test("claude: user-wide ~/.claude.json and skill, keeping the rest", () =>
 
     const second = await installAgent("claude", options(project, codexHome));
     expect(second.changed).toEqual([]);
-    expect(second.unchanged).toHaveLength(2);
+    expect(second.unchanged).toEqual(first.changed);
   }));
 
 test("cursor passes the workspace folder as the project", () =>
@@ -190,7 +194,10 @@ test("codex: reconnecting rewrites only Motif's table", () =>
       ...options(project, codexHome),
       launcher: INSTALLED_LAUNCHER,
     });
-    expect(result.changed).toEqual([config]);
+    expect(result.changed).toEqual([
+      config,
+      ...skillPaths(path.join(homeFor(codexHome), ".agents/skills")),
+    ]);
     const parsed = Bun.TOML.parse(await readFile(config, "utf8")) as {
       model: string;
       mcp_servers: { motif: { command: string; args: string[]; env: object } };
@@ -206,4 +213,16 @@ test("codex: reconnecting rewrites only Motif's table", () =>
       launcher: INSTALLED_LAUNCHER,
     });
     expect(again.changed).toEqual([]);
+  }));
+
+test("cursor and gemini share one copy of the skills in the project", () =>
+  withDirectories(async (project, codexHome) => {
+    const skills = skillPaths(path.join(project, ".agents/skills"));
+    const cursor = await installAgent("cursor", options(project, codexHome));
+    expect(cursor.changed).toEqual([
+      path.join(project, ".cursor/mcp.json"),
+      ...skills,
+    ]);
+    const gemini = await installAgent("gemini", options(project, codexHome));
+    expect(gemini.unchanged).toEqual(skills);
   }));

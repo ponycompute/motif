@@ -42,10 +42,21 @@ If you prefer your agent's own command: `claude mcp add motif -- npx -y motif-cl
 - **Clean up generated art.** An AI-generated or upscaled image of pixel art opens at its true resolution: Motif finds the uneven pixel grid, gives each cell one colour and merges noisy shades. A solid or painted-checkerboard background can be made transparent, and a generated GIF or animated PNG keeps its frames on one shared grid and palette. `motif restore in.png out.png` does the same from a script.
 - **Take it elsewhere.** It exports `.aseprite` files with every layer, frame, tag and the palette, to keep working in Aseprite or anything that opens its files.
 
+## Agent skills
+
+`motif install` also gives your agent two [skills](https://agentskills.io): instructions it reads only when a task calls for them.
+
+| Skill                                            | What it teaches the agent                                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| [`motif`](skills/motif/SKILL.md)                 | Matching your game's art, drawing in passes and checking them, animating, tilesets, and loading the exports in an engine |
+| [`motif-restore`](skills/motif-restore/SKILL.md) | Turning AI-generated or upscaled pixel art back into real pixels, and judging the result                                 |
+
+They go in `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex, and the project's `.agents/skills` for Cursor and Gemini CLI. Run `motif install` again after updating Motif to update them. For another agent that reads skills, `npx skills add ponycompute/motif` installs them; connect the MCP server in that agent's own settings.
+
 ## Commands
 
 ```
-motif install <claude|cursor|codex|gemini>   Connect an agent to Motif
+motif install <claude|cursor|codex|gemini>   Connect an agent to Motif, with its skills
 motif serve [--port <n>]                     Run the editor for this project
 motif mcp                                    MCP server over stdio (what agents run)
 motif export [<path>...]                     Write remembered exports, no editor needed
