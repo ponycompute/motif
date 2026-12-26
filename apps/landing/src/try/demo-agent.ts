@@ -16,7 +16,8 @@ import {
   type SlimeParts,
   slimePartsRows,
 } from "../art/slime";
-import type { DemoCommand, DemoStatus } from "./messages";
+import { GROUND_COLORS, GROUND_TILES, TILE_SIZE } from "../art/tiles";
+import type { DemoCall, DemoCommand, DemoStatus } from "./messages";
 
 /**
  * A stand-in for a coding agent: it edits the document through the same session an MCP
@@ -48,11 +49,14 @@ export interface DemoAgent {
 export function createDemoAgent(
   session: Session,
   report: (status: DemoStatus) => void,
+  onCall: (call: DemoCall) => void,
+  stepMs = STEP_MS,
 ): DemoAgent {
   let busy = false;
   let resetting = false;
   let parts: SlimeParts | null = null;
   let animated = false;
+  let grounded = false;
   let text = "";
 
   // The document can be replaced from the editor too (New…, Open…): start fresh then.
@@ -60,6 +64,7 @@ export function createDemoAgent(
     if (event.type === "reset" && !resetting) {
       parts = null;
       animated = false;
+      grounded = false;
     }
   });
 
@@ -68,41 +73,51 @@ export function createDemoAgent(
     report({ busy, text });
   };
   const pause = (): Promise<void> =>
-    new Promise((resolve) => setTimeout(resolve, STEP_MS));
+    new Promise((resolve) => setTimeout(resolve, stepMs));
   const submit = (
+    tool: string,
     label: string,
     ops: Op[],
     clip?: ReturnType<Session["getPresence"]>,
-  ) =>
-    session.submit(AGENT, {
+  ) => {
+    const transaction = session.submit(AGENT, {
       label,
       ops,
       clip: clip?.selection ?? undefined,
     });
+    if (transaction) {
+      onCall({ tool, detail: label });
+    }
+    return transaction;
+  };
 
-  /** Palette index for each slime colour, adding the ones the palette lacks. */
-  const slimeColors = (): number[] => {
+  /** Palette index for each colour, adding the ones the palette lacks. */
+  const paletteFor = (label: string, wanted: readonly string[]): number[] => {
     const colors = () => session.getSprite().palette.colors;
-    const missing = SLIME_PALETTE.filter(
+    const missing = wanted.filter(
       (color) => !colors().includes(normalizeHexColor(color)),
     );
     if (missing.length > 0) {
-      submit("Add slime colours", [
+      submit("edit_palette", label, [
         { type: "add_palette_colors", colors: missing },
       ]);
     }
-    return SLIME_PALETTE.map((color) =>
-      colors().indexOf(normalizeHexColor(color)),
-    );
+    return wanted.map((color) => colors().indexOf(normalizeHexColor(color)));
   };
+  const slimeColors = () => paletteFor("Add slime colours", SLIME_PALETTE);
 
   const firstFrame = (): string => session.getSprite().frames[0].id;
   const layer = (): string => {
     const sprite = session.getSprite();
     const pointed = session.getPresence()?.layer;
-    return sprite.layers.some((each) => each.id === pointed)
-      ? (pointed as string)
-      : sprite.layers[sprite.layers.length - 1].id;
+    // Drawing on a group is impossible, and on a tilemap layer it would edit the tiles.
+    const drawable = sprite.layers.filter(
+      (each) => !each.group && !each.tileset,
+    );
+    return (
+      drawable.find((each) => each.id === pointed) ??
+      drawable[drawable.length - 1]
+    ).id;
   };
 
   /** The slime's pixels as writes, leaving the transparent ones alone. */
@@ -150,7 +165,7 @@ export function createDemoAgent(
     ];
     for (const [label, next] of steps) {
       say(`${label}…`);
-      submit(label, [
+      submit("draw", label, [
         {
           type: "set_pixels",
           target: { layer: layer(), frame: firstFrame() },
@@ -189,7 +204,7 @@ export function createDemoAgent(
         palette,
       ),
     }));
-    const done = submit("Bigger eyes", ops, presence);
+    const done = submit("draw", "Bigger eyes", ops, presence);
     parts = next;
     say(
       done
@@ -209,7 +224,7 @@ export function createDemoAgent(
     }
     say("Adding three frames…");
     const first = firstFrame();
-    submit("Idle frames", [
+    submit("edit_frames", "Idle frames", [
       { type: "update_frame", frame: first, durationMs: IDLE_FRAME_MS },
       ...IDLE_BOB.slice(1).map(
         (): Op => ({
@@ -228,7 +243,7 @@ export function createDemoAgent(
       index++
     ) {
       say(`Frame ${index + 1}: lifting it ${IDLE_BOB[index]} px…`);
-      submit(`Idle frame ${index + 1}`, [
+      submit("paint_grid", `Idle frame ${index + 1}`, [
         {
           type: "paint_grid",
           target: { layer: layer(), frame: frames[index].id },
@@ -238,7 +253,7 @@ export function createDemoAgent(
       ]);
       await pause();
     }
-    submit("Tag idle", [
+    submit("edit_frames", "Tag idle", [
       {
         type: "set_tag",
         name: "idle",
@@ -250,12 +265,75 @@ export function createDemoAgent(
     say("Done. Press play in the timeline, or watch the preview.");
   };
 
+  const ground = async (): Promise<void> => {
+    if (grounded) {
+      say("The ground is there already. Draw on it with T, tile by tile.");
+      return;
+    }
+    const { width, height } = session.getSprite();
+    const columns = Math.floor(width / TILE_SIZE);
+    const row = Math.min(3, Math.floor(height / TILE_SIZE) - 1);
+    if (columns < 1 || row < 0) {
+      say("This canvas is too small for 8×8 tiles.");
+      return;
+    }
+    say("Drawing three 8×8 tiles…");
+    const palette = paletteFor("Add ground colours", GROUND_COLORS);
+    await pause();
+    submit("edit_tilesets", "Ground tileset", [
+      {
+        type: "add_tileset",
+        name: "Ground",
+        tileWidth: TILE_SIZE,
+        tileHeight: TILE_SIZE,
+      },
+    ]);
+    const tilesets = session.getSprite().tilesets;
+    const tileset = tilesets[tilesets.length - 1].id;
+    submit(
+      "edit_tilesets",
+      "Grass tiles",
+      GROUND_TILES.map(
+        (rows): Op => ({
+          type: "set_tile",
+          tileset,
+          pixels: [...rows.join("")].map((cell) => palette[Number(cell) - 1]),
+        }),
+      ),
+    );
+    await pause();
+    say("Placing them on a tilemap layer under the slime…");
+    submit("edit_layers", "Ground layer", [
+      { type: "add_layer", name: "Ground", index: 0, tileset },
+    ]);
+    const map = session.getSprite().layers[0].id;
+    submit(
+      "edit_tilesets",
+      "Lay the ground",
+      session.getSprite().frames.map(
+        (frame): Op => ({
+          type: "set_tiles",
+          target: { layer: map, frame: frame.id },
+          cells: Array.from({ length: columns }, (_, column) => ({
+            column,
+            row,
+            tile: (column % GROUND_TILES.length) + 1,
+          })),
+        }),
+      ),
+    );
+    grounded = true;
+    await pause();
+    say("Done. Redraw one tile and it changes everywhere it is used.");
+  };
+
   const startOver = (): void => {
     resetting = true;
     session.reset(blankDemoSprite());
     resetting = false;
     parts = null;
     animated = false;
+    grounded = false;
     say("A blank canvas. Ask for a slime, or draw your own.");
   };
 
@@ -272,7 +350,9 @@ export function createDemoAgent(
             ? biggerEyes()
             : command === "idle"
               ? animate()
-              : Promise.resolve(startOver());
+              : command === "ground"
+                ? ground()
+                : Promise.resolve(startOver());
       void work
         .catch((error: unknown) =>
           say(error instanceof Error ? error.message : String(error)),

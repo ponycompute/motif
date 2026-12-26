@@ -1,28 +1,19 @@
-import { siApple } from "simple-icons";
-import { BrandIcon } from "../components/brand-icon";
-import { InstallBox } from "../components/install-box";
-import { PixelField } from "../components/pixel-field";
-import { Reveal } from "../components/reveal";
-import { DOWNLOAD_URL } from "../site";
+import { DownloadButton } from "../components/download-button";
+import { Scene } from "../components/scene";
 
 export function FinalCta() {
   return (
-    <section className="relative overflow-hidden">
-      <PixelField className="h-16 opacity-70" />
-      <div className="mx-auto flex max-w-[1200px] flex-col items-center px-5 py-24 text-center md:px-8 md:py-28">
-        <Reveal className="flex flex-col items-center">
-          <h2 className="max-w-[16ch] text-[38px] font-semibold leading-[1.05] tracking-[-0.035em] md:text-[56px]">
-            Give your agent a sprite editor.
+    <section className="relative isolate overflow-hidden border-t border-line">
+      <div className="absolute inset-0 -z-10">
+        <Scene />
+      </div>
+      <div className="mx-auto flex max-w-[1240px] flex-col items-center px-5 pb-[300px] pt-20 text-center">
+        <div className="border border-line bg-surface px-6 py-10 shadow-hard sm:px-14">
+          <h2 className="max-w-[18ch] font-pixel text-[36px] leading-[1.05] sm:text-[52px]">
+            Your game needs a slime.
           </h2>
-          <InstallBox className="mt-10 text-left" />
-          <a
-            href={DOWNLOAD_URL}
-            className="mt-5 inline-flex items-center gap-2 text-[14px] font-medium text-muted transition-colors hover:text-ink"
-          >
-            <BrandIcon icon={siApple} size={14} />
-            Download for macOS
-          </a>
-        </Reveal>
+          <DownloadButton className="mt-8" />
+        </div>
       </div>
     </section>
   );

@@ -1,12 +1,13 @@
+import { Animate } from "./sections/animate";
+import { Draw } from "./sections/draw";
 import { Faq } from "./sections/faq";
-import { Features } from "./sections/features";
 import { FinalCta } from "./sections/final-cta";
 import { Footer } from "./sections/footer";
+import { GetStarted } from "./sections/get-started";
 import { Hero } from "./sections/hero";
-import { HowItWorks } from "./sections/how-it-works";
-import { LiveEditor } from "./sections/live-editor";
-import { LocalFirst } from "./sections/local-first";
+import { IntoGame } from "./sections/into-game";
 import { Nav } from "./sections/nav";
+import { WithAgent } from "./sections/with-agent";
 
 export function App() {
   return (
@@ -14,10 +15,11 @@ export function App() {
       <Nav />
       <main>
         <Hero />
-        <LiveEditor />
-        <HowItWorks />
-        <Features />
-        <LocalFirst />
+        <WithAgent />
+        <Draw />
+        <Animate />
+        <IntoGame />
+        <GetStarted />
         <Faq />
         <FinalCta />
       </main>

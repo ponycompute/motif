@@ -25,6 +25,9 @@
   "exports": {
     "./app": "./src/app.tsx",
     "./document-client": "./src/features/session/document-client.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./ink": "./src/features/tools/ink.ts",
+    "./onion": "./src/features/canvas/onion.ts",
+    "./pixel-icons": "./src/features/ui/pixel-icons.tsx"
   }
 }
