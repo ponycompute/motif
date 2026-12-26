@@ -39,14 +39,12 @@ Coding agents can write your game, but they draw blind. Motif gives them a canva
 
 > Draw a 32x32 knight with a 6-colour palette, animate a 4-frame idle, and export it as a sprite sheet into assets/characters.
 
-### From source (Windows, Linux, Intel Macs)
+### npm (Windows, Linux, Intel Macs)
 
-You need [Bun](https://bun.sh) and Node.js 20 or newer. The same editor opens in your browser.
+You need Node.js 20 or newer. The same editor opens in your browser.
 
 ```sh
-git clone https://github.com/ponycompute/motif
-cd motif && bun install
-bun run install:local --no-app
+npm install -g motif-cli
 ```
 
 Then, in your game's folder:
