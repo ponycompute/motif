@@ -1,11 +1,13 @@
 import type { Transform } from "../selection/floating";
-import { SHIFT_MOD } from "../settings/shortcuts";
+import { MOD, SHIFT_MOD } from "../settings/shortcuts";
 import { IconButton } from "../ui/icon-button";
 import {
   Circle,
+  Droplet,
   FlipHorizontal2,
   FlipVertical2,
   Minus,
+  Outline,
   Plus,
   RotateCcw,
   RotateCw,
@@ -31,6 +33,9 @@ interface ToolOptionsProps {
   onTransform(transform: Transform): void;
   /** Opens rotation by any angle and scaling. */
   onRotateScale(): void;
+  /** Open the dialogs for an outline, and for hue, saturation and lightness. */
+  onOutline(): void;
+  onAdjustColors(): void;
   onInvertSelection(): void;
 }
 
@@ -74,6 +79,8 @@ export function ToolOptions({
   transformScope,
   onTransform,
   onRotateScale,
+  onOutline,
+  onAdjustColors,
   onInvertSelection,
 }: ToolOptionsProps) {
   const usesBrush = BRUSH_TOOLS.includes(tool);
@@ -252,6 +259,18 @@ export function ToolOptions({
           label={`Rotate and scale ${scope}: any angle, any size`}
           shortcut="⇧T"
           onClick={onRotateScale}
+        />
+        <IconButton
+          icon={Outline}
+          label={`Outline ${scope}`}
+          shortcut="⇧O"
+          onClick={onOutline}
+        />
+        <IconButton
+          icon={Droplet}
+          label="Adjust hue, saturation and lightness"
+          shortcut={`${MOD}U`}
+          onClick={onAdjustColors}
         />
       </div>
     </div>

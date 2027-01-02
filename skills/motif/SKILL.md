@@ -54,7 +54,7 @@ After each pass:
 
 Look for: outlines with doubled corners (a diagonal should step one pixel at a time), the shape touching the canvas edge where it should not, and parts that merge because neighbouring colours are too close.
 
-To correct, prefer `transform` (move, flip, replace a colour) to repainting. Avoid `rotate` and scaling on small sprites: scaling works from the centre, so it pushes feet off the canvas, and both damage outlines. Redraw those rows instead.
+To correct, prefer `transform` (move, flip, replace a colour) to repainting. Its `outline` step draws a clean 1 px outline around a finished shape; leave 1 px free at the canvas edge. For another colour scheme, `adjust_colors` turns the hue and keeps the shading: scope `palette` recolours every frame at once, and `colors` limits it to one ramp. Avoid `rotate` and scaling on small sprites: scaling works from the centre, so it pushes feet off the canvas, and both damage outlines. Redraw those rows instead.
 
 ## Working beside the user
 

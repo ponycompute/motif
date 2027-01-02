@@ -4,6 +4,7 @@ import { intersectRects, type Rect } from "../geometry/rect";
 import { rasterEllipse } from "../raster/ellipse";
 import { floodFill } from "../raster/flood-fill";
 import { rasterLine } from "../raster/line";
+import { outlinePoints } from "../raster/outline";
 import { rasterRect } from "../raster/rect";
 import { rotateScaleGrid } from "../raster/rotate-scale";
 import { type PixelData, resolveModeColor } from "../sprite/color-mode";
@@ -232,6 +233,26 @@ function draw(
           writer.set(x, y, to);
         }
       });
+      return;
+    }
+    case "outline": {
+      const { placement = "outside", corners } = op;
+      if (placement !== "outside" && placement !== "inside") {
+        throw new MotifError(
+          "invalid_argument",
+          `outline: placement must be "outside" or "inside"; got "${String(placement)}".`,
+        );
+      }
+      const color = requireColor(sprite, op.type, op.color);
+      const region = requireRegion(sprite, op.type, op.rect);
+      const points = outlinePoints(pixels, sprite.width, sprite.height, {
+        placement,
+        corners,
+        region,
+      });
+      for (const { x, y } of points) {
+        writer.set(x, y, color);
+      }
       return;
     }
     default: {

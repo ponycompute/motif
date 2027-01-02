@@ -130,3 +130,51 @@ test("edits stay out of the holes of a selection that is not a whole box", async
   });
   expect(await grid()).toEqual(["0  .1111.", "1  .1..1.", "2  .1111."]);
 });
+
+test("an agent outlines a shape, and adjusts colours everywhere or in one part", async () => {
+  const { session, call, grid } = await connect();
+  await call("paint_grid", { label: "bar", x: 2, y: 1, rows: ["22"] });
+  const outlined = await call("transform", {
+    label: "outline",
+    steps: [{ type: "outline", color: 1 }],
+  });
+  expect(outlined.isError).toBe(false);
+  expect(await grid()).toEqual(["0  ..11..", "1  .1221.", "2  ..11.."]);
+
+  const everywhere = await call("adjust_colors", {
+    label: "green",
+    scope: "palette",
+    hue: 120,
+    colors: [2],
+  });
+  expect(everywhere.text).toContain("Palette now: 2 #00ff00.");
+  expect(session.getSprite().palette.colors[2]).toBe("#00ff00");
+
+  session.setPresence({
+    layer: "L1",
+    frame: "F1",
+    color: 1,
+    selection: { x: 0, y: 0, width: 3, height: 3 },
+  });
+  const part = await call("adjust_colors", {
+    label: "blue half",
+    scope: "pixels",
+    hue: 120,
+    clipToSelection: true,
+  });
+  expect(part.text).toContain("Added to the palette: 3 #0000ff.");
+  expect(await grid()).toEqual(["0  ..11..", "1  .1321.", "2  ..11.."]);
+
+  const both = await call("adjust_colors", {
+    label: "no",
+    scope: "palette",
+    hue: 10,
+    clipToSelection: true,
+  });
+  expect(both.isError).toBe(true);
+  const nothing = await call("adjust_colors", {
+    label: "no",
+    scope: "palette",
+  });
+  expect(nothing.text).toContain("Nothing changed");
+});
