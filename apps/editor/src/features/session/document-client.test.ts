@@ -59,7 +59,9 @@ test("a stroke stays pending until the server commits it, then becomes part of t
   });
   expect(client.getState().status).toBe("open");
 
-  client.submitStroke("Pencil", TARGET, [{ x: 1, y: 0, color: 1 }]);
+  client.submitStrokes("Pencil", [
+    { target: TARGET, pixels: [{ x: 1, y: 0, color: 1 }] },
+  ]);
   const submitted = JSON.parse(sent[0]);
   expect(client.getState().pending.map((stroke) => stroke.clientRef)).toEqual([
     submitted.clientRef,
@@ -277,4 +279,39 @@ test("an export reports how it went, and a late answer to an earlier one is igno
   });
   expect(run()).toEqual({ status: "failed", message: "No." });
   expect(client.getState().lastError).toBeNull();
+});
+
+test("a stroke on several cels is one edit, pending on each until it is confirmed", () => {
+  const sent: string[] = [];
+  const socket: SocketLike = {
+    onopen: null,
+    onclose: null,
+    onmessage: null,
+    send: (data) => sent.push(data),
+  };
+  const client = createDocumentClient({ createSocket: () => socket });
+  socket.onopen?.();
+  const second = { layer: "L1", frame: "F2" };
+  const pixels = [{ x: 0, y: 0, color: 1 }];
+  client.submitStrokes("Pencil", [
+    { target: TARGET, pixels },
+    { target: second, pixels },
+    { target: { layer: "L1", frame: "F3" }, pixels: [] },
+  ]);
+  expect(sent).toHaveLength(1);
+  const { clientRef, label, ops } = JSON.parse(sent[0]);
+  expect(label).toBe("Pencil on 2 cels");
+  expect(ops).toHaveLength(2);
+  expect(client.getState().pending.map(({ target }) => target)).toEqual([
+    TARGET,
+    second,
+  ]);
+  socket.onmessage?.({ data: JSON.stringify({ type: "ignored", clientRef }) });
+  expect(client.getState().pending).toEqual([]);
+
+  // Too much for one message is refused with a reason, not sent to be cut off.
+  const huge = new Array(2_000_001).fill(pixels[0]);
+  client.submitStrokes("Fill", [{ target: TARGET, pixels: huge }]);
+  expect(sent).toHaveLength(1);
+  expect(client.getState().lastError).toContain("Select fewer frames");
 });

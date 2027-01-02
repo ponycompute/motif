@@ -1,6 +1,7 @@
 import {
   blankLike,
   type CelTarget,
+  celKey,
   type PixelData,
   type PixelGrid,
   type PixelWrite,
@@ -8,6 +9,7 @@ import {
   type Rect,
   type RotateScaleOptions,
   rotateScaleGrid,
+  type Sprite,
 } from "@motif/core";
 import type { Selection } from "./mask";
 
@@ -29,6 +31,17 @@ export interface Floating {
   mask?: Uint8Array | null;
   /** The same over `source`: only those pixels are cleared when it is placed. */
   sourceMask?: Uint8Array | null;
+  /**
+   * With several frames selected, the same region lifted from each of the other cels. They
+   * move and turn with this one; only `grid` is shown.
+   */
+  others?: { target: CelTarget; grid: PixelGrid }[];
+}
+
+/** A cel edits go to, with the pixels it holds. */
+export interface EditedCel {
+  target: CelTarget;
+  pixels: PixelData;
 }
 
 export type Transform =
@@ -76,25 +89,53 @@ export function liftSelection(
   return grid;
 }
 
-/** Floating pixels picked up from a selection; with `copy` the original stays put. */
+/**
+ * Floating pixels picked up from a selection on one or more cels, the first being the one
+ * shown; with `copy` the originals stay put.
+ */
 export function liftFloating(
-  pixels: PixelData,
+  [shown, ...others]: readonly [EditedCel, ...EditedCel[]],
   width: number,
   selection: Selection,
-  target: CelTarget,
   copy: boolean,
   label = copy ? "Copy selection" : "Move selection",
 ): Floating {
   return {
-    target,
-    grid: liftSelection(pixels, width, selection),
+    target: shown.target,
+    grid: liftSelection(shown.pixels, width, selection),
     x: selection.rect.x,
     y: selection.rect.y,
     source: copy ? null : selection.rect,
     label,
     mask: selection.mask,
     sourceMask: copy ? null : selection.mask,
+    others: others.map(({ target, pixels }) => ({
+      target,
+      grid: liftSelection(pixels, width, selection),
+    })),
   };
+}
+
+/** Changes the pixels lifted from every cel in the same way. */
+export function mapGrids(
+  floating: Floating,
+  change: (grid: PixelGrid) => PixelGrid,
+): Pick<Floating, "grid" | "others"> {
+  return {
+    grid: change(floating.grid),
+    others: floating.others?.map(({ target, grid }) => ({
+      target,
+      grid: change(grid),
+    })),
+  };
+}
+
+/** Every cel the floating pixels will be placed on. */
+export function floatingTargets(floating: Floating): CelTarget[] {
+  return [
+    floating.target,
+    ...(floating.others ?? []).map(({ target }) => target),
+  ];
 }
 
 /** Where floating pixels cover the canvas, as a selection. */
@@ -170,7 +211,9 @@ export function transformFloating(
   floating: Floating,
   transform: Transform,
 ): Floating {
-  const grid = transformGrid(floating.grid, transform);
+  const { grid, others } = mapGrids(floating, (each) =>
+    transformGrid(each, transform),
+  );
   const mask =
     floating.mask &&
     (transformGrid({ ...floating.grid, pixels: floating.mask }, transform)
@@ -178,6 +221,7 @@ export function transformFloating(
   return {
     ...floating,
     grid,
+    others,
     mask,
     x: floating.x + Math.floor((floating.grid.width - grid.width) / 2),
     y: floating.y + Math.floor((floating.grid.height - grid.height) / 2),
@@ -265,6 +309,30 @@ export function floatingWrites(
   return writes;
 }
 
+/** `floatingWrites` for every cel the floating pixels go to; a cel deleted meanwhile is left out. */
+export function floatingStrokes(
+  floating: Floating,
+  sprite: Sprite,
+): { target: CelTarget; pixels: PixelWrite[] }[] {
+  const { target, grid, others = [] } = floating;
+  return [{ target, grid }, ...others].flatMap((placed) => {
+    const cel = sprite.cels.get(celKey(placed.target));
+    return cel
+      ? [
+          {
+            target: placed.target,
+            pixels: floatingWrites(
+              { ...floating, grid: placed.grid },
+              cel.pixels,
+              sprite.width,
+              sprite.height,
+            ),
+          },
+        ]
+      : [];
+  });
+}
+
 /**
  * Writes that erase every pixel of `rect`, or only those in its `mask`, leaving out pixels
  * already transparent.
@@ -303,6 +371,10 @@ export function rotateScaleFloating(
   return {
     ...base,
     grid,
+    others: base.others?.map((other) => ({
+      target: other.target,
+      grid: rotateScaleGrid(other.grid, options).grid,
+    })),
     mask,
     x: base.x + offset.x,
     y: base.y + offset.y,

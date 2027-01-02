@@ -1,5 +1,6 @@
 import {
   blankPixels,
+  type CelTarget,
   celKey,
   colorModeOps,
   colorsLostToIndexed,
@@ -59,12 +60,15 @@ import {
 } from "./features/selection/copied-pixels";
 import {
   clearWrites,
+  type EditedCel,
   type Floating,
   floatingSelection,
-  floatingWrites,
+  floatingStrokes,
+  floatingTargets,
   isGridEmpty,
   liftFloating,
   liftSelection,
+  mapGrids,
   rotateScaleFloating,
   TRANSFORM_LABELS,
   type Transform,
@@ -79,12 +83,21 @@ import {
   writeGridToClipboard,
 } from "./features/selection/system-clipboard";
 import { TransformDialog } from "./features/selection/transform-dialog";
-import type { DocumentClient } from "./features/session/document-client";
+import {
+  acrossCels,
+  type DocumentClient,
+} from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
 import { MOD, SHIFT_MOD } from "./features/settings/shortcuts";
 import { SliceDialog } from "./features/slices/slice-dialog";
 import { orientationFor } from "./features/tilemap/tile-orientation";
 import { TilesPanel } from "./features/tilemap/tiles-panel";
+import {
+  editedCels,
+  editedFrames,
+  editTargets,
+  framesLabel,
+} from "./features/timeline/edit-targets";
 import {
   type CelBlock,
   type CelRange,
@@ -242,7 +255,10 @@ export function App({
       (current) =>
         current && {
           ...current,
-          grid: { ...current.grid, pixels: convert(current.grid.pixels) },
+          ...mapGrids(current, (grid) => ({
+            ...grid,
+            pixels: convert(grid.pixels),
+          })),
         },
     );
   }, [colorMode, sprite]);
@@ -281,34 +297,38 @@ export function App({
 
   const target = { layer: activeLayer, frame: activeFrame };
   const activeCel = sprite?.cels.get(celKey(target));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place changes, and the layer and frame for the target.
+  /** With several frames selected, edits go to the active layer's cel on each of them. */
+  const multiFrames = sprite
+    ? editedFrames(
+        celRange,
+        sprite.layers.findIndex((layer) => layer.id === activeLayer),
+        sprite.frames.findIndex((frame) => frame.id === activeFrame),
+      )
+    : null;
+  const targets = sprite ? editTargets(sprite, celRange, target) : [target];
+  const targetsKey = targets.map(celKey).join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place changes, and targetsKey for the targets.
   const effectResult = useMemo(
     () =>
       effect && sprite
         ? runEffect(
             sprite,
-            target,
+            targets,
             selection
               ? { ...selection, mask: selectionMask ?? undefined }
               : undefined,
             effect,
           )
         : null,
-    [
-      effect,
-      sprite,
-      state.revision,
-      activeLayer,
-      activeFrame,
-      selection,
-      selectionMask,
-    ],
+    [effect, sprite, state.revision, targetsKey, selection, selectionMask],
   );
   /** What the canvas and the preview show: the open dialog's result, before it is applied. */
   const shownSprite = effectResult?.preview ?? sprite;
-  const effectScope = selection
-    ? "the selection"
-    : `"${sprite?.layers.find((layer) => layer.id === activeLayer)?.name ?? ""}" in this frame`;
+  const effectScope = `${
+    selection
+      ? "the selection"
+      : `"${sprite?.layers.find((layer) => layer.id === activeLayer)?.name ?? ""}"`
+  }${multiFrames ? ` in ${framesLabel(multiFrames)}` : selection ? "" : " in this frame"}`;
 
   /** Floating pixels move the selection with them, so the agent sees where they are. */
   const setFloating = (next: Floating | null): void => {
@@ -324,19 +344,7 @@ export function App({
     if (!floating || !sprite) {
       return;
     }
-    const cel = sprite.cels.get(celKey(floating.target));
-    if (!cel) {
-      return;
-    }
-    const writes = floatingWrites(
-      floating,
-      cel.pixels,
-      sprite.width,
-      sprite.height,
-    );
-    if (writes.length > 0) {
-      client.submitStroke(floating.label, floating.target, writes);
-    }
+    client.submitStrokes(floating.label, floatingStrokes(floating, sprite));
     applySelection(floatingSelection(floating, sprite.width, sprite.height));
   };
 
@@ -347,15 +355,20 @@ export function App({
 
   const applyEffect = (): void => {
     setEffect(null);
-    const [first, ...rest] = effectResult?.ops ?? [];
-    if (!effectResult || !first) {
+    if (!effectResult || effectResult.ops.length === 0) {
       return;
     }
-    if (first.type === "set_pixels" && rest.length === 0) {
+    const strokes = effectResult.ops.flatMap((op) =>
+      op.type === "set_pixels" ? [op] : [],
+    );
+    if (strokes.length === effectResult.ops.length) {
       // Shown at once, as a stroke is, without waiting for the server.
-      client.submitStroke(effectResult.label, first.target, first.pixels);
+      client.submitStrokes(effectResult.label, strokes);
     } else {
-      client.submit(effectResult.label, effectResult.ops);
+      client.submit(
+        acrossCels(effectResult.label, strokes.length),
+        effectResult.ops,
+      );
     }
   };
 
@@ -364,6 +377,12 @@ export function App({
       commitFloating();
     }
     setTool(next);
+  };
+
+  /** The cels edits go to, the active one first; null on a group, which has no pixels. */
+  const cels = (): [EditedCel, ...EditedCel[]] | null => {
+    const [first, ...others] = sprite ? editedCels(sprite, targets) : [];
+    return activeCel && first ? [first, ...others] : null;
   };
 
   /** Copies pixels to the page's clipboard and, as a PNG, to the system's. */
@@ -408,33 +427,28 @@ export function App({
       if (!sprite) {
         return;
       }
+      const eraseFrom = (
+        from: readonly CelTarget[],
+        rect: Rect,
+        mask: Uint8Array | null = null,
+      ): void =>
+        client.submitStrokes(
+          label,
+          editedCels(sprite, from).map((cel) => ({
+            target: cel.target,
+            pixels: clearWrites(cel.pixels, sprite.width, rect, mask),
+          })),
+        );
       if (floating) {
         setFloatingState(null);
-        const cel = sprite.cels.get(celKey(floating.target));
-        const { source } = floating;
-        if (cel && source) {
-          const writes = clearWrites(
-            cel.pixels,
-            sprite.width,
-            source,
-            floating.sourceMask,
-          );
-          if (writes.length > 0) {
-            client.submitStroke(label, floating.target, writes);
-          }
+        const { source, sourceMask } = floating;
+        if (source) {
+          eraseFrom(floatingTargets(floating), source, sourceMask);
         }
         return;
       }
       if (selection && activeCel) {
-        const writes = clearWrites(
-          activeCel.pixels,
-          sprite.width,
-          selection,
-          selectionMask,
-        );
-        if (writes.length > 0) {
-          client.submitStroke(label, target, writes);
-        }
+        eraseFrom(targets, selection, selectionMask);
       }
     },
     cut(): void {
@@ -529,6 +543,7 @@ export function App({
         y: at.y,
         source: null,
         label: "Paste",
+        others: targets.slice(1).map((other) => ({ target: other, grid })),
       });
       setTool("select");
     },
@@ -538,32 +553,24 @@ export function App({
         setFloating(transformFloating(floating, transform));
         return;
       }
-      if (!sprite || !activeCel) {
+      const lifting = cels();
+      if (!sprite || !lifting) {
         return;
       }
       const turned = transformFloating(
         liftFloating(
-          activeCel.pixels,
+          lifting,
           sprite.width,
           currentSelection ?? {
             rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
             mask: null,
           },
-          target,
           false,
           TRANSFORM_LABELS[transform],
         ),
         transform,
       );
-      const writes = floatingWrites(
-        turned,
-        activeCel.pixels,
-        sprite.width,
-        sprite.height,
-      );
-      if (writes.length > 0) {
-        client.submitStroke(turned.label, target, writes);
-      }
+      client.submitStrokes(turned.label, floatingStrokes(turned, sprite));
       if (selection) {
         applySelection(floatingSelection(turned, sprite.width, sprite.height));
       }
@@ -574,21 +581,24 @@ export function App({
         setRotating({ base: floating, lifted: false });
         return;
       }
-      if (!sprite || !activeCel) {
+      const lifting = cels();
+      if (!sprite || !lifting) {
         return;
       }
       const lifted = liftFloating(
-        activeCel.pixels,
+        lifting,
         sprite.width,
         currentSelection ?? {
           rect: { x: 0, y: 0, width: sprite.width, height: sprite.height },
           mask: null,
         },
-        target,
         false,
         "Rotate and scale",
       );
-      if (isGridEmpty(lifted.grid)) {
+      if (
+        isGridEmpty(lifted.grid) &&
+        lifted.others?.every(({ grid }) => isGridEmpty(grid))
+      ) {
         return;
       }
       setFloating(lifted);
@@ -618,7 +628,10 @@ export function App({
               lightness: 0,
               // Someone who selected a part means that part.
               scope:
-                sprite.colorMode === "indexed" && !selection && !floating
+                sprite.colorMode === "indexed" &&
+                !selection &&
+                !floating &&
+                !multiFrames
                   ? "palette"
                   : "pixels",
             },
@@ -630,14 +643,14 @@ export function App({
         setFloating({ ...floating, x: floating.x + dx, y: floating.y + dy });
         return true;
       }
-      if (!isSelectTool(tool) || !currentSelection || !sprite || !activeCel) {
+      const lifting = cels();
+      if (!isSelectTool(tool) || !currentSelection || !sprite || !lifting) {
         return false;
       }
       const lifted = liftFloating(
-        activeCel.pixels,
+        lifting,
         sprite.width,
         currentSelection,
-        target,
         false,
       );
       setFloating({ ...lifted, x: lifted.x + dx, y: lifted.y + dy });
@@ -657,6 +670,16 @@ export function App({
         commitFloating();
       }
       setSelection(null);
+    },
+    /** Escape: lets go of the selection, or else of the selected frames. */
+    escape(): void {
+      if (floating) {
+        cancelFloating();
+      } else if (selection) {
+        setSelection(null);
+      } else {
+        setCelRange(null);
+      }
     },
     invertSelection(): void {
       if (!sprite) {
@@ -690,15 +713,17 @@ export function App({
   const editRef = useRef(edit);
   editRef.current = edit;
 
-  // Floating pixels belong to the cel they were lifted from: switching away places them.
-  const floatingKey = floating ? celKey(floating.target) : "";
-  const targetKey = celKey(target);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of cel places the pixels.
+  // Floating pixels belong to the cels they were lifted from: switching away places them, as
+  // does selecting other frames. While they are being turned, that waits for the dialog.
+  const floatingKey = floating
+    ? floatingTargets(floating).map(celKey).join(" ")
+    : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of cels places the pixels.
   useEffect(() => {
-    if (floatingKey && floatingKey !== targetKey) {
+    if (floatingKey && floatingKey !== targetsKey && !rotating) {
       editRef.current.commit();
     }
-  }, [targetKey]);
+  }, [targetsKey]);
   // A new or opened document has none of the floating pixels' cels, and after a resize
   // the selection may lie outside the canvas.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new document drops them.
@@ -877,11 +902,7 @@ export function App({
         setPrimary(second);
         setSecondary(first);
       } else if (key === "escape") {
-        if (actions.floating) {
-          actions.cancel();
-        } else {
-          actions.deselect();
-        }
+        actions.escape();
       } else if (key === "+" || key === "=") {
         view.zoom(1);
       } else if (key === "-") {
@@ -1236,6 +1257,7 @@ export function App({
           state={state}
           sprite={shownSprite ?? sprite}
           target={target}
+          targets={targets}
           playingFrame={playingFrame}
           tool={tool}
           panning={spaceHeld}
@@ -1391,6 +1413,7 @@ export function App({
           result={effectResult}
           scope={effectScope}
           selected={selection !== null}
+          frames={multiFrames ? framesLabel(multiFrames) : null}
           onChange={setEffect}
           onApply={applyEffect}
           onClose={() => setEffect(null)}
@@ -1474,6 +1497,7 @@ export function App({
             <span>
               Frame {frameIndex + 1}/{frameCount}
             </span>
+            {multiFrames && <span>Editing {framesLabel(multiFrames)}</span>}
             {selection && (
               <span>
                 Selection {selection.width}×{selection.height} at {selection.x},

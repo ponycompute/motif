@@ -38,12 +38,20 @@ export type ClientOp = Extract<
   { type: "submit" }
 >["ops"][number];
 
-/** A stroke the user has finished but the server has not confirmed yet. */
-export interface PendingStroke {
-  clientRef: string;
+export interface Stroke {
   /** The cel it was drawn on, which may not be the one shown by now. */
   target: { layer: string; frame: string };
   pixels: { x: number; y: number; color: number }[];
+}
+
+/** A stroke the user has finished but the server has not confirmed yet. */
+export interface PendingStroke extends Stroke {
+  clientRef: string;
+}
+
+/** The history label of an edit made on this many cels at once. */
+export function acrossCels(label: string, count: number): string {
+  return count > 1 ? `${label} on ${count} cels` : label;
 }
 
 export interface RemoteChange {
@@ -105,11 +113,8 @@ export type NewSpriteOptions = Omit<
 export interface DocumentClient {
   getState(): DocumentState;
   subscribe(listener: () => void): () => void;
-  submitStroke(
-    label: string,
-    target: { layer: string; frame: string },
-    pixels: PendingStroke["pixels"],
-  ): void;
+  /** Draws on one or more cels as a single edit, shown at once. */
+  submitStrokes(label: string, strokes: readonly Stroke[]): void;
   /** Sends ops that need no preview, such as adding a layer. */
   submit(label: string, ops: ClientOp[]): void;
   undo(): void;
@@ -172,6 +177,9 @@ export interface SocketLike {
 }
 
 const RECONNECT_DELAY_MS = 1000;
+
+/** More than this in one message could pass the daemon's 100 MB limit, which ends the connection. */
+const MAX_EDIT_PIXELS = 2_000_000;
 
 /**
  * The editor's view of the shared document. The server decides the order of all edits, so
@@ -403,6 +411,23 @@ export function createDocumentClient(dependencies: {
     socket.send(JSON.stringify(message));
     return true;
   };
+  const sendEdit = (
+    clientRef: string,
+    label: string,
+    ops: ClientOp[],
+  ): boolean => {
+    const pixels = ops.reduce(
+      (sum, op) => sum + (op.type === "set_pixels" ? op.pixels.length : 0),
+      0,
+    );
+    if (pixels > MAX_EDIT_PIXELS) {
+      update({
+        lastError: `${label} would change ${pixels.toLocaleString("en")} pixels at once, which is too many. Select fewer frames.`,
+      });
+      return false;
+    }
+    return send({ type: "submit", clientRef, label, ops });
+  };
 
   return {
     getState: () => state,
@@ -412,18 +437,30 @@ export function createDocumentClient(dependencies: {
         listeners.delete(listener);
       };
     },
-    submitStroke(label, target, pixels) {
-      if (pixels.length === 0) {
+    submitStrokes(label, strokes) {
+      const drawn = strokes.filter(({ pixels }) => pixels.length > 0);
+      if (drawn.length === 0) {
         return;
       }
       const clientRef = `c${nextRef++}`;
-      const op: ClientOp = { type: "set_pixels", target, pixels };
-      if (send({ type: "submit", clientRef, label, ops: [op] })) {
-        update({ pending: [...state.pending, { clientRef, target, pixels }] });
+      const ops = drawn.map(
+        ({ target, pixels }): ClientOp => ({
+          type: "set_pixels",
+          target,
+          pixels,
+        }),
+      );
+      if (sendEdit(clientRef, acrossCels(label, drawn.length), ops)) {
+        update({
+          pending: [
+            ...state.pending,
+            ...drawn.map((stroke) => ({ clientRef, ...stroke })),
+          ],
+        });
       }
     },
     submit(label, ops) {
-      send({ type: "submit", clientRef: `c${nextRef++}`, label, ops });
+      sendEdit(`c${nextRef++}`, label, ops);
     },
     undo: () => void send({ type: "undo" }),
     redo: () => void send({ type: "redo" }),

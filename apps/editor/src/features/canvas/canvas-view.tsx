@@ -1,5 +1,6 @@
 import {
   type CelKey,
+  type CelTarget,
   celKey,
   flattenFrame,
   floodFill,
@@ -32,12 +33,14 @@ import {
   unionSelections,
   wandSelection,
 } from "../selection/mask";
-import type {
-  DocumentClient,
-  DocumentState,
-  PendingStroke,
+import {
+  acrossCels,
+  type DocumentClient,
+  type DocumentState,
+  type PendingStroke,
 } from "../session/document-client";
 import { TileGridOverlay } from "../tilemap/tile-grid-overlay";
+import { editedCels } from "../timeline/edit-targets";
 import {
   type BrushOptions,
   brushFootprint,
@@ -66,8 +69,10 @@ interface CanvasViewProps {
   client: DocumentClient;
   state: DocumentState;
   sprite: Sprite;
-  /** The cel edits go to. */
+  /** The cel on screen, which edits go to. */
   target: { layer: string; frame: string };
+  /** Every cel edits go to: `target`, then the same layer on the other selected frames. */
+  targets: readonly CelTarget[];
   /** Set during playback: the frame to show instead, and the canvas takes no edits. */
   playingFrame: string | null;
   tool: Tool;
@@ -253,6 +258,7 @@ export function CanvasView({
   state,
   sprite,
   target,
+  targets,
   playingFrame,
   tool,
   panning,
@@ -517,6 +523,38 @@ export function CanvasView({
     return pixels;
   };
 
+  /** The pixels a gradient starting at `at` fills on a cel. */
+  const gradientRegion = (pixels: PixelData, at: Point): Point[] => {
+    const region: Point[] = [];
+    // Inside the selection it fills the selection; elsewhere the area of one colour.
+    if (selection && isSelected(selection, at)) {
+      const selected = selectionPixels(selection, width, height);
+      for (let index = 0; index < selected.length; index++) {
+        if (selected[index]) {
+          region.push({ x: index % width, y: Math.floor(index / width) });
+        }
+      }
+      return region;
+    }
+    floodFill(pixels, width, height, at, (x, y) => {
+      if (inSelection({ x, y })) {
+        region.push({ x, y });
+      }
+    });
+    return region;
+  };
+
+  /** What the same stroke leaves on another cel: shading and gradients depend on what is there. */
+  const strokeOnCel = (stroke: Stroke, pixels: PixelData): Pixel[] =>
+    stroke.tool === "gradient"
+      ? strokePixels({
+          ...stroke,
+          region: gradientRegion(pixels, stroke.start),
+        })
+      : brush.ink === "shade"
+        ? strokePixels({ ...stroke, base: pixels })
+        : stroke.pixels;
+
   const continueStroke = (to: Point, square: boolean): void => {
     const stroke = strokeRef.current;
     if (!stroke) {
@@ -540,18 +578,23 @@ export function CanvasView({
     if (drag?.kind === "tiles") {
       setPlacing([]);
       if (drag.cells.size > 0) {
-        client.submit(tileId(drag.tile) === 0 ? "Clear tiles" : "Place tiles", [
-          {
-            type: "set_tiles",
-            target,
-            cells: [...drag.cells.values()].map(([column, row]) => ({
-              column,
-              row,
-              tile: tileId(drag.tile),
-              ...tileFlips(drag.tile),
-            })),
-          },
-        ]);
+        const cells = [...drag.cells.values()].map(([column, row]) => ({
+          column,
+          row,
+          tile: tileId(drag.tile),
+          ...tileFlips(drag.tile),
+        }));
+        client.submit(
+          acrossCels(
+            tileId(drag.tile) === 0 ? "Clear tiles" : "Place tiles",
+            targets.length,
+          ),
+          targets.map((each) => ({
+            type: "set_tiles" as const,
+            target: each,
+            cells,
+          })),
+        );
       }
       return;
     }
@@ -609,9 +652,13 @@ export function CanvasView({
       if (stroke.tool === "pencil" || stroke.tool === "eraser") {
         lastPointRef.current = stroke.last;
       }
-      if (stroke.pixels.length > 0) {
-        client.submitStroke(strokeLabel(stroke.tool), target, stroke.pixels);
-      }
+      client.submitStrokes(strokeLabel(stroke.tool), [
+        { target, pixels: stroke.pixels },
+        ...editedCels(sprite, targets.slice(1)).map((cel) => ({
+          target: cel.target,
+          pixels: strokeOnCel(stroke, cel.pixels),
+        })),
+      ]);
       setStrokeVersion((version) => version + 1);
     }
   };
@@ -737,7 +784,15 @@ export function CanvasView({
       ) {
         // Dragging inside the selection lifts its pixels; with Alt the original stays put.
         onFloatingChange(
-          liftFloating(cel.pixels, width, selection, target, event.altKey),
+          liftFloating(
+            [
+              { target, pixels: cel.pixels },
+              ...editedCels(sprite, targets.slice(1)),
+            ],
+            width,
+            selection,
+            event.altKey,
+          ),
         );
         startDrag(event, {
           kind: "move",
@@ -775,44 +830,38 @@ export function CanvasView({
       case "fill": {
         if ((selection || brush.dither !== "none") && cel) {
           // Dithered or clipped to the selection: worked out here and sent as pixels.
-          const pixels: Pixel[] = [];
-          floodFill(cel.pixels, width, height, at, (x, y) => {
-            if (!inSelection({ x, y })) {
-              return;
-            }
-            const paint = ditherHit(brush.dither, x, y) ? color : alt;
-            if (paint !== 0 || ditherHit(brush.dither, x, y)) {
-              pixels.push({ x, y, color: paint });
-            }
-          });
-          client.submitStroke("Fill", target, pixels);
+          client.submitStrokes(
+            "Fill",
+            editedCels(sprite, targets).map((filled) => {
+              const pixels: Pixel[] = [];
+              floodFill(filled.pixels, width, height, at, (x, y) => {
+                if (!inSelection({ x, y })) {
+                  return;
+                }
+                const paint = ditherHit(brush.dither, x, y) ? color : alt;
+                if (paint !== 0 || ditherHit(brush.dither, x, y)) {
+                  pixels.push({ x, y, color: paint });
+                }
+              });
+              return { target: filled.target, pixels };
+            }),
+          );
           return;
         }
-        client.submit("Fill", [{ type: "fill", target, at, color }]);
+        client.submit(
+          acrossCels("Fill", targets.length),
+          targets.map((each) => ({
+            type: "fill" as const,
+            target: each,
+            at,
+            color,
+          })),
+        );
         return;
       }
       default: {
         const lineFrom =
           drawing && event.shiftKey ? lastPointRef.current : null;
-        let region: Point[] = [];
-        if (tool === "gradient") {
-          // Inside the selection it fills the selection; elsewhere the area of one colour.
-          if (selection && isSelected(selection, at)) {
-            const selected = selectionPixels(selection, width, height);
-            for (let index = 0; index < selected.length; index++) {
-              if (selected[index]) {
-                region.push({ x: index % width, y: Math.floor(index / width) });
-              }
-            }
-          } else if (cel) {
-            region = [];
-            floodFill(cel.pixels, width, height, at, (x, y) => {
-              if (inSelection({ x, y })) {
-                region.push({ x, y });
-              }
-            });
-          }
-        }
         strokeRef.current = {
           tool,
           color: tool === "eraser" ? 0 : color,
@@ -827,7 +876,8 @@ export function CanvasView({
               ? colorRamp(sprite, color, alt)
               : colorRamp(sprite, primary, secondary),
           base: cel?.pixels.slice() ?? null,
-          region,
+          region:
+            tool === "gradient" && cel ? gradientRegion(cel.pixels, at) : [],
           pixels: [],
         };
         startDrag(event, { kind: "stroke" });

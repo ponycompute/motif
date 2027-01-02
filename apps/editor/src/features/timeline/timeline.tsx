@@ -44,10 +44,12 @@ import {
   Tag,
   Trash,
   Unlink,
+  X,
 } from "../ui/pixel-icons";
 import { scrollSideways } from "../ui/wheel-scroll";
 import { isEmptyCel } from "./cel-pixels";
 import { CelThumbnail } from "./cel-thumbnail";
+import { editedFrames, framesLabel } from "./edit-targets";
 import {
   type CelRange,
   inRange,
@@ -82,7 +84,7 @@ interface TimelineProps {
   onLoopTagChange(name: string | null): void;
   speed: number;
   onSpeedChange(speed: number): void;
-  /** Cels picked with Shift-click, for copying several at once. */
+  /** Cels picked with Shift-click: edits go to all their frames, and Copy takes them all. */
   range: CelRange | null;
   onRangeChange(range: CelRange | null): void;
 }
@@ -304,6 +306,8 @@ export const Timeline = memo(function Timeline({
   };
   const hasTags = sprite.tags.length > 0;
   const shownRange = range ? normalizeRange(range) : null;
+  const edited =
+    layer && !layer.group ? editedFrames(range, layerIndex, activeIndex) : null;
   const selectedFrames: [number, number] = shownRange
     ? shownRange.frames
     : [activeIndex, activeIndex];
@@ -470,6 +474,17 @@ export const Timeline = memo(function Timeline({
         <span className="frame-counter">
           {activeIndex + 1} / {frames.length}
         </span>
+        {edited && (
+          <button
+            type="button"
+            className="editing-frames"
+            title={`Drawing and other edits change "${layer?.name}" on ${framesLabel(edited)}.\nClick, or press Esc, to edit one frame again.`}
+            onClick={() => onRangeChange(null)}
+          >
+            Editing {framesLabel(edited)}
+            <X size={12} aria-hidden />
+          </button>
+        )}
         <div className="group">
           <IconButton
             icon={Plus}
@@ -769,7 +784,7 @@ export const Timeline = memo(function Timeline({
                 .filter(Boolean)
                 .join(" ")}
               style={{ gridRow: hasTags ? 2 : 1, gridColumn: index + 2 }}
-              title={`Frame ${index + 1} (${each.id}) · ${each.durationMs} ms\nDrag to move. Shift-click to select a run of frames.`}
+              title={`Frame ${index + 1} (${each.id}) · ${each.durationMs} ms\nDrag to move. Shift-click to select a run of frames and edit them together.`}
               draggable
               onDragStart={(event) => {
                 const inSelection =
@@ -935,6 +950,11 @@ export const Timeline = memo(function Timeline({
                   isEmptyCel(pixels) && "empty",
                   !shown && "hidden",
                   inRange(range, stackIndex, index) && "in-range",
+                  isActive &&
+                    edited &&
+                    index >= edited[0] &&
+                    index <= edited[1] &&
+                    "edited",
                   isLinked(stackIndex, index) && "linked",
                   index > 0 &&
                     pixels !== undefined &&
