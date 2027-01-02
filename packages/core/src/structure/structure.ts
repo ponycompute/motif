@@ -103,6 +103,7 @@ export function structuresEqual(a: Structure, b: Structure): boolean {
         layer.tileset ?? null,
         layer.isolated ?? false,
         layer.userData ?? null,
+        layer.asepriteFlags ?? null,
       ]),
       structure.frames.map((frame) => [frame.id, frame.durationMs]),
       structure.tags.map((tag) => [

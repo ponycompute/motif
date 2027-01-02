@@ -43,26 +43,34 @@ export interface SpriteJson {
   /** Tilemap cels' grids by cel key; see Sprite.tilemaps. */
   tilemaps?: Record<string, number[]>;
   nextTilesetNumber?: number;
-  /** These three are absent in documents without user data. See Sprite. */
+  /** Kept from an opened file, and absent when it had none. See Sprite. */
   userData?: UserData;
   celUserData?: Record<string, UserData>;
   externalFiles?: string;
+  colorNames?: Record<string, string[]>;
   /** Absent in documents saved before export targets existed. */
   exportTargets?: ExportTarget[];
   nextLayerNumber: number;
   nextFrameNumber: number;
 }
 
-/** The user data a sprite or its JSON has outside its layers, tags, slices and tilesets. */
-function userDataFields(
-  from: Pick<Sprite, "userData" | "celUserData" | "externalFiles">,
-): Pick<Sprite, "userData" | "celUserData" | "externalFiles"> {
+type KeptFileField =
+  | "userData"
+  | "celUserData"
+  | "externalFiles"
+  | "colorNames";
+
+/** What a sprite or its JSON keeps from the file it was opened from, outside its parts. */
+function keptFileFields(
+  from: Pick<Sprite, KeptFileField>,
+): Pick<Sprite, KeptFileField> {
   return {
     ...(from.userData ? { userData: from.userData } : {}),
     ...(from.celUserData && Object.keys(from.celUserData).length > 0
       ? { celUserData: { ...from.celUserData } }
       : {}),
     ...(from.externalFiles ? { externalFiles: from.externalFiles } : {}),
+    ...(from.colorNames ? { colorNames: from.colorNames } : {}),
   };
 }
 
@@ -111,7 +119,7 @@ export function serializeSpriteWith<Encoded>(
           nextTilesetNumber: sprite.nextTilesetNumber,
         }
       : {}),
-    ...userDataFields(sprite),
+    ...keptFileFields(sprite),
     exportTargets: sprite.exportTargets.map((target) => ({ ...target })),
     nextLayerNumber: sprite.nextLayerNumber,
     nextFrameNumber: sprite.nextFrameNumber,
@@ -169,7 +177,7 @@ export function deserializeSprite(json: SpriteJson): Sprite {
     tilemaps: { ...json.tilemaps },
     nextTilesetNumber:
       json.nextTilesetNumber ?? (json.tilesets?.length ?? 0) + 1,
-    ...userDataFields(json),
+    ...keptFileFields(json),
     exportTargets: (json.exportTargets ?? []).map((target) => ({
       ...target,
     })),

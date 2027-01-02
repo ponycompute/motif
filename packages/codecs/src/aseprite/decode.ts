@@ -6,6 +6,7 @@ import {
   BLEND_MODES as MOTIF_BLEND_MODES,
   MotifError,
   type TagDirection,
+  TRANSPARENT_COLOR,
   type UserData,
 } from "@motif/core";
 import { unzlibSync } from "fflate";
@@ -53,6 +54,10 @@ const HEADER_GROUP_OPACITY_VALID = 2;
 const LAYER_VISIBLE = 1;
 const LAYER_BACKGROUND = 8;
 const LAYER_REFERENCE = 64;
+/** Editable, movement locked, background, prefer linked cels, collapsed: kept as they are. */
+const LAYER_KEPT_FLAGS = 2 | 4 | LAYER_BACKGROUND | 16 | 32;
+/** What a layer that is none of those has: just editable. */
+const LAYER_USUAL_FLAGS = 2;
 
 const LAYER_IMAGE = 0;
 const LAYER_GROUP = 1;
@@ -74,7 +79,13 @@ const TAG_DIRECTIONS = ["forward", "reverse", "ping-pong", "reverse ping-pong"];
 const MAX_CEL_PIXELS = 4096 * 4096;
 const MAX_PALETTE_ENTRIES = 65_536;
 
-type Rgba = readonly [number, number, number, number];
+type Rgba = readonly [
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  name?: string,
+];
 type Palette = Rgba[];
 
 interface Header {
@@ -287,10 +298,8 @@ function applyPaletteChunk(palette: Palette, reader: ByteReader): void {
   }
   for (let index = first; index <= last; index++) {
     const flags = reader.u16();
-    palette[index] = [reader.u8(), reader.u8(), reader.u8(), reader.u8()];
-    if (flags & 1) {
-      reader.string();
-    }
+    const color = [reader.u8(), reader.u8(), reader.u8(), reader.u8()] as const;
+    palette[index] = flags & 1 ? [...color, reader.string()] : color;
   }
   palette.length = size;
 }
@@ -964,6 +973,37 @@ function draftTags(tags: AseTag[], warnings: ImportWarnings): DraftTag[] {
   });
 }
 
+/** The layer's flags that Motif only keeps, unless they are the usual ones. */
+function keptFlags(layer: AseLayer): number | undefined {
+  const flags = layer.flags & LAYER_KEPT_FLAGS;
+  return flags === LAYER_USUAL_FLAGS ? undefined : flags;
+}
+
+/** The names of the first frame's palette colours; see Sprite.colorNames. */
+function colorNames({
+  header,
+  frames,
+}: AseFile): Record<string, string[]> | undefined {
+  const palette = frames[0]?.palette ?? [];
+  const names: Record<string, string[]> = {};
+  const add = (color: string, name = ""): void => {
+    names[color] = [...(names[color] ?? []), name];
+  };
+  if (header.depth === 8) {
+    // The transparent index becomes Motif's index 0.
+    add(TRANSPARENT_COLOR, palette[header.transparentIndex]?.[4]);
+  }
+  palette.forEach((color, index) => {
+    if (header.depth === 8 ? index !== header.transparentIndex : color[3] > 0) {
+      add(hex(color), color[4]);
+    }
+  });
+  const named = Object.entries(names).filter(([, all]) =>
+    all.some((name) => name !== ""),
+  );
+  return named.length > 0 ? Object.fromEntries(named) : undefined;
+}
+
 /** Reads an Aseprite (.aseprite/.ase) file into a Motif sprite. */
 export function decodeAseprite(
   bytes: Uint8Array,
@@ -1029,6 +1069,7 @@ export function decodeAseprite(
       ? { isolated: true }
       : {}),
     userData: file.layers[layer.node].userData,
+    asepriteFlags: keptFlags(file.layers[layer.node]),
     celUserData: file.frames.map(
       (frame) => frame.cels.get(layer.node)?.userData,
     ),
@@ -1097,6 +1138,7 @@ export function decodeAseprite(
       swatches: filePalette,
       userData: file.userData,
       externalFiles: file.externalFiles,
+      colorNames: colorNames(file),
     },
     options,
     warnings,

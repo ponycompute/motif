@@ -21,6 +21,9 @@ export interface AseLayerSpec {
   blendMode?: number;
   background?: boolean;
   reference?: boolean;
+  /** Further flag bits, such as 32 for a collapsed group. */
+  flags?: number;
+  editable?: boolean;
   tilesetId?: number;
 }
 
@@ -58,6 +61,8 @@ export interface AsePaletteSpec {
   chunk: "new" | "old" | "old6bit";
   /** [r, g, b] or [r, g, b, a]; channels 0..63 for "old6bit". */
   colors: number[][];
+  /** For "new": the colours' names, "" for none. */
+  names?: string[];
   first?: number;
   size?: number;
 }
@@ -158,9 +163,18 @@ function paletteChunk(spec: AsePaletteSpec): number[] {
       .u32(first)
       .u32(first + spec.colors.length - 1)
       .zeros(8);
-    for (const [r, g, b, a = 255] of spec.colors) {
-      body.u16(0).u8(r).u8(g).u8(b).u8(a);
-    }
+    spec.colors.forEach(([r, g, b, a = 255], index) => {
+      const name = spec.names?.[index];
+      body
+        .u16(name ? 1 : 0)
+        .u8(r)
+        .u8(g)
+        .u8(b)
+        .u8(a);
+      if (name) {
+        body.string(name);
+      }
+    });
     return chunk(0x2019, body);
   }
   const body = new Bytes()
@@ -177,7 +191,8 @@ function layerChunk(spec: AseLayerSpec): number[] {
   const type = { image: 0, group: 1, tilemap: 2 }[spec.type ?? "image"];
   const flags =
     (spec.visible === false ? 0 : 1) |
-    2 |
+    (spec.editable === false ? 0 : 2) |
+    (spec.flags ?? 0) |
     (spec.background ? 8 : 0) |
     (spec.reference ? 64 : 0);
   const body = new Bytes()

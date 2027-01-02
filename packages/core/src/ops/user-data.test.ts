@@ -19,6 +19,8 @@ function annotated(): Sprite {
   ]);
   sprite.userData = { text: "sprite" };
   sprite.externalFiles = "AAAA";
+  sprite.colorNames = { "#ff0000": ["Blood"] };
+  sprite.layers[1].asepriteFlags = 0;
   sprite.layers[0].userData = { text: "layer" };
   sprite.tags[0].userData = { text: "tag" };
   sprite.slices[0].userData = { text: "slice" };

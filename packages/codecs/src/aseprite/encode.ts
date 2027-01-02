@@ -46,6 +46,7 @@ const LAYER_TYPE_GROUP = 1;
 const LAYER_TYPE_TILEMAP = 2;
 const LAYER_VISIBLE = 1;
 const LAYER_EDITABLE = 2;
+const LAYER_BACKGROUND = 8;
 const LAYER_REFERENCE = 64;
 const CEL_LINKED = 1;
 const CEL_COMPRESSED = 2;
@@ -122,10 +123,23 @@ function paletteChunks(sprite: Sprite): Uint8Array[] {
     .u32(0)
     .u32(colors.length - 1)
     .zeros(8);
-  for (const { r, g, b, a } of colors) {
+  const seen = new Map<string, number>();
+  fileColors(sprite).forEach((color, index) => {
+    const { r, g, b, a } = colors[index];
+    const nth = seen.get(color) ?? 0;
+    seen.set(color, nth + 1);
+    const name = sprite.colorNames?.[color]?.[nth];
     old.u8(r).u8(g).u8(b);
-    current.u16(0).u8(r).u8(g).u8(b).u8(a);
-  }
+    current
+      .u16(name ? 1 : 0)
+      .u8(r)
+      .u8(g)
+      .u8(b)
+      .u8(a);
+    if (name) {
+      current.string(name);
+    }
+  });
   return [chunk(CHUNK_OLD_PALETTE, old), chunk(CHUNK_PALETTE, current)];
 }
 
@@ -149,6 +163,54 @@ function fileOrder(sprite: Sprite): number[] {
   return order;
 }
 
+/**
+ * Whether the layer can be a background in the file, which has to be the bottom layer, in no
+ * group, and opaque all over on every frame.
+ */
+function canBeBackground(sprite: Sprite, index: number): boolean {
+  const layer = sprite.layers[index];
+  if (
+    index !== 0 ||
+    layer.parent !== undefined ||
+    layer.group ||
+    layer.reference ||
+    layer.tileset !== undefined ||
+    layer.opacity < 1 ||
+    (layer.blendMode ?? "normal") !== "normal"
+  ) {
+    return false;
+  }
+  const opaque = isDirectColor(sprite.colorMode)
+    ? undefined
+    : sprite.palette.colors.map((color) => parseHexColor(color).a === 255);
+  return sprite.frames.every((frame) =>
+    sprite.cels
+      .get(celKey({ layer: layer.id, frame: frame.id }))
+      ?.pixels.every((value) =>
+        opaque ? opaque[value] : unpackRgba(value).a === 255,
+      ),
+  );
+}
+
+/** Layers that were a background in the opened file but can no longer be one, by name. */
+export function formerBackgrounds(sprite: Sprite): string[] {
+  return sprite.layers
+    .filter(
+      (layer, index) =>
+        ((layer.asepriteFlags ?? 0) & LAYER_BACKGROUND) !== 0 &&
+        !canBeBackground(sprite, index),
+    )
+    .map((layer) => layer.name);
+}
+
+/** The layer's flags from the file it came from, without a background it can no longer be. */
+function keptFlags(sprite: Sprite, index: number): number {
+  const flags = sprite.layers[index].asepriteFlags ?? LAYER_EDITABLE;
+  return flags & LAYER_BACKGROUND && !canBeBackground(sprite, index)
+    ? flags & ~LAYER_BACKGROUND
+    : flags;
+}
+
 function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
   return order.flatMap((index) => {
     const layer = sprite.layers[index];
@@ -156,7 +218,7 @@ function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
     const body = new ByteWriter()
       .u16(
         (layer.visible ? LAYER_VISIBLE : 0) |
-          LAYER_EDITABLE |
+          keptFlags(sprite, index) |
           (layer.reference ? LAYER_REFERENCE : 0),
       )
       .u16(
