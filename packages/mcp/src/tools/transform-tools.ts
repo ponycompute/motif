@@ -71,6 +71,23 @@ const stepSchema = z.discriminatedUnion("type", [
     to: colorSchema,
     ...regionShape,
   }),
+  z.object({
+    type: z.literal("outline"),
+    color: colorSchema,
+    placement: z
+      .enum(["outside", "inside"])
+      .optional()
+      .describe(
+        '"outside" (default) colours the empty pixels around the shape, so it grows by 1px; "inside" recolours the shape\'s own edge, so its size stays.',
+      ),
+    corners: z
+      .boolean()
+      .optional()
+      .describe(
+        "Also outline where pixels only touch diagonally: square corners and doubled steps. Defaults to false, a clean 1px line.",
+      ),
+    ...regionShape,
+  }),
 ]);
 
 export function registerTransformTools(
@@ -82,9 +99,9 @@ export function registerTransformTools(
   server.registerTool(
     "transform",
     {
-      title: "Move, flip, rotate, scale or recolour",
+      title: "Move, flip, rotate, scale, recolour or outline",
       description:
-        "Changes pixels that are already there, in order, as one undoable step. move shifts a region by (dx, dy): the region is left transparent and its pixels land on top of what was at the destination. flip mirrors a region in place. rotate turns a region by any angle and scales it about its centre, without new colours; the region is cleared and the result lands on top. replace_color swaps one palette index for another. Each step's region (x, y, width, height) defaults to the whole canvas. Use this instead of repainting when part of a drawing is in the wrong place.",
+        "Changes pixels that are already there, in order, as one undoable step. move shifts a region by (dx, dy): the region is left transparent and its pixels land on top of what was at the destination. flip mirrors a region in place. rotate turns a region by any angle and scales it about its centre, without new colours; the region is cleared and the result lands on top. replace_color swaps one palette index for another. outline draws a 1px line around what is drawn on this layer in the region; leave 1px free at the canvas edge for an outside one. Each step's region (x, y, width, height) defaults to the whole canvas. Use this instead of repainting when part of a drawing is in the wrong place.",
       inputSchema: {
         label: z
           .string()
@@ -123,6 +140,16 @@ export function registerTransformTools(
               scaleX: step.scaleX,
               scaleY: step.scaleY,
               smooth: step.smooth,
+            };
+          }
+          if (step.type === "outline") {
+            return {
+              type: "outline",
+              target,
+              rect,
+              color: resolveColor(sprite, step.color),
+              placement: step.placement,
+              corners: step.corners,
             };
           }
           return {

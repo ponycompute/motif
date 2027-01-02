@@ -1,4 +1,5 @@
 import type { Point, Rect } from "../geometry/rect";
+import type { OutlinePlacement } from "../raster/outline";
 import type { ColorMode, PixelData } from "../sprite/color-mode";
 import type { CanvasAnchor } from "../sprite/resize";
 import type {
@@ -77,6 +78,19 @@ export type PixelOp =
       rect?: Rect;
       from: number;
       to: number;
+    }
+  /**
+   * Draws a one-pixel outline around the drawn pixels in the region. "outside" (the default)
+   * colours the empty pixels next to them, which can lie just past the region; "inside"
+   * colours the shape's own edge. `corners` also counts pixels that only touch diagonally.
+   */
+  | {
+      type: "outline";
+      target: CelTarget;
+      rect?: Rect;
+      color: number;
+      placement?: OutlinePlacement;
+      corners?: boolean;
     };
 
 /** Palette indices are stable: colours can be changed or appended, never removed. */

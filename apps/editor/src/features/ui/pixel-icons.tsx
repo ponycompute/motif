@@ -90,6 +90,9 @@ export const CircleX: PixelIcon = (props) => (
   <Glyph {...props} name="CircleX" />
 );
 export const Copy: PixelIcon = (props) => <Glyph {...props} name="Copy" />;
+export const Droplet: PixelIcon = (props) => (
+  <Glyph {...props} name="Droplet" />
+);
 export const Eraser: PixelIcon = (props) => <Glyph {...props} name="Eraser" />;
 export const Eye: PixelIcon = (props) => <Glyph {...props} name="Eye" />;
 export const EyeOff: PixelIcon = (props) => <Glyph {...props} name="EyeOff" />;
@@ -143,6 +146,9 @@ export const MessageSquare: PixelIcon = (props) => (
   <Glyph {...props} name="MessageSquare" />
 );
 export const Minus: PixelIcon = (props) => <Glyph {...props} name="Minus" />;
+export const Outline: PixelIcon = (props) => (
+  <Glyph {...props} name="Outline" />
+);
 export const PaintBucket: PixelIcon = (props) => (
   <Glyph {...props} name="PaintBucket" />
 );

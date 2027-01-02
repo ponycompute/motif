@@ -194,6 +194,7 @@ test("everything drawn for one request comes back in one undo", async () => {
   const { tools } = await client.listTools();
   const edits = tools.filter((tool) => tool.inputSchema.properties?.task);
   expect(edits.map((tool) => tool.name).sort()).toEqual([
+    "adjust_colors",
     "draw",
     "edit_frames",
     "edit_layers",

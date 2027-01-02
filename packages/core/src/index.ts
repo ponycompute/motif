@@ -36,6 +36,12 @@ export {
   type Task,
   type Transaction,
 } from "./history/transaction";
+export {
+  adjustPaletteOps,
+  adjustPixelOps,
+  colorsInRegion,
+  type PixelAdjustment,
+} from "./ops/adjust-color-ops";
 export { type ApplyOptions, applyOp } from "./ops/apply-op";
 export { highestIndexInUse } from "./ops/apply-palette-op";
 export { MAX_FRAMES, MAX_LAYERS } from "./ops/apply-structure-op";
@@ -63,6 +69,7 @@ export {
   type ReferenceImage,
   referenceLayerOps,
 } from "./ops/reference-image";
+export { adjustColor, type ColorAdjustment } from "./palette/adjust-color";
 export { normalizeHexColor, parseHexColor, type Rgba } from "./palette/color";
 export {
   formatPaletteFile,
@@ -76,6 +83,11 @@ export {
 export { rasterEllipse } from "./raster/ellipse";
 export { floodFill } from "./raster/flood-fill";
 export { rasterLine } from "./raster/line";
+export {
+  type OutlineOptions,
+  type OutlinePlacement,
+  outlinePoints,
+} from "./raster/outline";
 export { rasterRect } from "./raster/rect";
 export {
   MAX_TRANSFORM_SCALE,

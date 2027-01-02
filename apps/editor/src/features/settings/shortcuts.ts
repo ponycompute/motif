@@ -68,6 +68,8 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: "⇧H  /  ⇧V", action: "Flip horizontally / vertically" },
       { keys: "⇧R", action: "Rotate 90° clockwise" },
       { keys: "⇧T", action: "Rotate and scale by any angle and size" },
+      { keys: "⇧O", action: "Outline the drawing or the selection" },
+      { keys: `${MOD}U`, action: "Adjust hue, saturation and lightness" },
     ],
   },
   {

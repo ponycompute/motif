@@ -2780,6 +2780,17 @@ kbd {
   transform: translateY(-50%);
 }
 
+/* Outline and adjust colours: out of the way of the canvas, which shows the result. */
+.effect-dialog {
+  width: min(300px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  margin: 104px 16px auto auto;
+}
+
+.effect-dialog::backdrop {
+  background: transparent;
+}
+
 /* Palettes dialog */
 .palette-dialog {
   width: min(560px, 92vw);
@@ -2990,6 +3001,7 @@ kbd {
 
 .opacity-row .short-number {
   flex: 0 0 64px;
+  width: 64px;
 }
 
 .tile-placing-row {

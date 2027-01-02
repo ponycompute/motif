@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Actor } from "@motif/core";
 import type { Session, Workspace } from "@motif/session";
+import { registerAdjustTools } from "./tools/adjust-tools";
 import { registerAnimationTools } from "./tools/animation-tools";
 import { registerDocumentTools } from "./tools/document-tools";
 import { registerDrawTools } from "./tools/draw-tools";
@@ -49,7 +50,7 @@ How to work
    The user may have several documents open as tabs. Every tool works on the tab in front, which the user is looking at; list_documents shows the tabs and switch_document brings another to the front. new_sprite and open_file open a new tab and bring it to the front.
 2. paint_grid for anything detailed, draw for lines, rectangles, ellipses, fills and single pixels.
 3. screenshot to look at the result, then correct it. Do not assume a drawing looks right without looking.
-4. If something is in the wrong place or the wrong colour, transform it rather than repainting.
+4. If something is in the wrong place or the wrong colour, transform it rather than repainting. transform also draws outlines. To shift colours to another hue, or make them duller, darker or lighter, adjust_colors.
 5. read_pixels when you need exact values for a region before editing it.
 6. To animate: edit_frames to add a frame as a copy of the previous one, change only what moves, and tag the run of frames. Then contact_sheet to see every frame at once with what changed outlined, and analyze to catch stray pixels, frames that are identical by mistake, or a character sliding. Fix, and look again.
 7. When the user says "this part" or "here", get_selection tells you which layer, frame and region they mean; pass clipToSelection: true so nothing outside it changes.
@@ -69,6 +70,7 @@ export function createMotifMcpServer(options: MotifMcpOptions): McpServer {
   }
   registerDrawTools(server, options);
   registerTransformTools(server, options);
+  registerAdjustTools(server, options);
   registerStructureTools(server, options);
   registerTilesetTools(server, options);
   registerHistoryTools(server, options);

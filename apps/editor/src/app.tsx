@@ -16,6 +16,7 @@ import { encodeMask } from "@motif/session";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -34,6 +35,9 @@ import {
 } from "./features/document/color-mode-select";
 import { DocumentTabs } from "./features/document/document-tabs";
 import { NewSpriteDialog } from "./features/document/new-sprite-dialog";
+import { AdjustDialog } from "./features/effects/adjust-dialog";
+import { type EffectDraft, runEffect } from "./features/effects/effects";
+import { OutlineDialog } from "./features/effects/outline-dialog";
 import { ExportDialog } from "./features/export/export-dialog";
 import {
   OpenedNotice,
@@ -42,7 +46,11 @@ import {
   useFileOpener,
 } from "./features/open-file/open-file";
 import { PalettePanel } from "./features/palette/palette-panel";
-import { colorHex, colorLabel } from "./features/palette/sprite-colors";
+import {
+  colorHex,
+  colorLabel,
+  swatchColor,
+} from "./features/palette/sprite-colors";
 import { PreviewPanel } from "./features/preview/preview-panel";
 import {
   type PixelSource,
@@ -164,6 +172,8 @@ export function App({
     base: Floating;
     lifted: boolean;
   } | null>(null);
+  /** The outline or adjust colours dialog, when it is open. */
+  const [effect, setEffect] = useState<EffectDraft | null>(null);
   /** The tile the tile tool places on a tilemap layer. */
   const [selectedTile, setSelectedTile] = useState(1);
   /** How the tile tool turns the tile it places, as flip flags. */
@@ -271,6 +281,34 @@ export function App({
 
   const target = { layer: activeLayer, frame: activeFrame };
   const activeCel = sprite?.cels.get(celKey(target));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision stands for in-place changes, and the layer and frame for the target.
+  const effectResult = useMemo(
+    () =>
+      effect && sprite
+        ? runEffect(
+            sprite,
+            target,
+            selection
+              ? { ...selection, mask: selectionMask ?? undefined }
+              : undefined,
+            effect,
+          )
+        : null,
+    [
+      effect,
+      sprite,
+      state.revision,
+      activeLayer,
+      activeFrame,
+      selection,
+      selectionMask,
+    ],
+  );
+  /** What the canvas and the preview show: the open dialog's result, before it is applied. */
+  const shownSprite = effectResult?.preview ?? sprite;
+  const effectScope = selection
+    ? "the selection"
+    : `"${sprite?.layers.find((layer) => layer.id === activeLayer)?.name ?? ""}" in this frame`;
 
   /** Floating pixels move the selection with them, so the agent sees where they are. */
   const setFloating = (next: Floating | null): void => {
@@ -305,6 +343,20 @@ export function App({
   const cancelFloating = (): void => {
     setFloatingState(null);
     setSelection(floating?.source ?? null, floating?.sourceMask ?? null);
+  };
+
+  const applyEffect = (): void => {
+    setEffect(null);
+    const [first, ...rest] = effectResult?.ops ?? [];
+    if (!effectResult || !first) {
+      return;
+    }
+    if (first.type === "set_pixels" && rest.length === 0) {
+      // Shown at once, as a stroke is, without waiting for the server.
+      client.submitStroke(effectResult.label, first.target, first.pixels);
+    } else {
+      client.submit(effectResult.label, effectResult.ops);
+    }
   };
 
   const changeTool = (next: Tool): void => {
@@ -542,6 +594,36 @@ export function App({
       setFloating(lifted);
       setRotating({ base: lifted, lifted: true });
     },
+    /** Opens the outline or adjust colours dialog, on the selection or else the whole cel. */
+    openEffect(kind: EffectDraft["kind"]): void {
+      if (!sprite || !activeCel) {
+        return;
+      }
+      if (floating) {
+        commitFloating();
+      }
+      setPlaying(false);
+      setEffect(
+        kind === "outline"
+          ? {
+              kind,
+              color: primary || swatchColor(sprite, 1),
+              placement: "outside",
+              corners: false,
+            }
+          : {
+              kind,
+              hue: 0,
+              saturation: 0,
+              lightness: 0,
+              // Someone who selected a part means that part.
+              scope:
+                sprite.colorMode === "indexed" && !selection && !floating
+                  ? "palette"
+                  : "pixels",
+            },
+      );
+    },
     /** Arrow keys: moves floating pixels, or lifts the selection's pixels and moves them. */
     nudge(dx: number, dy: number): boolean {
       if (floating) {
@@ -623,6 +705,7 @@ export function App({
   useEffect(() => {
     setFloatingState(null);
     setRotating(null);
+    setEffect(null);
     setSelection(null);
   }, [sprite?.id, sprite?.width, sprite?.height]);
 
@@ -729,6 +812,9 @@ export function App({
         } else if (key === "i" && event.shiftKey && !event.altKey) {
           event.preventDefault();
           actions.invertSelection();
+        } else if (key === "u" && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          actions.openEffect("adjust");
         }
         return;
       }
@@ -752,6 +838,11 @@ export function App({
       if (event.shiftKey && key === "t") {
         event.preventDefault();
         actions.rotateScale();
+        return;
+      }
+      if (event.shiftKey && key === "o") {
+        event.preventDefault();
+        actions.openEffect("outline");
         return;
       }
       if (event.shiftKey && (key === "h" || key === "v" || key === "r")) {
@@ -1134,6 +1225,8 @@ export function App({
         }
         onTransform={edit.transform}
         onRotateScale={edit.rotateScale}
+        onOutline={() => edit.openEffect("outline")}
+        onAdjustColors={() => edit.openEffect("adjust")}
         onInvertSelection={edit.invertSelection}
       />
 
@@ -1141,7 +1234,7 @@ export function App({
         <CanvasView
           client={client}
           state={state}
-          sprite={sprite}
+          sprite={shownSprite ?? sprite}
           target={target}
           playingFrame={playingFrame}
           tool={tool}
@@ -1178,7 +1271,10 @@ export function App({
       <aside className="sidebar">
         {sprite && (
           <>
-            <PreviewPanel sprite={sprite} revision={state.revision} />
+            <PreviewPanel
+              sprite={shownSprite ?? sprite}
+              revision={state.revision}
+            />
             <PalettePanel
               client={client}
               sprite={sprite}
@@ -1275,6 +1371,29 @@ export function App({
               setFloating(rotating.base);
             }
           }}
+        />
+      )}
+      {sprite && effect?.kind === "outline" && effectResult && (
+        <OutlineDialog
+          sprite={sprite}
+          draft={effect}
+          result={effectResult}
+          scope={effectScope}
+          onChange={setEffect}
+          onApply={applyEffect}
+          onClose={() => setEffect(null)}
+        />
+      )}
+      {sprite && effect?.kind === "adjust" && effectResult && (
+        <AdjustDialog
+          sprite={sprite}
+          draft={effect}
+          result={effectResult}
+          scope={effectScope}
+          selected={selection !== null}
+          onChange={setEffect}
+          onApply={applyEffect}
+          onClose={() => setEffect(null)}
         />
       )}
       {(() => {
