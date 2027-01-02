@@ -1,4 +1,5 @@
 import { MotifError } from "../errors";
+import type { Clip } from "../geometry/clip";
 import { intersectRects, type Rect } from "../geometry/rect";
 import { rasterEllipse } from "../raster/ellipse";
 import { floodFill } from "../raster/flood-fill";
@@ -246,7 +247,7 @@ function draw(
 export function applyPixelOp(
   sprite: Sprite,
   op: PixelOp,
-  clip?: Rect,
+  clip?: Clip,
 ): PixelPatch | null {
   const cel = getCel(sprite, op.target);
   const writer = createPixelWriter(

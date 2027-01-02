@@ -48,6 +48,10 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       },
       { keys: "Shift + select", action: "Add to the selection" },
       {
+        keys: `Shift + ${isMac ? "Option" : "Alt"} + select`,
+        action: "Take away from the selection",
+      },
+      {
         keys: "Alt + drag inside",
         action: "Move a copy of the selected pixels",
       },
@@ -60,6 +64,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: `${MOD}C  /  ${MOD}X  /  ${MOD}V`, action: "Copy / cut / paste" },
       { keys: "Delete", action: "Erase the selected pixels" },
       { keys: `${MOD}A  /  ${MOD}D`, action: "Select all / deselect" },
+      { keys: `${SHIFT_MOD}I`, action: "Invert the selection" },
       { keys: "⇧H  /  ⇧V", action: "Flip horizontally / vertically" },
       { keys: "⇧R", action: "Rotate 90° clockwise" },
       { keys: "⇧T", action: "Rotate and scale by any angle and size" },

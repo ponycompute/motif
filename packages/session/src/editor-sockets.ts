@@ -9,6 +9,7 @@ import {
   serializeSprite,
 } from "@motif/core";
 import type { ChatController } from "./chat";
+import { decodeSelection } from "./mask-runs";
 import {
   type AgentName,
   type AgentStatusReport,
@@ -352,7 +353,9 @@ export function createEditorSockets(
             layer: message.layer,
             frame: message.frame,
             color: message.color,
-            selection: message.selection,
+            selection:
+              message.selection &&
+              decodeSelection(message.selection, message.selectionMask),
           });
           return;
       }

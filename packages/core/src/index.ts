@@ -22,6 +22,7 @@ export {
   MAX_EXPORT_SCALE,
   validateExportTarget,
 } from "./export/export-target";
+export { type Clip, isInClip } from "./geometry/clip";
 export { intersectRects, type Point, type Rect } from "./geometry/rect";
 export { forcePatch } from "./history/force-patch";
 export {

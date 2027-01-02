@@ -102,3 +102,31 @@ test("the agent sees what the user selected and can keep its edits inside it", a
   session.setPresence({ layer: "L1", frame: "F1", color: 2, selection: null });
   expect((await call("get_selection")).text).toContain("Nothing is selected.");
 });
+
+test("edits stay out of the holes of a selection that is not a whole box", async () => {
+  const { session, call, grid } = await connect();
+  session.setPresence({
+    layer: "L1",
+    frame: "F1",
+    color: 1,
+    // Everything but the middle two pixels, as after inverting a selection.
+    selection: {
+      x: 1,
+      y: 0,
+      width: 4,
+      height: 3,
+      mask: Uint8Array.from([1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1]),
+    },
+  });
+  expect((await call("get_selection")).text.split("\n").slice(-3)).toEqual([
+    "0  ####",
+    "1  #--#",
+    "2  ####",
+  ]);
+  await call("draw", {
+    label: "fill",
+    clipToSelection: true,
+    shapes: [{ type: "fill", color: 1, x: 0, y: 0 }],
+  });
+  expect(await grid()).toEqual(["0  .1111.", "1  .1..1.", "2  .1111."]);
+});
