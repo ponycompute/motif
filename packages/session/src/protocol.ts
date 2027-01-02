@@ -370,6 +370,11 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
     frame: z.string(),
     color,
     selection: rect.nullable(),
+    /** For a selection that is not its whole box: which pixels are in it, from `encodeMask`. */
+    selectionMask: z
+      .array(z.number().int().min(0))
+      .max(MAX_SPRITE_SIZE * MAX_SPRITE_SIZE + 1)
+      .optional(),
   }),
 ]);
 

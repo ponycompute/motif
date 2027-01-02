@@ -1,4 +1,4 @@
-import type { Rect } from "../geometry/rect";
+import type { Clip } from "../geometry/clip";
 import type { Sprite } from "../sprite/sprite";
 import { tilesetOfLayer } from "../sprite/tilemap";
 import { applyPaletteOp } from "./apply-palette-op";
@@ -8,7 +8,7 @@ import type { Op, Patch } from "./op";
 
 export interface ApplyOptions {
   /** Pixel ops change nothing outside this region. Palette and structure ops ignore it. */
-  clip?: Rect;
+  clip?: Clip;
 }
 
 /**

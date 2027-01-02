@@ -28,6 +28,7 @@ import {
   type Selection,
   selectionOutline,
   selectionPixels,
+  subtractSelections,
   unionSelections,
   wandSelection,
 } from "../selection/mask";
@@ -135,10 +136,23 @@ interface Stroke {
   pixels: Pixel[];
 }
 
+/** How a new selection joins the one there was: added to it, or taken out of it. */
+type CombineSelections = typeof unionSelections;
+
 type Drag =
   | { kind: "stroke" }
-  | { kind: "select"; start: Point; base: Selection | null }
-  | { kind: "lasso"; points: Point[]; base: Selection | null }
+  | {
+      kind: "select";
+      start: Point;
+      base: Selection | null;
+      combine: CombineSelections;
+    }
+  | {
+      kind: "lasso";
+      points: Point[];
+      base: Selection | null;
+      combine: CombineSelections;
+    }
   | { kind: "move"; grab: Point; origin: Point }
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean }
@@ -588,7 +602,7 @@ export function CanvasView({
           ? lassoSelection(drag.points, width, height)
           : null;
       onSelectionChange(
-        loop ? unionSelections(drag.base, loop, width, height) : drag.base,
+        loop ? drag.combine(drag.base, loop, width, height) : drag.base,
       );
     }
     if (stroke) {
@@ -673,10 +687,12 @@ export function CanvasView({
       playingFrame === null &&
       (event.button === 0 || event.button === 2);
     const floatingBox = floating ? floatingBounds(floating) : null;
+    const subtracting = event.shiftKey && event.altKey;
     if (
       editable &&
       isSelectTool(tool) &&
       event.button === 0 &&
+      !subtracting &&
       floating &&
       floatingBox &&
       containsPoint(floatingBox, at)
@@ -733,7 +749,9 @@ export function CanvasView({
       if (floating) {
         onCommitFloating();
       }
-      // Shift adds to the selection; otherwise a click clears it and a drag replaces it.
+      // Shift adds to the selection and Shift-Alt takes away from it; otherwise a click
+      // clears it and a drag replaces it.
+      const combine = subtracting ? subtractSelections : unionSelections;
       const base = event.shiftKey ? selection : null;
       if (!event.shiftKey) {
         onSelectionChange(null);
@@ -742,15 +760,15 @@ export function CanvasView({
         const picked = cel
           ? wandSelection(cel.pixels, width, height, at)
           : null;
-        onSelectionChange(unionSelections(base, picked, width, height));
+        onSelectionChange(combine(base, picked, width, height));
         return;
       }
       if (tool === "lasso") {
-        startDrag(event, { kind: "lasso", points: [at], base });
+        startDrag(event, { kind: "lasso", points: [at], base, combine });
         setLasso([at]);
         return;
       }
-      startDrag(event, { kind: "select", start: at, base });
+      startDrag(event, { kind: "select", start: at, base, combine });
       return;
     }
     switch (tool) {
@@ -836,9 +854,14 @@ export function CanvasView({
     onHover(inside ? { ...shown, color: colorAt(shown) } : null);
     if (drag?.kind === "select") {
       const end = clampToCanvas(at);
-      if (end.x !== drag.start.x || end.y !== drag.start.y || selection) {
+      if (
+        end.x !== drag.start.x ||
+        end.y !== drag.start.y ||
+        selection ||
+        drag.base
+      ) {
         const box = { rect: rectBetween(drag.start, end), mask: null };
-        onSelectionChange(unionSelections(drag.base, box, width, height));
+        onSelectionChange(drag.combine(drag.base, box, width, height));
       }
     } else if (drag?.kind === "tiles") {
       // A fast drag skips pixels between two events; the cells between them count too.

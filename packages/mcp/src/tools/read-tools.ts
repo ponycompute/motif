@@ -6,6 +6,7 @@ import {
   createSprite,
   diffMask,
   formatSpriteGrid,
+  isInClip,
   MAX_SPRITE_SIZE,
   readRegion,
   rgbaToHex,
@@ -143,6 +144,20 @@ export function registerReadTools(
           "Pass clipToSelection: true to a drawing tool to change nothing outside it.",
           formatSpriteGrid(sprite, grid, rect),
         );
+        const { selection } = presence;
+        if (selection.mask) {
+          lines.push(
+            "The selection is not that whole box. Only the pixels marked # below are in it, and clipToSelection keeps to them:",
+          );
+          const gutter = String(rect.y + rect.height - 1).length;
+          for (let y = rect.y; y < rect.y + rect.height; y++) {
+            let row = "";
+            for (let x = rect.x; x < rect.x + rect.width; x++) {
+              row += isInClip(selection, x, y) ? "#" : "-";
+            }
+            lines.push(`${String(y).padStart(gutter)}  ${row}`);
+          }
+        }
         return text(lines.join("\n"));
       }),
   );

@@ -2,6 +2,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { Slice, Transaction } from "@motif/core";
 import {
   type CelTarget,
+  type Clip,
   COMPACT_ALPHABET,
   MotifError,
   packHex,
@@ -78,7 +79,7 @@ export const clipToSelectionSchema = z
 export function resolveClip(
   session: Session,
   clipToSelection: boolean | undefined,
-): Rect | undefined {
+): Clip | undefined {
   if (!clipToSelection) {
     return undefined;
   }

@@ -12,6 +12,7 @@ import {
   rgbaToPixels,
   tilesetOfLayer,
 } from "@motif/core";
+import { encodeMask } from "@motif/session";
 import {
   useCallback,
   useEffect,
@@ -61,7 +62,7 @@ import {
   type Transform,
   transformFloating,
 } from "./features/selection/floating";
-import type { Selection } from "./features/selection/mask";
+import { invertSelection, type Selection } from "./features/selection/mask";
 import {
   gridToRgba,
   markClipboard,
@@ -263,9 +264,10 @@ export function App({
         frame: activeFrame,
         color: primary,
         selection,
+        selectionMask: selectionMask ? encodeMask(selectionMask) : undefined,
       });
     }
-  }, [client, activeLayer, activeFrame, primary, selectionKey]);
+  }, [client, activeLayer, activeFrame, primary, selectionKey, selectionMask]);
 
   const target = { layer: activeLayer, frame: activeFrame };
   const activeCel = sprite?.cels.get(celKey(target));
@@ -574,6 +576,24 @@ export function App({
       }
       setSelection(null);
     },
+    invertSelection(): void {
+      if (!sprite) {
+        return;
+      }
+      const { width, height } = sprite;
+      if (floating) {
+        commitFloating();
+      }
+      applySelection(
+        invertSelection(
+          floating
+            ? floatingSelection(floating, width, height)
+            : currentSelection,
+          width,
+          height,
+        ),
+      );
+    },
     commit: commitFloating,
     cancel: cancelFloating,
     floating: floating !== null,
@@ -706,6 +726,9 @@ export function App({
         } else if (key === "d") {
           event.preventDefault();
           actions.deselect();
+        } else if (key === "i" && event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          actions.invertSelection();
         }
         return;
       }
@@ -1111,6 +1134,7 @@ export function App({
         }
         onTransform={edit.transform}
         onRotateScale={edit.rotateScale}
+        onInvertSelection={edit.invertSelection}
       />
 
       {sprite ? (

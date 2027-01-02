@@ -23,6 +23,7 @@ export {
   type InstallOutcome,
   type SettingsStore,
 } from "./editor-sockets";
+export { encodeMask } from "./mask-runs";
 export {
   AGENT_LABELS,
   AGENT_NAMES,

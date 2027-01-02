@@ -1,10 +1,10 @@
 import {
   type Actor,
   applyOps,
+  type Clip,
   MotifError,
   type Op,
   type Patch,
-  type Rect,
   revertPatches,
   type Sprite,
   type Task,
@@ -26,7 +26,7 @@ export interface Submission {
    */
   task?: string;
   /** Pixel ops change nothing outside this region. */
-  clip?: Rect;
+  clip?: Clip;
 }
 
 /** What the human at the editor is looking at and pointing to. Not part of the document. */
@@ -35,7 +35,7 @@ export interface Presence {
   frame: string;
   /** The palette index they are painting with. */
   color: number;
-  selection: Rect | null;
+  selection: Clip | null;
 }
 
 export interface RevertScope {

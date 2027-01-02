@@ -110,6 +110,36 @@ export function unionSelections(
   return selectionFromPixels(merged, width, height);
 }
 
+/** What is left of `a` without `b`, or null when nothing is, for Shift-Alt-selecting. */
+export function subtractSelections(
+  a: Selection | null,
+  b: Selection | null,
+  width: number,
+  height: number,
+): Selection | null {
+  if (!a || !b) {
+    return a;
+  }
+  const left = selectionPixels(a, width, height);
+  const removed = selectionPixels(b, width, height);
+  for (let index = 0; index < left.length; index++) {
+    if (removed[index]) {
+      left[index] = 0;
+    }
+  }
+  return selectionFromPixels(left, width, height);
+}
+
+/** Everything on the canvas that is not selected; with nothing selected, the whole canvas. */
+export function invertSelection(
+  selection: Selection | null,
+  width: number,
+  height: number,
+): Selection | null {
+  const canvas = { rect: { x: 0, y: 0, width, height }, mask: null };
+  return subtractSelections(canvas, selection, width, height);
+}
+
 /** Everything inside a freehand loop through `points`, the outline included. */
 export function lassoSelection(
   points: readonly Point[],

@@ -1,3 +1,4 @@
+import { type Clip, isInClip } from "../geometry/clip";
 import type { Rect } from "../geometry/rect";
 import type { PixelData } from "../sprite/color-mode";
 import { markPixelsChanged } from "../sprite/pixel-version";
@@ -34,7 +35,7 @@ export function createPixelWriter(
   width: number,
   height: number,
   /** When given, writes outside it are ignored, like writes outside the canvas. */
-  clip?: Rect,
+  clip?: Clip,
 ): PixelWriter {
   const pixels = cel.pixels;
   let original: PixelData | null = null;
@@ -48,13 +49,7 @@ export function createPixelWriter(
       if (x < 0 || y < 0 || x >= width || y >= height) {
         return;
       }
-      if (
-        clip &&
-        (x < clip.x ||
-          y < clip.y ||
-          x >= clip.x + clip.width ||
-          y >= clip.y + clip.height)
-      ) {
+      if (clip && !isInClip(clip, x, y)) {
         return;
       }
       const index = y * width + x;

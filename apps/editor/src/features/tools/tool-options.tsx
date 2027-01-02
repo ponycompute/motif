@@ -1,4 +1,5 @@
 import type { Transform } from "../selection/floating";
+import { SHIFT_MOD } from "../settings/shortcuts";
 import { IconButton } from "../ui/icon-button";
 import {
   Circle,
@@ -19,7 +20,7 @@ import {
   MIN_BRUSH_SIZE,
 } from "./brush";
 import type { DitherLevel } from "./ink";
-import type { Tool } from "./tools";
+import { isSelectTool, type Tool } from "./tools";
 
 interface ToolOptionsProps {
   tool: Tool;
@@ -30,6 +31,7 @@ interface ToolOptionsProps {
   onTransform(transform: Transform): void;
   /** Opens rotation by any angle and scaling. */
   onRotateScale(): void;
+  onInvertSelection(): void;
 }
 
 const BRUSH_TOOLS: readonly Tool[] = [
@@ -72,6 +74,7 @@ export function ToolOptions({
   transformScope,
   onTransform,
   onRotateScale,
+  onInvertSelection,
 }: ToolOptionsProps) {
   const usesBrush = BRUSH_TOOLS.includes(tool);
   const freehand = tool === "pencil" || tool === "eraser";
@@ -92,6 +95,18 @@ export function ToolOptions({
       aria-label="Tool options"
       onWheel={scrollSideways}
     >
+      {isSelectTool(tool) && (
+        <div className="option-group">
+          <button
+            type="button"
+            className="option-toggle"
+            title={`Select everything that is not selected, and nothing that is (${SHIFT_MOD}I)`}
+            onClick={onInvertSelection}
+          >
+            Invert selection
+          </button>
+        </div>
+      )}
       {usesBrush && (
         <div className="option-group">
           <span className="option-label">Size</span>
