@@ -5,7 +5,7 @@ import {
   type Sprite,
   validateExportTarget,
 } from "@motif/core";
-import { encodeAseprite } from "../aseprite/encode";
+import { encodeAseprite, groupsChangedByAseprite } from "../aseprite/encode";
 import { encodeGif } from "../gif/encode";
 import { encodePng } from "../png/encode";
 import { buildSpriteSheet, scaleNearest } from "../spritesheet/sprite-sheet";
@@ -117,10 +117,13 @@ export function renderExport(
     case "aseprite": {
       const count = (many: number, one: string) =>
         `${many} ${one}${many === 1 ? "" : "s"}`;
+      const changed = groupsChangedByAseprite(sprite)
+        .map((name) => `"${name}"`)
+        .join(", ");
       return {
         target,
         files: [{ path: target.path, bytes: encodeAseprite(sprite) }],
-        summary: `the whole sprite as a ${sprite.width}x${sprite.height} Aseprite file with ${count(sprite.layers.length, "layer")}, ${count(sprite.frames.length, "frame")} and ${count(sprite.tags.length, "tag")}`,
+        summary: `the whole sprite as a ${sprite.width}x${sprite.height} Aseprite file with ${count(sprite.layers.length, "layer")}, ${count(sprite.frames.length, "frame")} and ${count(sprite.tags.length, "tag")}${changed ? `. In Aseprite, blend modes inside ${changed} will not reach the layers below that group: once any group has its own opacity or blend mode, Aseprite composites every group separately` : ""}`,
       };
     }
     case "gif": {

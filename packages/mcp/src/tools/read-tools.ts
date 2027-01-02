@@ -89,7 +89,7 @@ export function registerReadTools(
           [
             `Sprite "${sprite.name}": ${sprite.width}x${sprite.height} px, ${COLOR_MODE_NOTES[sprite.colorMode]}`,
             "Origin is the top-left pixel; x grows right, y grows down.",
-            `Layers (bottom first): ${sprite.layers.map((layer) => `${layer.id} "${layer.name}"${layer.group ? " (group, no pixels)" : ""}${layer.parent ? ` in ${layer.parent}` : ""}${layer.visible ? "" : " (hidden)"}${layer.blendMode && layer.blendMode !== "normal" ? ` (${layer.blendMode})` : ""}${layer.reference ? " (reference: not exported)" : ""}${layer.tileset ? ` (tilemap of ${layer.tileset})` : ""}`).join(", ")}`,
+            `Layers (bottom first): ${sprite.layers.map((layer) => `${layer.id} "${layer.name}"${layer.group ? ` (group, no pixels${layer.isolated ? ", blend modes stay inside it" : ""})` : ""}${layer.parent ? ` in ${layer.parent}` : ""}${layer.visible ? "" : " (hidden)"}${layer.blendMode && layer.blendMode !== "normal" ? ` (${layer.blendMode})` : ""}${layer.reference ? " (reference: not exported)" : ""}${layer.tileset ? ` (tilemap of ${layer.tileset})` : ""}`).join(", ")}`,
             `Frames: ${sprite.frames.map((frame) => `${frame.id} (${frame.durationMs} ms)`).join(", ")}`,
             ...describeLinks(sprite),
             `Tags: ${sprite.tags.map((tag) => `"${tag.name}" ${tag.fromFrame}..${tag.toFrame}${tag.direction && tag.direction !== "forward" ? ` (${tag.direction})` : ""}`).join(", ") || "none"}`,

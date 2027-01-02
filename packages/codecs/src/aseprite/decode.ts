@@ -1,10 +1,12 @@
 import {
   type BlendMode,
+  bytesToBase64,
   DEFAULT_FRAME_DURATION_MS,
   MAX_TILE_SIZE,
   BLEND_MODES as MOTIF_BLEND_MODES,
   MotifError,
   type TagDirection,
+  type UserData,
 } from "@motif/core";
 import { unzlibSync } from "fflate";
 import {
@@ -32,6 +34,8 @@ const CHUNK_OLD_PALETTE = 0x0004;
 const CHUNK_OLD_PALETTE_6BIT = 0x0011;
 const CHUNK_LAYER = 0x2004;
 const CHUNK_CEL = 0x2005;
+const CHUNK_CEL_EXTRA = 0x2006;
+const CHUNK_EXTERNAL_FILES = 0x2008;
 const CHUNK_TAGS = 0x2018;
 const CHUNK_PALETTE = 0x2019;
 const CHUNK_TILESET = 0x2023;
@@ -41,6 +45,7 @@ const SLICE_NINE_PATCH = 1;
 const SLICE_HAS_PIVOT = 2;
 const USER_DATA_HAS_TEXT = 1;
 const USER_DATA_HAS_COLOR = 2;
+const USER_DATA_HAS_PROPERTIES = 4;
 
 const HEADER_LAYER_OPACITY_VALID = 1;
 const HEADER_GROUP_OPACITY_VALID = 2;
@@ -84,7 +89,12 @@ interface Header {
   pixelHeight: number;
 }
 
-interface AseLayer {
+/** Something in the file that user data can be attached to. */
+interface UserDataHolder {
+  userData?: UserData;
+}
+
+interface AseLayer extends UserDataHolder {
   flags: number;
   type: number;
   childLevel: number;
@@ -94,7 +104,7 @@ interface AseLayer {
   tilesetId: number;
 }
 
-interface AseCel {
+interface AseCel extends UserDataHolder {
   type: number;
   x: number;
   y: number;
@@ -112,7 +122,7 @@ interface AseCel {
   diagonalFlipMask: number;
 }
 
-interface AseTileset {
+interface AseTileset extends UserDataHolder {
   name: string;
   count: number;
   tileWidth: number;
@@ -120,6 +130,7 @@ interface AseTileset {
   zeroIsEmpty: boolean;
   /** Compressed tile images; undefined when the tiles live in another file. */
   data: Uint8Array | undefined;
+  tilesHaveUserData?: boolean;
 }
 
 interface AseFrame {
@@ -130,7 +141,7 @@ interface AseFrame {
   palette: Palette;
 }
 
-interface AseTag {
+interface AseTag extends UserDataHolder {
   from: number;
   to: number;
   direction: number;
@@ -138,16 +149,18 @@ interface AseTag {
   name: string;
 }
 
-interface AseFile {
+interface AseFile extends UserDataHolder {
   header: Header;
   layers: AseLayer[];
   frames: AseFrame[];
   tags: AseTag[];
   tilesets: Map<number, AseTileset>;
   slices: AseSlice[];
+  /** The external files chunk as it is, base64. */
+  externalFiles?: string;
 }
 
-interface AseSlice {
+interface AseSlice extends UserDataHolder {
   name: string;
   /** The first key's frame; Motif keeps one shape for every frame. */
   keyCount: number;
@@ -157,7 +170,6 @@ interface AseSlice {
   height: number;
   center?: { x: number; y: number; width: number; height: number };
   pivot?: { x: number; y: number };
-  color?: string;
 }
 
 /** A slice chunk: its keys give its shape from a frame on; Motif keeps the first. */
@@ -188,17 +200,27 @@ function readSlice(reader: ByteReader): AseSlice {
   return slice;
 }
 
-/** The colour of a user data chunk, if it has one. */
-function readUserDataColor(reader: ByteReader): string | undefined {
+/** A user data chunk, or undefined when it holds nothing. */
+function readUserData(reader: ByteReader): UserData | undefined {
   const flags = reader.u32();
+  const data: UserData = {};
   if (flags & USER_DATA_HAS_TEXT) {
-    reader.string();
+    const text = reader.string();
+    if (text !== "") {
+      data.text = text;
+    }
   }
-  if (!(flags & USER_DATA_HAS_COLOR)) {
-    return undefined;
+  if (flags & USER_DATA_HAS_COLOR) {
+    data.color = hex([reader.u8(), reader.u8(), reader.u8(), reader.u8()]);
   }
-  const hex = (value: number) => value.toString(16).padStart(2, "0");
-  return `#${hex(reader.u8())}${hex(reader.u8())}${hex(reader.u8())}`;
+  if (flags & USER_DATA_HAS_PROPERTIES) {
+    // The size counts its own four bytes; the number of property maps comes first after it.
+    const maps = reader.bytes(Math.max(0, reader.u32() - 4));
+    if (maps.some((byte) => byte !== 0)) {
+      data.properties = bytesToBase64(maps);
+    }
+  }
+  return Object.keys(data).length > 0 ? data : undefined;
 }
 
 function readHeader(bytes: Uint8Array): Header {
@@ -360,8 +382,18 @@ function readTags(reader: ByteReader): AseTag[] {
     const to = reader.u16();
     const direction = reader.u8();
     const repeat = reader.u16();
-    reader.skip(10);
-    tags.push({ from, to, direction, repeat, name: reader.string() });
+    reader.skip(6);
+    // Files from before tags had user data keep the tag's colour here; black means none.
+    const color = hex([reader.u8(), reader.u8(), reader.u8(), 255]);
+    reader.skip(1);
+    tags.push({
+      from,
+      to,
+      direction,
+      repeat,
+      name: reader.string(),
+      ...(color === "#000000" ? {} : { userData: { color } }),
+    });
   }
   return tags;
 }
@@ -392,13 +424,15 @@ function readTileset(reader: ByteReader): [id: number, tileset: AseTileset] {
   ];
 }
 
-function readFile(bytes: Uint8Array): AseFile {
+function readFile(bytes: Uint8Array, warnings: ImportWarnings): AseFile {
   const header = readHeader(bytes);
   const layers: AseLayer[] = [];
   const frames: AseFrame[] = [];
   const tags: AseTag[] = [];
   const tilesets = new Map<number, AseTileset>();
   const slices: AseSlice[] = [];
+  const sprite: UserDataHolder = {};
+  let externalFiles: string | undefined;
   let palette: Palette = [];
   let offset = HEADER_SIZE;
 
@@ -426,7 +460,10 @@ function readFile(bytes: Uint8Array): AseFile {
     const newPalettes: ByteReader[] = [];
     const oldPalettes: [ByteReader, boolean][] = [];
     let at = offset + FRAME_HEADER_SIZE;
-    let previousType = 0;
+    // What the next user data chunks belong to, in order: the object just read, or each tag of
+    // a tags chunk. After a tileset's own come its tiles'.
+    let awaiting: UserDataHolder[] = [];
+    let tilesOf: AseTileset | undefined;
     for (let chunk = 0; chunk < chunkCount && at < end; chunk++) {
       const chunkHeader = new ByteReader(bytes, at, end);
       const chunkSize = chunkHeader.u32();
@@ -435,48 +472,74 @@ function readFile(bytes: Uint8Array): AseFile {
         throw truncated();
       }
       const body = new ByteReader(bytes, at + 6, at + chunkSize);
+      if (type !== CHUNK_USER_DATA && type !== CHUNK_CEL_EXTRA) {
+        awaiting = [];
+        tilesOf = undefined;
+      }
       switch (type) {
         case CHUNK_OLD_PALETTE:
         case CHUNK_OLD_PALETTE_6BIT:
           oldPalettes.push([body, type === CHUNK_OLD_PALETTE_6BIT]);
+          awaiting = frameIndex === 0 ? [sprite] : [];
           break;
         case CHUNK_PALETTE:
           newPalettes.push(body);
+          awaiting = frameIndex === 0 ? [sprite] : [];
           break;
-        case CHUNK_LAYER:
-          layers.push(readLayer(body));
+        case CHUNK_LAYER: {
+          const layer = readLayer(body);
+          layers.push(layer);
+          awaiting = [layer];
           break;
+        }
         case CHUNK_CEL: {
           const [layerIndex, cel] = readCel(body);
           cels.set(layerIndex, cel);
+          awaiting = [cel];
           break;
         }
-        case CHUNK_TAGS:
-          tags.push(...readTags(body));
+        case CHUNK_TAGS: {
+          const read = readTags(body);
+          tags.push(...read);
+          awaiting = read.slice();
           break;
+        }
         case CHUNK_TILESET: {
           const [id, tileset] = readTileset(body);
           tilesets.set(id, tileset);
+          awaiting = [tileset];
+          tilesOf = tileset;
           break;
         }
-        case CHUNK_SLICE:
-          slices.push(readSlice(body));
+        case CHUNK_SLICE: {
+          const slice = readSlice(body);
+          slices.push(slice);
+          awaiting = [slice];
+          break;
+        }
+        case CHUNK_EXTERNAL_FILES:
+          externalFiles = bytesToBase64(body.rest());
           break;
         case CHUNK_USER_DATA: {
-          // User data right after a slice belongs to it; its colour is how it is drawn.
-          const last = slices[slices.length - 1];
-          if (previousType === CHUNK_SLICE && last) {
-            last.color = readUserDataColor(body);
+          const holder = awaiting.shift();
+          let data: UserData | undefined;
+          try {
+            data = readUserData(body);
+          } catch {
+            warnings.add("Some user data is damaged and was left out.");
+          }
+          if (data && holder) {
+            holder.userData = data;
+          } else if (data && tilesOf) {
+            tilesOf.tilesHaveUserData = true;
           }
           break;
         }
         default:
-          // Other user data, colour profiles, external files and the like carry nothing
-          // Motif can use.
+          // Colour profiles and the like carry nothing Motif can use.
           break;
       }
       at += chunkSize;
-      previousType = type;
     }
 
     // The old palette chunks are only for readers that do not know the new one.
@@ -498,7 +561,16 @@ function readFile(bytes: Uint8Array): AseFile {
     });
     offset = end;
   }
-  return { header, layers, frames, tags, tilesets, slices };
+  return {
+    header,
+    layers,
+    frames,
+    tags,
+    tilesets,
+    slices,
+    ...sprite,
+    externalFiles,
+  };
 }
 
 function inflate(
@@ -882,7 +954,13 @@ function draftTags(tags: AseTag[], warnings: ImportWarnings): DraftTag[] {
         `Tag "${tag.name}" repeats ${tag.repeat} time${tag.repeat === 1 ? "" : "s"}; Motif tags have no repeat count.`,
       );
     }
-    return { name: tag.name, from: tag.from, to: tag.to, direction };
+    return {
+      name: tag.name,
+      from: tag.from,
+      to: tag.to,
+      direction,
+      userData: tag.userData,
+    };
   });
 }
 
@@ -892,7 +970,7 @@ export function decodeAseprite(
   options: ImportOptions,
 ): ImportResult {
   const warnings = new ImportWarnings();
-  const file = readFile(bytes);
+  const file = readFile(bytes, warnings);
   const { header } = file;
   if (
     header.pixelWidth !== 0 &&
@@ -930,7 +1008,13 @@ export function decodeAseprite(
         name: tileset.name,
         tileWidth: tileset.tileWidth,
         tileHeight: tileset.tileHeight,
+        userData: tileset.userData,
       });
+      if (tileset.tilesHaveUserData) {
+        warnings.add(
+          `Tileset "${tileset.name}" has user data on single tiles. Motif keeps a tileset's user data but not its tiles', so that was left out.`,
+        );
+      }
       tilesetIndex.set(layer.tilesetId, index);
     }
     return { tileset: index };
@@ -941,6 +1025,13 @@ export function decodeAseprite(
     opacity: layer.opacity,
     blendMode: blendModeOf(file, file.layers[layer.node], warnings),
     ...(layer.isGroup ? { group: true } : {}),
+    ...(layer.isGroup && header.flags & HEADER_GROUP_OPACITY_VALID
+      ? { isolated: true }
+      : {}),
+    userData: file.layers[layer.node].userData,
+    celUserData: file.frames.map(
+      (frame) => frame.cels.get(layer.node)?.userData,
+    ),
     ...(layer.parent >= 0 ? { parent: layer.parent } : {}),
     ...(!layer.isGroup && file.layers[layer.node].flags & LAYER_REFERENCE
       ? { reference: true }
@@ -976,14 +1067,36 @@ export function decodeAseprite(
             `Slice "${slice.name}" changes shape over the animation; Motif keeps one shape per slice, the first.`,
           );
         }
-        const { keyCount: _, ...kept } = slice;
-        return [kept];
+        const { keyCount: _, userData, ...kept } = slice;
+        const color = userData?.color;
+        // The colour is how the slice is drawn; what Motif has no field for stays user data.
+        const { color: __, ...rest } = userData ?? {};
+        const extra: UserData = {
+          ...rest,
+          ...(color && color.length > 7 ? { color } : {}),
+        };
+        return [
+          {
+            ...kept,
+            ...(color ? { color: color.slice(0, 7) } : {}),
+            ...(Object.keys(extra).length > 0 ? { userData: extra } : {}),
+          },
+        ];
       }),
       tilesets,
       paletteSeed,
-      // A file with too many colours to index keeps them all, with its palette as swatches.
-      directWhenTooMany: header.depth === 16 ? "grayscale" : "rgb",
+      // RGBA and grayscale files stay that way, with their palette as swatches. An indexed
+      // file can need more colours than Motif's palette holds; then it keeps them all as RGB.
+      colorMode:
+        header.depth === 32
+          ? "rgb"
+          : header.depth === 16
+            ? "grayscale"
+            : undefined,
+      directWhenTooMany: "rgb",
       swatches: filePalette,
+      userData: file.userData,
+      externalFiles: file.externalFiles,
     },
     options,
     warnings,

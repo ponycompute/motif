@@ -309,7 +309,8 @@ test("groups and blend modes are written and read back", () => {
   });
   expect(warnings).toEqual([]);
   const shape = (layers: typeof original.layers) =>
-    layers.map(({ id, parent, ...rest }) => ({
+    // The file says all its groups are composited separately, as this one is.
+    layers.map(({ id, parent, isolated, ...rest }) => ({
       ...rest,
       parent: layers.find((layer) => layer.id === parent)?.name,
     }));
@@ -325,6 +326,26 @@ test("groups and blend modes are written and read back", () => {
       ...flattenFrame(original, frame.id),
     ]);
   }
+});
+
+test("the export says which groups Aseprite will show differently", () => {
+  const sprite = knight();
+  applyOps(sprite, [
+    { type: "add_layer", name: "Light", group: true },
+    { type: "add_layer", name: "Glow", parent: "L3" },
+    { type: "update_layer", layer: "L4", blendMode: "screen" },
+  ]);
+  const summary = () =>
+    renderExport(sprite, { format: "aseprite", path: "a.aseprite" }).summary;
+  // On its own the group is written as one that only gathers its layers.
+  expect(encodeAseprite(sprite)[14]).toBe(1);
+  expect(summary()).not.toContain("Light");
+  applyOps(sprite, [
+    { type: "add_layer", name: "Ghost", group: true },
+    { type: "update_layer", layer: "L5", opacity: 0.5 },
+  ]);
+  expect(encodeAseprite(sprite)[14]).toBe(3);
+  expect(summary()).toContain('blend modes inside "Light"');
 });
 
 function manyColours(mode: "rgb" | "grayscale"): Sprite {
@@ -414,6 +435,7 @@ test("slices with nine-slice centres, pivots and colours survive a round trip", 
     },
     { type: "set_slice", name: "hit", x: 0, y: 0, width: 2, height: 2 },
   ]);
+  original.slices[0].userData = { text: "torso", color: "#12ab3480" };
   const { sprite, warnings } = decodeAseprite(encodeAseprite(original), {
     id: "s",
     name: "knight",

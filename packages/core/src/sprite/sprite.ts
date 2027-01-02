@@ -58,6 +58,19 @@ export const BLEND_MODES: readonly BlendMode[] = [
   "divide",
 ];
 
+/**
+ * Notes another editor attached to part of the sprite: a layer, cel, tag, slice, tileset or
+ * the sprite itself. Motif does not use them; it keeps them so a file saved again still has
+ * them. Treat as read-only, because copies share it.
+ */
+export interface UserData {
+  text?: string;
+  /** "#rrggbb" or "#rrggbbaa". */
+  color?: string;
+  /** Named properties as the .aseprite format stores them, base64. */
+  properties?: string;
+}
+
 export interface Layer {
   id: string;
   name: string;
@@ -68,11 +81,16 @@ export interface Layer {
   blendMode?: BlendMode;
   /**
    * A group holds the layers listed directly under it whose `parent` is its id, and has no
-   * cels of its own. Its visibility and opacity apply to everything in it. With normal
-   * blending its layers blend straight onto what is below; with another blend mode they are
-   * composited together first, then blended as one image.
+   * cels of its own. Its visibility and opacity apply to everything in it. At full opacity
+   * with normal blending its layers blend straight onto what is below; otherwise they are
+   * composited together first, then laid down as one image (see `compositesSeparately`).
    */
   group?: boolean;
+  /**
+   * A group that is always composited on its own first, even at full opacity with normal
+   * blending, so blend modes inside it do not reach what is below the group.
+   */
+  isolated?: boolean;
   /** The group this layer is in; absent at the top level. */
   parent?: string;
   /**
@@ -85,6 +103,16 @@ export interface Layer {
    * drawn into its pixels. Drawing on it edits the tiles under the brush.
    */
   tileset?: string;
+  userData?: UserData;
+}
+
+/** Whether a group's layers are composited together first, then laid down as one image. */
+export function compositesSeparately(group: Layer): boolean {
+  return (
+    group.isolated === true ||
+    group.opacity < 1 ||
+    (group.blendMode ?? "normal") !== "normal"
+  );
 }
 
 /**
@@ -107,6 +135,7 @@ export interface Slice {
   pivot?: { x: number; y: number };
   /** How the editor draws the slice, "#rrggbb". */
   color?: string;
+  userData?: UserData;
 }
 
 export interface Frame {
@@ -137,6 +166,7 @@ export interface Tag {
   toFrame: string;
   /** Absent means forward, as in documents saved before tags had a direction. */
   direction?: TagDirection;
+  userData?: UserData;
 }
 
 /**
@@ -219,6 +249,15 @@ export interface Sprite {
    * equal grids. Treat each array as read-only; an edit replaces it.
    */
   tilemaps: Record<string, number[]>;
+  /** The sprite's own user data. */
+  userData?: UserData;
+  /** User data of cels, by cel key. */
+  celUserData?: Record<string, UserData>;
+  /**
+   * The .aseprite file's list of external files, as the format stores it, base64. Properties
+   * in user data name the extension they belong to by its entry here.
+   */
+  externalFiles?: string;
   exportTargets: ExportTarget[];
   /** Counters behind the short, stable ids ("L1", "F1", "T1") that agents address. */
   nextLayerNumber: number;

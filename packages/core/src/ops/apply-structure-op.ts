@@ -327,6 +327,15 @@ function mutate(sprite: Sprite, op: StructureOp): void {
             [celKey({ layer: layer.id, frame: id })]: grid,
           };
         }
+        const userData =
+          source &&
+          sprite.celUserData?.[celKey({ layer: layer.id, frame: source.id })];
+        if (userData) {
+          sprite.celUserData = {
+            ...sprite.celUserData,
+            [celKey({ layer: layer.id, frame: id })]: userData,
+          };
+        }
       }
       return;
     }
@@ -481,11 +490,13 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       }
       const direction =
         op.direction ?? sprite.tags[existing]?.direction ?? "forward";
+      const userData = sprite.tags[existing]?.userData;
       const tag: Tag = {
         name,
         fromFrame: op.fromFrame,
         toFrame: op.toFrame,
         ...(direction === "forward" ? {} : { direction }),
+        ...(userData ? { userData } : {}),
       };
       if (existing >= 0) {
         sprite.tags[existing] = tag;
@@ -591,6 +602,7 @@ function mutate(sprite: Sprite, op: StructureOp): void {
         ...(center ? { center: { ...center } } : {}),
         ...(pivot ? { pivot: { ...pivot } } : {}),
         ...(color ? { color } : {}),
+        ...(existing?.userData ? { userData: existing.userData } : {}),
       };
       const slices = sprite.slices.slice();
       if (index >= 0) {
@@ -978,6 +990,15 @@ function drawIntoTiles(sprite: Sprite, key: CelKey, drawn: PixelPatch): void {
   setTilemapGrid(sprite, key, grid);
 }
 
+/** User data goes with its cel when the layer or frame is removed. */
+function dropStaleCelUserData(sprite: Sprite): void {
+  const entries = Object.entries(sprite.celUserData ?? {});
+  const kept = entries.filter(([key]) => sprite.cels.has(key as CelKey));
+  if (kept.length < entries.length) {
+    sprite.celUserData = Object.fromEntries(kept);
+  }
+}
+
 /**
  * Runs a change to the sprite's structure and returns the patch that undoes it, or null
  * when nothing changed. Tilemap cels are drawn again from their grids first.
@@ -990,6 +1011,7 @@ function applyStructureChange(
   const celsBefore = new Map<CelKey, Cel>(sprite.cels);
   change();
   syncTilemaps(sprite);
+  dropStaleCelUserData(sprite);
   const after = captureStructure(sprite);
 
   // A cel replaced by a new object (as a resize does) counts as removed and added.
