@@ -93,6 +93,9 @@ export const Copy: PixelIcon = (props) => <Glyph {...props} name="Copy" />;
 export const Eraser: PixelIcon = (props) => <Glyph {...props} name="Eraser" />;
 export const Eye: PixelIcon = (props) => <Glyph {...props} name="Eye" />;
 export const EyeOff: PixelIcon = (props) => <Glyph {...props} name="EyeOff" />;
+export const Download: PixelIcon = (props) => (
+  <Glyph {...props} name="Download" />
+);
 export const FilePlus: PixelIcon = (props) => (
   <Glyph {...props} name="FilePlus" />
 );

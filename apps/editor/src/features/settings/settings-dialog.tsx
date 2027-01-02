@@ -35,6 +35,7 @@ interface SettingsDialogProps {
   openTab?: Tab;
   onClose(): void;
   onChangeSize(): void;
+  onExport(): void;
 }
 
 /** Settings take effect as they are changed; there is nothing to save. */
@@ -45,6 +46,7 @@ export function SettingsDialog({
   openTab,
   onClose,
   onChangeSize,
+  onExport,
 }: SettingsDialogProps) {
   const [tab, setTab] = useState<Tab>(openTab ?? lastTab);
   const choose = (next: Tab): void => {
@@ -100,6 +102,7 @@ export function SettingsDialog({
                 state={state}
                 sprite={sprite}
                 onChangeSize={onChangeSize}
+                onExport={onExport}
               />
             )}
             {tab === "about" && <AboutTab state={state} />}

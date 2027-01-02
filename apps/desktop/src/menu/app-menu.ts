@@ -13,6 +13,7 @@ export interface MenuActions {
   connectAgent(agent: AgentName, window: BrowserWindow | undefined): void;
   copyMcpCommand(): void;
   openSettings(window: BrowserWindow | undefined): void;
+  openExport(window: BrowserWindow | undefined): void;
 }
 
 export interface RecentEntry {
@@ -72,6 +73,13 @@ export function setAppMenu(recent: RecentEntry[], actions: MenuActions): void {
           click: actions.chooseProject,
         },
         { label: "Open Recent", submenu: recentItems },
+        { type: "separator" },
+        {
+          label: "Export…",
+          accelerator: "CmdOrCtrl+Shift+E",
+          click: (_item, window) =>
+            actions.openExport(window as BrowserWindow | undefined),
+        },
         ...(isMac ? [] : [{ type: "separator" } as const, settingsItem]),
         { type: "separator" },
         isMac ? { role: "close" } : { role: "quit" },

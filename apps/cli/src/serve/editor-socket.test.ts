@@ -40,6 +40,10 @@ function testContext(overrides: Partial<EditorContext> = {}): EditorContext {
       next: "Start Claude Code.",
     }),
     runExports: async () => ["png → hero.png: /games/knight/hero.png"],
+    exportSprite: async (_sprite, target) => ({
+      status: "written",
+      paths: [target.path],
+    }),
     revealProject: () => {},
     importFile,
     ...overrides,
@@ -496,4 +500,100 @@ test("a daemon without a chat refuses chat messages", async () => {
   expect(
     editor.received.find((message) => message.type === "rejected"),
   ).toMatchObject({ message: "This Motif cannot run an agent chat." });
+});
+
+test("an export from the editor is written, and remembered only when it was", async () => {
+  const workspace = blankWorkspace();
+  const sockets = createEditorSockets(
+    workspace,
+    testContext({
+      exportSprite: async (_sprite, target, replace) => ({
+        status: replace ? "written" : "exists",
+        paths: [target.path],
+      }),
+    }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  const target = { format: "png", path: "art/hero.png" };
+  const ask = async (clientRef: string, replace: boolean) => {
+    editor.message({
+      type: "export",
+      clientRef,
+      target,
+      remember: true,
+      replace,
+    });
+    await settle();
+  };
+
+  await ask("c1", false);
+  expect(editor.received.at(-1)).toEqual({
+    type: "export_exists",
+    clientRef: "c1",
+    paths: ["art/hero.png"],
+  });
+  expect(workspace.session.getSprite().exportTargets).toEqual([]);
+
+  await ask("c2", true);
+  expect(editor.received.at(-1)).toEqual({
+    type: "export_written",
+    clientRef: "c2",
+    paths: ["art/hero.png"],
+  });
+  expect(workspace.session.getSprite().exportTargets).toEqual([
+    { format: "png", path: "art/hero.png" },
+  ]);
+});
+
+test("an export is remembered by the document it came from, not the one now in front", async () => {
+  const workspace = blankWorkspace();
+  const first = workspace.activeId();
+  const sockets = createEditorSockets(
+    workspace,
+    testContext({
+      exportSprite: async (sprite, target) => {
+        workspace.open({ ...sprite, id: "other", exportTargets: [] });
+        return { status: "written", paths: [target.path] };
+      },
+    }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({
+    type: "export",
+    clientRef: "c1",
+    target: { format: "gif", path: "a.gif" },
+    remember: true,
+    replace: false,
+  });
+  await settle();
+  expect(workspace.session.getSprite().exportTargets).toEqual([]);
+  expect(workspace.get(first)?.getSprite().exportTargets).toHaveLength(1);
+});
+
+test("a failed export comes back with the reference it was asked with", async () => {
+  const sockets = createEditorSockets(
+    blankWorkspace(),
+    testContext({
+      exportSprite: async () => {
+        throw new Error("The disk is full.");
+      },
+    }),
+  );
+  const editor = fakeSocket();
+  sockets.add(editor.socket);
+  editor.message({
+    type: "export",
+    clientRef: "c1",
+    target: { format: "png", path: "a.png" },
+    remember: true,
+    replace: false,
+  });
+  await settle();
+  expect(editor.received.at(-1)).toMatchObject({
+    type: "rejected",
+    clientRef: "c1",
+    message: "The disk is full.",
+  });
 });

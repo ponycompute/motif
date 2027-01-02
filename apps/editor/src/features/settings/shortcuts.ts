@@ -7,6 +7,9 @@ const isMac =
 /** The modifier key as this platform writes it. */
 export const MOD = isMac ? "⌘" : "Ctrl+";
 
+/** Shift with it, in the order this platform writes them. */
+export const SHIFT_MOD = isMac ? "⇧⌘" : "Ctrl+Shift+";
+
 export interface Shortcut {
   keys: string;
   action: string;
@@ -92,7 +95,8 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     group: "Edit",
     items: [
       { keys: `${MOD}Z`, action: "Undo" },
-      { keys: `${isMac ? "⇧⌘" : "Ctrl+Shift+"}Z`, action: "Redo" },
+      { keys: `${SHIFT_MOD}Z`, action: "Redo" },
+      { keys: `${SHIFT_MOD}E`, action: "Export" },
       { keys: `${MOD},`, action: "Settings" },
     ],
   },

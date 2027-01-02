@@ -12,6 +12,7 @@
     "@fontsource/pixelify-sans": "^5.3.1",
     "@fontsource/silkscreen": "^5.3.1",
     "@lobehub/icons-static-svg": "^1.106.0",
+    "@motif/codecs": "workspace:*",
     "@motif/core": "workspace:*",
     "@motif/session": "workspace:*",
     "react": "^19.3.1",

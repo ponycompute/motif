@@ -7,6 +7,7 @@ import {
   type CelKey,
   COLOR_MODES,
   type ColorMode,
+  type ExportTarget,
   MAX_SPRITE_SIZE,
   MAX_TILE_SIZE,
   markPixelsChanged,
@@ -79,6 +80,25 @@ const gridRestore = z.object({
   transparentBackground: z.boolean().optional(),
 });
 export type GridRestoreChoice = z.infer<typeof gridRestore>;
+
+/**
+ * What to export and where in the project. The ranges, and whether the tag or frame exists,
+ * are checked against the sprite when it is rendered.
+ */
+const exportTarget = z.object({
+  format: z.enum(["png", "spritesheet", "gif", "aseprite", "tileset"]),
+  path: z.string().min(1).max(1024),
+  scale: z.number().optional(),
+  tag: z.string().optional(),
+  frame: z.string().optional(),
+  columns: z.number().optional(),
+  trim: z.boolean().optional(),
+  padding: z.number().optional(),
+  layout: z.enum(["rows", "packed"]).optional(),
+  mergeDuplicates: z.boolean().optional(),
+  splitLayers: z.boolean().optional(),
+  tileset: z.string().optional(),
+}) satisfies z.ZodType<ExportTarget>;
 
 /** The ops an editor client may send. Agents go through MCP instead. */
 export const clientOpSchema = z.discriminatedUnion("type", [
@@ -307,6 +327,17 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("install_command") }),
   /** Writes every remembered export into the project now. */
   z.object({ type: z.literal("run_exports") }),
+  /** Writes one export into the project, as the user set it up in the export dialog. */
+  z.object({
+    type: z.literal("export"),
+    /** Echoed back on the answer. */
+    clientRef: z.string().max(64),
+    target: exportTarget,
+    /** Also keep it in the document, to run again later. */
+    remember: z.boolean(),
+    /** Write over files that are already there; without it, they are reported instead. */
+    replace: z.boolean(),
+  }),
   /** Shows the project folder in the system's file manager. */
   z.object({ type: z.literal("reveal_project") }),
   /** Starts a chat with an agent in this project, ending any other one. */
@@ -443,6 +474,10 @@ export type ServerMessage =
     }
   /** The remembered exports were written; one line per export. */
   | { type: "exported"; lines: string[] }
+  /** The export this client asked for was written: the files, relative to the project. */
+  | { type: "export_written"; clientRef: string; paths: string[] }
+  /** Nothing was written, because these files are already there. */
+  | { type: "export_exists"; clientRef: string; paths: string[] }
   /** A file this client asked to open is in a new tab. Its snapshot arrives just before this. */
   | { type: "opened"; name: string; warnings: string[] }
   | { type: "chat"; event: ChatEvent }

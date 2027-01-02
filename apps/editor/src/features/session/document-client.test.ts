@@ -237,3 +237,44 @@ test("a setup logs its steps, then how it ended, and starts over the next time",
   deliver(status);
   expect(client.getState().installing).toBeNull();
 });
+
+test("an export reports how it went, and a late answer to an earlier one is ignored", () => {
+  const sent: { type: string; clientRef?: string }[] = [];
+  const socket: SocketLike = {
+    onopen: null,
+    onclose: null,
+    onmessage: null,
+    send: (data) => sent.push(JSON.parse(data)),
+  };
+  const deliver = (message: ServerMessage) =>
+    socket.onmessage?.({ data: JSON.stringify(message) });
+  const client = createDocumentClient({ createSocket: () => socket });
+  const target = { format: "png", path: "a.png" } as const;
+  const start = (): string => {
+    client.exportSprite(target, { remember: false, replace: false });
+    return sent.at(-1)?.clientRef ?? "";
+  };
+  const run = () => client.getState().exportRun;
+
+  client.exportSprite(target, { remember: false, replace: false });
+  expect(run()?.status).toBe("failed");
+  socket.onopen?.();
+
+  const first = start();
+  client.dismissExport();
+  const second = start();
+  deliver({ type: "export_exists", clientRef: first, paths: ["a.png"] });
+  expect(run()).toEqual({ status: "running", clientRef: second });
+  deliver({ type: "export_written", clientRef: second, paths: ["a.png"] });
+  expect(run()).toEqual({ status: "written", paths: ["a.png"] });
+
+  const third = start();
+  deliver({
+    type: "rejected",
+    clientRef: third,
+    code: "invalid_argument",
+    message: "No.",
+  });
+  expect(run()).toEqual({ status: "failed", message: "No." });
+  expect(client.getState().lastError).toBeNull();
+});
