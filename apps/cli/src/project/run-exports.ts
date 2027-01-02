@@ -6,6 +6,8 @@ import {
   type Sprite,
 } from "@motif/core";
 import type { ProjectFileAccess } from "@motif/mcp";
+import type { ExportOutcome } from "@motif/session";
+import type { ProjectDirectoryAccess } from "./project-file-access";
 import type { ProjectFiles } from "./project-files";
 
 /**
@@ -45,7 +47,7 @@ export async function runExports(
   if (wanted.length === 0) {
     throw new MotifError(
       "invalid_argument",
-      "No document remembers an export. Ask your agent to export with remember: true, then run this again.",
+      "No document remembers an export. Export from the editor and remember it, or ask your agent to export with remember: true, then run this again.",
     );
   }
   const lines: string[] = [];
@@ -69,7 +71,7 @@ export async function writeExports(
   if (targets.length === 0) {
     throw new MotifError(
       "invalid_argument",
-      "This document remembers no exports. Ask your agent to export with remember: true, then run this again.",
+      "This document remembers no exports. Export from the editor and remember it, or ask your agent to export with remember: true, then run this again.",
     );
   }
   const lines: string[] = [];
@@ -82,4 +84,38 @@ export async function writeExports(
     lines.push(`${rendered.summary}: ${written.join(", ")}`);
   }
   return lines;
+}
+
+/**
+ * Writes one export the user set up in the editor. Files already there are reported instead
+ * of replaced, unless the user said to or the document already exports the same there.
+ */
+export async function writeExport(
+  sprite: Sprite,
+  target: ExportTarget,
+  files: ProjectDirectoryAccess,
+  replace: boolean,
+): Promise<ExportOutcome> {
+  const rendered = renderExport(sprite, target);
+  const paths = rendered.files.map((file) => file.path);
+  const isRemembered = sprite.exportTargets.some(
+    (each) =>
+      each.path === rendered.target.path &&
+      each.format === rendered.target.format,
+  );
+  if (!replace && !isRemembered) {
+    const existing: string[] = [];
+    for (const path of paths) {
+      if (await files.exists(path)) {
+        existing.push(path);
+      }
+    }
+    if (existing.length > 0) {
+      return { status: "exists", paths: existing };
+    }
+  }
+  for (const file of rendered.files) {
+    await files.write(file.path, file.bytes);
+  }
+  return { status: "written", paths };
 }

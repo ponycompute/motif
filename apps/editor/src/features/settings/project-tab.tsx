@@ -45,11 +45,13 @@ export function ProjectTab({
   state,
   sprite,
   onChangeSize,
+  onExport,
 }: {
   client: DocumentClient;
   state: DocumentState;
   sprite: Sprite;
   onChangeSize(): void;
+  onExport(): void;
 }) {
   const targets = sprite.exportTargets;
   const project = state.hello?.projectDirectory;
@@ -97,14 +99,14 @@ export function ProjectTab({
       <section className="settings-section">
         <h3>Remembered exports</h3>
         <p className="section-intro">
-          Files written into the project whenever you export again. Agents add
-          them with <code>remember: true</code>; <code>motif export</code>{" "}
-          writes them from a terminal or build script.
+          Files written into the project whenever you export again. You or an
+          agent add them when exporting; <code>motif export</code> writes them
+          from a terminal or build script.
         </p>
         {targets.length === 0 ? (
           <p className="muted">
-            None yet. Ask your agent something like “export the knight as a
-            sprite sheet into assets/ and remember it”.
+            None yet. Choose Export… and tick “Remember this export”, or ask
+            your agent to export into the project and remember it.
           </p>
         ) : (
           <ul className="export-list">
@@ -131,6 +133,9 @@ export function ProjectTab({
           </ul>
         )}
         <div className="settings-footer start">
+          <button type="button" className="small-button" onClick={onExport}>
+            Export…
+          </button>
           <button
             type="button"
             className="small-button primary"

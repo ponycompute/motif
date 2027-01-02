@@ -401,14 +401,14 @@ button:disabled {
 }
 
 /* A narrower window drops words first, then what a key or another button also does. */
-@container topbar (max-width: 1240px) {
+@container topbar (max-width: 1360px) {
   .project-name,
   .title-separator {
     display: none;
   }
 }
 
-@container topbar (max-width: 1080px) {
+@container topbar (max-width: 1200px) {
   .brand strong,
   .text-button-label,
   .connection-label {
@@ -1661,6 +1661,76 @@ button:disabled {
 
 .dialog-actions .primary {
   font-weight: 600;
+}
+
+/* Export dialog */
+.export-dialog {
+  width: min(600px, calc(100vw - 32px));
+}
+
+.export-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 20px;
+}
+
+.export-columns[hidden] {
+  display: none;
+}
+
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.export-options .presets {
+  align-items: center;
+}
+
+.export-number {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.export-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.export-image {
+  height: 180px;
+  border: 1px solid var(--border);
+}
+
+.export-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.export-status:empty {
+  display: none;
+}
+
+.export-status p {
+  overflow-wrap: anywhere;
+}
+
+.export-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
 }
 
 /* Settings */

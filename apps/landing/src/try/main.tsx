@@ -61,6 +61,9 @@ const context: EditorContext = {
   runExports: async () => {
     throw new MotifError("invalid_argument", IN_BROWSER);
   },
+  exportSprite: async () => {
+    throw new MotifError("invalid_argument", IN_BROWSER);
+  },
   revealProject: () => {},
   importFile,
 };

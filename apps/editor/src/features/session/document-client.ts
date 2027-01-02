@@ -1,6 +1,7 @@
 import {
   bytesToBase64,
   deserializeSprite,
+  type ExportTarget,
   type Rect,
   type Sprite,
 } from "@motif/core";
@@ -85,7 +86,16 @@ export interface DocumentState {
   } | null;
   /** Lines from the last export run from this editor. */
   exported: string[] | null;
+  /** The last single export asked for from this editor. */
+  exportRun: ExportRun | null;
 }
+
+/** How one export set up in the export dialog is going. */
+export type ExportRun =
+  | { status: "running"; clientRef: string }
+  /** The files written, or those already there, which stopped it; relative to the project. */
+  | { status: "written" | "exists"; paths: string[] }
+  | { status: "failed"; message: string };
 
 export type NewSpriteOptions = Omit<
   Extract<ClientMessage, { type: "new_sprite" }>,
@@ -125,6 +135,16 @@ export interface DocumentClient {
   /** Puts the `motif` command on the user's PATH; for daemons that can. */
   installCommand(): void;
   runExports(): void;
+  /**
+   * Writes one export into the project; `exportRun` says how it goes. `remember` keeps it in
+   * the document, and without `replace` files already there are left alone.
+   */
+  exportSprite(
+    target: ExportTarget,
+    options: { remember: boolean; replace: boolean },
+  ): void;
+  /** Forgets how the last export went. */
+  dismissExport(): void;
   revealProject(): void;
   /** Starts a chat with the agent, ending any other one. */
   startChat(agent: ChatAgent): void;
@@ -177,6 +197,7 @@ export function createDocumentClient(dependencies: {
     installing: null,
     installLog: null,
     exported: null,
+    exportRun: null,
   };
   const listeners = new Set<() => void>();
   let socket: SocketLike | null = null;
@@ -196,6 +217,10 @@ export function createDocumentClient(dependencies: {
     clientRef
       ? state.pending.filter((stroke) => stroke.clientRef !== clientRef)
       : state.pending;
+
+  const isCurrentExport = (clientRef: string | undefined): boolean =>
+    state.exportRun?.status === "running" &&
+    state.exportRun.clientRef === clientRef;
 
   let installRuns = 0;
   /** The setup finished or failed, and only the new status is still to come. */
@@ -294,6 +319,17 @@ export function createDocumentClient(dependencies: {
       case "exported":
         update({ exported: message.lines, lastError: null });
         return;
+      case "export_written":
+      case "export_exists":
+        if (isCurrentExport(message.clientRef)) {
+          update({
+            exportRun: {
+              status: message.type === "export_written" ? "written" : "exists",
+              paths: message.paths,
+            },
+          });
+        }
+        return;
       case "opened":
         update({
           opened: { name: message.name, warnings: message.warnings },
@@ -304,6 +340,11 @@ export function createDocumentClient(dependencies: {
         update({ pending: withoutPending(message.clientRef) });
         return;
       case "rejected":
+        if (isCurrentExport(message.clientRef)) {
+          // The export dialog shows it, over the status bar.
+          update({ exportRun: { status: "failed", message: message.message } });
+          return;
+        }
         update({
           pending: withoutPending(message.clientRef),
           lastError: message.message,
@@ -337,7 +378,19 @@ export function createDocumentClient(dependencies: {
       receive(JSON.parse(String(event.data)) as ServerMessage);
     opened.onclose = () => {
       socket = null;
-      update({ status: "closed", pending: [], installing: null });
+      update({
+        status: "closed",
+        pending: [],
+        installing: null,
+        exportRun:
+          state.exportRun?.status === "running"
+            ? {
+                status: "failed",
+                message:
+                  "The connection to Motif was lost, so the export may not have finished.",
+              }
+            : state.exportRun,
+      });
       setTimeout(connect, RECONNECT_DELAY_MS);
     };
   };
@@ -454,6 +507,18 @@ export function createDocumentClient(dependencies: {
       update({ exported: null });
       send({ type: "run_exports" });
     },
+    exportSprite(target, options) {
+      const clientRef = `c${nextRef++}`;
+      update({
+        exportRun: send({ type: "export", clientRef, target, ...options })
+          ? { status: "running", clientRef }
+          : {
+              status: "failed",
+              message: "Not connected to Motif, so nothing was exported.",
+            },
+      });
+    },
+    dismissExport: () => update({ exportRun: null }),
     revealProject: () => void send({ type: "reveal_project" }),
     switchDocument: (id) => void send({ type: "switch_document", id }),
     closeDocument: (id) => void send({ type: "close_document", id }),

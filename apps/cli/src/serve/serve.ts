@@ -36,7 +36,7 @@ import {
 import { PACKAGE_NAME, VERSION } from "../install/package-name";
 import { createProjectFileAccess } from "../project/project-file-access";
 import { createProjectFiles } from "../project/project-files";
-import { writeExports } from "../project/run-exports";
+import { writeExport, writeExports } from "../project/run-exports";
 import {
   createSettingsStore,
   defaultSettingsFile,
@@ -231,6 +231,8 @@ export async function serve(options: ServeOptions): Promise<RunningServer> {
       const sprite = session.getSprite();
       return writeExports(sprite, sprite.exportTargets, fileAccess);
     },
+    exportSprite: (sprite, target, replace) =>
+      writeExport(sprite, target, fileAccess, replace),
     revealProject: () => revealInFileManager(projectDirectory),
     importFile,
   });

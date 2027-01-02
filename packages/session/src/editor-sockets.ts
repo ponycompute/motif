@@ -3,6 +3,7 @@ import {
   base64ToBytes,
   createSprite,
   DEFAULT_PALETTE,
+  type ExportTarget,
   MotifError,
   type Sprite,
   serializeSprite,
@@ -11,6 +12,7 @@ import type { ChatController } from "./chat";
 import {
   type AgentName,
   type AgentStatusReport,
+  type ClientMessage,
   clientMessageSchema,
   type GridRestoreChoice,
   type InstallStep,
@@ -49,6 +51,12 @@ export interface InstallOutcome {
   next: string;
 }
 
+/** The files an export wrote, relative to the project, or those it would have replaced. */
+export interface ExportOutcome {
+  status: "written" | "exists";
+  paths: string[];
+}
+
 /** What the editor's settings screen reaches through the daemon, beyond the document. */
 export interface EditorContext {
   version: string;
@@ -63,6 +71,15 @@ export interface EditorContext {
   installCommand?(onStep: (step: InstallStep) => void): Promise<unknown>;
   /** Writes the remembered exports of the current document; one line per export. */
   runExports(): Promise<string[]>;
+  /**
+   * Writes one export of the sprite into the project. Files already there stay as they are,
+   * and are reported, unless `replace` is set.
+   */
+  exportSprite(
+    sprite: Sprite,
+    target: ExportTarget,
+    replace: boolean,
+  ): Promise<ExportOutcome>;
   revealProject(): void;
   /** Reads an .aseprite, .ase, .pxo or .png file the user opened; `sheet` cuts a PNG into frames. */
   importFile(
@@ -157,8 +174,33 @@ export function createEditorSockets(
       message: error instanceof Error ? error.message : String(error),
     });
   /** For requests that touch the disk: the reply comes later, or a rejection does. */
-  const later = (socket: EditorSocket, work: Promise<void>): void => {
-    work.catch((error: unknown) => reject(socket, error));
+  const later = (
+    socket: EditorSocket,
+    work: Promise<void>,
+    clientRef?: string,
+  ): void => {
+    work.catch((error: unknown) => reject(socket, error, clientRef));
+  };
+
+  const exportTarget = async (
+    socket: EditorSocket,
+    request: Extract<ClientMessage, { type: "export" }>,
+  ): Promise<void> => {
+    const { clientRef, target } = request;
+    // Another tab may come to the front while the files are written.
+    const document = workspace.get(workspace.activeId()) ?? session;
+    const { status, paths } = await context.exportSprite(
+      document.getSprite(),
+      target,
+      request.replace,
+    );
+    if (status === "written" && request.remember) {
+      document.submit(HUMAN, {
+        label: `Remember export ${target.path}`,
+        ops: [{ type: "set_export_target", target }],
+      });
+    }
+    send(socket, { type: `export_${status}`, clientRef, paths });
   };
 
   const sendSteps =
@@ -282,6 +324,10 @@ export function createEditorSockets(
               .runExports()
               .then((lines) => send(socket, { type: "exported", lines })),
           );
+          return;
+        case "export":
+          clientRef = message.clientRef;
+          later(socket, exportTarget(socket, message), clientRef);
           return;
         case "reveal_project":
           context.revealProject();

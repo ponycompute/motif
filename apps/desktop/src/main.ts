@@ -66,9 +66,11 @@ function commandInstaller(): CommandInstaller | undefined {
   };
 }
 
-/** The editor page opens its settings when it sees this event. */
+/** The editor page opens its settings or its export dialog when it sees these events. */
 const OPEN_SETTINGS_SCRIPT =
   'window.dispatchEvent(new Event("motif:open-settings"))';
+const OPEN_EXPORT_SCRIPT =
+  'window.dispatchEvent(new Event("motif:open-export"))';
 
 let projects: ProjectWindows | undefined;
 let quitting = false;
@@ -176,6 +178,17 @@ async function startApp(): Promise<void> {
   );
   let launching: Promise<void> | null = null;
 
+  const runInEditor = (
+    window: BrowserWindow | undefined,
+    script: string,
+  ): void => {
+    const target = windows.projectFor(window)?.window;
+    if (target) {
+      target.focus();
+      void target.webContents.executeJavaScript(script);
+    }
+  };
+
   const refreshMenu = async (): Promise<void> => {
     const list = await recent.list();
     setAppMenu(
@@ -191,13 +204,8 @@ async function startApp(): Promise<void> {
           void connectFocusedProject(agent, window),
         copyMcpCommand: () =>
           clipboard.writeText(mcpCommand(INSTALLED_LAUNCHER)),
-        openSettings: (window) => {
-          const target = windows.projectFor(window)?.window;
-          if (target) {
-            target.focus();
-            void target.webContents.executeJavaScript(OPEN_SETTINGS_SCRIPT);
-          }
-        },
+        openSettings: (window) => runInEditor(window, OPEN_SETTINGS_SCRIPT),
+        openExport: (window) => runInEditor(window, OPEN_EXPORT_SCRIPT),
       },
     );
   };

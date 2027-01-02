@@ -19,6 +19,7 @@ export {
   type EditorContext,
   type EditorSocket,
   type EditorSockets,
+  type ExportOutcome,
   type InstallOutcome,
   type SettingsStore,
 } from "./editor-sockets";

@@ -33,6 +33,7 @@ import {
 } from "./features/document/color-mode-select";
 import { DocumentTabs } from "./features/document/document-tabs";
 import { NewSpriteDialog } from "./features/document/new-sprite-dialog";
+import { ExportDialog } from "./features/export/export-dialog";
 import {
   OpenedNotice,
   OpenFileButton,
@@ -71,7 +72,7 @@ import {
 import { TransformDialog } from "./features/selection/transform-dialog";
 import type { DocumentClient } from "./features/session/document-client";
 import { SettingsDialog } from "./features/settings/settings-dialog";
-import { MOD } from "./features/settings/shortcuts";
+import { MOD, SHIFT_MOD } from "./features/settings/shortcuts";
 import { SliceDialog } from "./features/slices/slice-dialog";
 import { orientationFor } from "./features/tilemap/tile-orientation";
 import { TilesPanel } from "./features/tilemap/tiles-panel";
@@ -95,6 +96,7 @@ import { ToolRail } from "./features/tools/tool-rail";
 import { isSelectTool, type Tool, toolForKey } from "./features/tools/tools";
 import { IconButton } from "./features/ui/icon-button";
 import {
+  Download,
   FilePlus,
   Grid2x2,
   Grid3x3,
@@ -178,7 +180,7 @@ export function App({
   const [celRange, setCelRange] = useState<CelRange | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [dialog, setDialog] = useState<
-    "new" | "size" | "settings" | "agents" | null
+    "new" | "size" | "export" | "settings" | "agents" | null
   >(null);
   const { sprite, settings } = state;
   const opener = useFileOpener(client);
@@ -616,11 +618,31 @@ export function App({
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
-  // The desktop app's Settings… menu item asks for the dialog with this event.
+  const openExport = (): void => {
+    // As when switching layers, floating pixels are placed first, so the export has them.
+    if (floating) {
+      commitFloating();
+    }
+    setDialog("export");
+  };
+  const openExportRef = useRef(openExport);
+  openExportRef.current = openExport;
+
+  // The desktop app's Settings… and Export… menu items ask for the dialogs with these events.
   useEffect(() => {
-    const open = (): void => setDialog("settings");
-    window.addEventListener("motif:open-settings", open);
-    return () => window.removeEventListener("motif:open-settings", open);
+    const openSettings = (): void => setDialog("settings");
+    const openFromMenu = (): void => {
+      // A dialog that is already open stays, as with the shortcut.
+      if (!document.querySelector("dialog[open]")) {
+        openExportRef.current();
+      }
+    };
+    window.addEventListener("motif:open-settings", openSettings);
+    window.addEventListener("motif:open-export", openFromMenu);
+    return () => {
+      window.removeEventListener("motif:open-settings", openSettings);
+      window.removeEventListener("motif:open-export", openFromMenu);
+    };
   }, []);
   useEffect(() => {
     const stepFrame = (offset: number): void => {
@@ -659,6 +681,9 @@ export function App({
         } else if (key === "z") {
           event.preventDefault();
           event.shiftKey ? client.redo() : client.undo();
+        } else if (key === "e" && event.shiftKey) {
+          event.preventDefault();
+          openExportRef.current();
         } else if (key === "y") {
           event.preventDefault();
           client.redo();
@@ -887,6 +912,17 @@ export function App({
             <span className="text-button-label">New…</span>
           </button>
           <OpenFileButton opener={opener} />
+          <button
+            type="button"
+            className="text-button"
+            aria-label="Export…"
+            title={`Save as a PNG, sprite sheet, GIF or Aseprite file (${SHIFT_MOD}E)`}
+            disabled={!sprite}
+            onClick={openExport}
+          >
+            <Download size={24} aria-hidden />
+            <span className="text-button-label">Export…</span>
+          </button>
           <span className="divider" />
           <IconButton
             icon={Undo2}
@@ -1257,6 +1293,19 @@ export function App({
         />
       )}
 
+      {dialog === "export" && sprite && (
+        <ExportDialog
+          // Another document, such as one an agent opens, has other frames and tags.
+          key={sprite.id}
+          client={client}
+          state={state}
+          sprite={sprite}
+          activeFrame={activeFrame}
+          downloadOnly={embedded}
+          onClose={() => setDialog(null)}
+        />
+      )}
+
       {(dialog === "settings" || dialog === "agents") && sprite && (
         <SettingsDialog
           openTab={dialog === "agents" ? "agents" : undefined}
@@ -1265,6 +1314,7 @@ export function App({
           sprite={sprite}
           onClose={() => setDialog(null)}
           onChangeSize={() => setDialog("size")}
+          onExport={openExport}
         />
       )}
 
