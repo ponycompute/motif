@@ -151,6 +151,13 @@ export const clientOpSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("remove_layer"), layer: z.string() }),
   z.object({
+    type: z.literal("duplicate_layer"),
+    layer: z.string(),
+    name: name.optional(),
+  }),
+  z.object({ type: z.literal("merge_down"), layer: z.string() }),
+  z.object({ type: z.literal("merge_group"), layer: z.string() }),
+  z.object({
     type: z.literal("update_layer"),
     layer: z.string(),
     name: name.optional(),

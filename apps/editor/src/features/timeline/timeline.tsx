@@ -4,6 +4,10 @@ import {
   layerBlock,
   layerDepth,
   layerStep,
+  MAX_LAYERS,
+  type MergeOp,
+  mergeDownProblem,
+  mergeLayerOps,
   pixelVersion,
   type Sprite,
   type Tag as SpriteTag,
@@ -20,6 +24,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Flatten,
   Folder,
   FolderPlus,
   Ghost,
@@ -248,6 +253,40 @@ export const Timeline = memo(function Timeline({
         { type: "move_layer", layer: layer.id, ...step },
       ]);
     }
+  };
+  const layersToCopy = layer
+    ? layerIndex - layerBlock(layers, layerIndex)[0] + 1
+    : 0;
+  const duplicateLayer = (): void => {
+    if (!layer) {
+      return;
+    }
+    client.submit(`Duplicate ${layer.name}`, [
+      { type: "duplicate_layer", layer: layer.id },
+    ]);
+    // The copy takes the next id, so it can be edited right away.
+    onRangeChange(null);
+    onSelect({ layer: `L${sprite.nextLayerNumber}` });
+  };
+  const mergeProblem =
+    layer && !layer.group ? mergeDownProblem(layers, layer.id) : null;
+  const mergeLayer = (): void => {
+    if (!layer) {
+      return;
+    }
+    const op: MergeOp = {
+      type: layer.group ? "merge_group" : "merge_down",
+      layer: layer.id,
+    };
+    const into = layer.group ? layer : layers[layerIndex - 1];
+    client.submit(
+      layer.group
+        ? `Merge ${layer.name} into one layer`
+        : `Merge ${layer.name} into ${into.name}`,
+      mergeLayerOps(sprite, op).ops,
+    );
+    onRangeChange(null);
+    onSelect({ layer: into.id });
   };
   /** New layers go above the active one, in its group; on a group, inside it at the top. */
   const placeNew = () =>
@@ -564,7 +603,7 @@ export const Timeline = memo(function Timeline({
             className="layers-head"
             style={{ gridRow: hasTags ? "1 / 3" : "1" }}
           >
-            <span>Layers</span>
+            <span className="visually-hidden">Layers</span>
             <span className="group">
               <IconButton
                 className="compact"
@@ -622,6 +661,28 @@ export const Timeline = memo(function Timeline({
                       console.warn("Could not read the reference image", error),
                   );
                 }}
+              />
+              <IconButton
+                className="compact"
+                icon={Copy}
+                label={
+                  layer?.group
+                    ? "Duplicate group and its layers"
+                    : "Duplicate layer"
+                }
+                disabled={!layer || layers.length + layersToCopy > MAX_LAYERS}
+                onClick={duplicateLayer}
+              />
+              <IconButton
+                className="compact"
+                icon={Flatten}
+                label={
+                  layer?.group
+                    ? "Merge group into one layer, without its hidden and reference layers"
+                    : `Merge into the layer below${mergeProblem ? `. ${mergeProblem}` : ""}`
+                }
+                disabled={!layer || mergeProblem !== null}
+                onClick={mergeLayer}
               />
               <IconButton
                 className="compact"

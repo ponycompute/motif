@@ -28,6 +28,9 @@ export function applyOp(
       return applyPaletteOp(sprite, op);
     case "add_layer":
     case "remove_layer":
+    case "duplicate_layer":
+    case "merge_down":
+    case "merge_group":
     case "update_layer":
     case "move_layer":
     case "add_frame":
