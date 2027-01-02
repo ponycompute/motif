@@ -42,6 +42,8 @@ Work out each `paint_grid` row in full: all rows the same width, and `.` erases 
 
 Put parts that will move separately (arm, weapon, shadow) on their own layers, named. With more than one layer or frame, every drawing call has to say which.
 
+To try a variation, `duplicate` the layer with `edit_layers` and change the copy. Merge layers (`merge_down`, or `merge_group` for a whole group) only when the user wants fewer: merged parts can no longer move separately.
+
 ## 4. Look, then fix
 
 After each pass:

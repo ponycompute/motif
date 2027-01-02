@@ -104,6 +104,37 @@ test("the palette can grow and be recoloured without losing the drawing", async 
   expect(blocked.text).toContain("revert_conflict");
 });
 
+test("an agent can duplicate and merge layers in one step, and hears which colours were added", async () => {
+  const { session, call } = await connect();
+  await call("paint_grid", {
+    label: "body",
+    x: 0,
+    y: 0,
+    rows: ["22..", "22.."],
+  });
+  const copied = await call("edit_layers", {
+    actions: [
+      { type: "duplicate", layer: "L1", name: "Glow" },
+      { type: "update", layer: "L2", opacity: 0.5, blendMode: "difference" },
+    ],
+  });
+  expect(copied.text).toContain('L1 "Layer 1", L2 "Glow" (50%) (difference).');
+  const size = session.getSprite().palette.colors.length;
+  const merged = await call("edit_layers", {
+    actions: [
+      { type: "update", layer: "L2", opacity: 0.25 },
+      { type: "merge_down", layer: "L2" },
+    ],
+  });
+  expect(merged.text).toContain('Layers, bottom first: L1 "Layer 1".');
+  expect(merged.text).toContain(
+    `added the colours it mixed to the palette, as indices ${size}..${size}.`,
+  );
+  await call("undo", {});
+  expect(session.getSprite().layers).toHaveLength(2);
+  expect(session.getSprite().palette.colors).toHaveLength(size);
+});
+
 test("an agent can build a layered, tagged animation and must then say which cel it means", async () => {
   const { session, call } = await connect();
   await call("paint_grid", {

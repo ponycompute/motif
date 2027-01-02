@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  applyOps,
   BLEND_MODES,
   type BlendMode,
   CANVAS_ANCHORS,
@@ -7,9 +8,14 @@ import {
   type ColorMode,
   colorModeOps,
   colorsLostToIndexed,
+  deserializeSprite,
   type Layer,
   MAX_SPRITE_SIZE,
+  type MergeOp,
+  mergeLayerOps,
   type Op,
+  type Sprite,
+  serializeSprite,
 } from "@motif/core";
 import { z } from "zod";
 import type { MotifMcpOptions } from "../server";
@@ -91,6 +97,27 @@ const layerAction = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("remove"),
     layer: layerId.describe("A group is removed with everything in it."),
+  }),
+  z.object({
+    type: z.literal("duplicate"),
+    layer: layerId.describe(
+      "Copied on every frame to right above the original; a group is copied with everything in it.",
+    ),
+    name: name
+      .optional()
+      .describe('Name of the copy. Defaults to the name with " copy" added.'),
+  }),
+  z.object({
+    type: z.literal("merge_down"),
+    layer: layerId.describe(
+      "Drawn into the layer right below it in the same group, on every frame, and then gone. The lower layer keeps its id, name and blend mode, and its opacity becomes 1. Both must be visible, or both hidden.",
+    ),
+  }),
+  z.object({
+    type: z.literal("merge_group"),
+    layer: layerId.describe(
+      "A group to turn into one layer with the same id, name, opacity and blend mode. Hidden and reference layers in it are dropped.",
+    ),
   }),
   z.object({
     type: z.literal("update"),
@@ -213,6 +240,15 @@ function toLayerOp(action: z.infer<typeof layerAction>): Op {
       };
     case "remove":
       return { type: "remove_layer", layer: action.layer };
+    case "duplicate":
+      return {
+        type: "duplicate_layer",
+        layer: action.layer,
+        name: action.name,
+      };
+    case "merge_down":
+    case "merge_group":
+      return { type: action.type, layer: action.layer };
     case "update":
       return {
         type: "update_layer",
@@ -270,6 +306,33 @@ function toFrameOp(action: z.infer<typeof frameAction>): Op {
   }
 }
 
+/**
+ * The actions as ops. A merge in an indexed sprite first adds the colours it mixes to the
+ * palette, which depends on the actions before it, so those are tried on a copy.
+ */
+function toLayerOps(
+  sprite: Sprite,
+  actions: z.infer<typeof layerAction>[],
+): { ops: Op[]; colorsLost: number } {
+  const plain = actions.map(toLayerOp);
+  const merges = (op: Op): op is MergeOp =>
+    op.type === "merge_down" || op.type === "merge_group";
+  if (!plain.some(merges)) {
+    return { ops: plain, colorsLost: 0 };
+  }
+  const scratch = deserializeSprite(serializeSprite(sprite));
+  const ops: Op[] = [];
+  let colorsLost = 0;
+  for (const op of plain) {
+    const merge = merges(op) ? mergeLayerOps(scratch, op) : undefined;
+    const next = merge?.ops ?? [op];
+    colorsLost += merge?.colorsLost ?? 0;
+    applyOps(scratch, next);
+    ops.push(...next);
+  }
+  return { ops, colorsLost };
+}
+
 function listLayers(layers: Layer[]): string {
   return layers
     .map(
@@ -277,6 +340,20 @@ function listLayers(layers: Layer[]): string {
         `${layer.id} "${layer.name}"${layer.group ? " (group)" : ""}${layer.parent ? ` in ${layer.parent}` : ""}${layer.visible ? "" : " (hidden)"}${layer.opacity < 1 ? ` (${Math.round(layer.opacity * 100)}%)` : ""}${layer.blendMode && layer.blendMode !== "normal" ? ` (${layer.blendMode})` : ""}`,
     )
     .join(", ");
+}
+
+function describeMergedColors(
+  before: number,
+  after: number,
+  lost: number,
+): string {
+  const added =
+    after > before
+      ? ` Merging added the colours it mixed to the palette, as indices ${before}..${after - 1}.`
+      : "";
+  return lost > 0
+    ? `${added} ${lost} mixed colours did not fit in the palette and became the nearest palette colour.`
+    : added;
 }
 
 export function registerStructureTools(
@@ -328,7 +405,7 @@ export function registerStructureTools(
     {
       title: "Edit layers",
       description:
-        "Adds, removes, renames, hides, fades or restacks layers, as one undoable step. A new layer starts empty on every frame and gets the next id (reported back). Layers are listed bottom first; later ones draw on top.",
+        "Adds, removes, duplicates, merges, renames, hides, fades or restacks layers, as one undoable step. In an indexed sprite, colours a merge mixes from opacity or blend modes are added to the palette. A new layer starts empty on every frame and gets the next id (reported back). Layers are listed bottom first; later ones draw on top.",
       inputSchema: {
         label: z.string().min(1).max(80).optional(),
         task: taskSchema,
@@ -337,14 +414,15 @@ export function registerStructureTools(
     },
     ({ label, task, actions }) =>
       respond(() => {
-        const ops = actions.map(toLayerOp);
+        const paletteSize = session.getSprite().palette.colors.length;
+        const { ops, colorsLost } = toLayerOps(session.getSprite(), actions);
         const transaction = session.submit(actor(), {
           task,
           label: label ?? "Edit layers",
           ops,
         });
         return text(
-          `${describeCommit(transaction)} Layers, bottom first: ${listLayers(session.getSprite().layers)}.`,
+          `${describeCommit(transaction)} Layers, bottom first: ${listLayers(session.getSprite().layers)}.${describeMergedColors(paletteSize, session.getSprite().palette.colors.length, colorsLost)}`,
         );
       }),
   );

@@ -79,7 +79,13 @@ test("skills name only tools the MCP server has", async () => {
   const { tools } = await client.listTools();
   const known = new Set(tools.map((tool) => tool.name));
   // The tools' own names for steps and tags inside their arguments.
-  const actionTypes = new Set(["set_tile", "set_duration", "set_tag"]);
+  const actionTypes = new Set([
+    "set_tile",
+    "set_duration",
+    "set_tag",
+    "merge_down",
+    "merge_group",
+  ]);
   for (const [file, content] of Object.entries(SKILL_FILES)) {
     const named = [
       ...content.matchAll(/`(?:motif:)?([a-z]+(?:_[a-z]+)+)`/g),

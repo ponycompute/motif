@@ -47,6 +47,7 @@ import {
 } from "../sprite/tilemap";
 import { captureStructure, structuresEqual } from "../structure/structure";
 import { applyPixelOp } from "./apply-pixel-op";
+import { mergeLayers } from "./merge-layers";
 import type {
   CelSnapshot,
   PixelOp,
@@ -57,6 +58,9 @@ import type {
 
 export const MAX_LAYERS = 64;
 export const MAX_FRAMES = 256;
+
+/** The bit of `Layer.asepriteFlags` that marks a file's background layer. */
+const ASEPRITE_BACKGROUND_FLAG = 8;
 
 function requireLayerIndex(
   sprite: Sprite,
@@ -222,6 +226,87 @@ function mutate(sprite: Sprite, op: StructureOp): void {
       }
       return;
     }
+    case "duplicate_layer": {
+      const [start, end] = layerBlock(
+        sprite.layers,
+        requireLayerIndex(sprite, op.type, op.layer),
+      );
+      const originals = sprite.layers.slice(start, end + 1);
+      if (sprite.layers.length + originals.length > MAX_LAYERS) {
+        throw new MotifError(
+          "invalid_argument",
+          `duplicate_layer: a sprite holds at most ${MAX_LAYERS} layers.`,
+        );
+      }
+      const top = originals[originals.length - 1];
+      const name =
+        op.name === undefined
+          ? `${top.name.slice(0, 75)} copy`
+          : requireName(op.type, op.name);
+      const ids = new Map(
+        [top, ...originals.slice(0, -1)].map((layer, offset) => [
+          layer.id,
+          `L${sprite.nextLayerNumber + offset}`,
+        ]),
+      );
+      const copyKey = (key: string): CelKey | undefined => {
+        const at = key.indexOf(":");
+        const id = ids.get(key.slice(0, at));
+        return id === undefined
+          ? undefined
+          : celKey({ layer: id, frame: key.slice(at + 1) });
+      };
+      const copies = originals.map((layer) => {
+        const copy = {
+          ...layer,
+          id: ids.get(layer.id) ?? layer.id,
+          ...(layer === top ? { name } : {}),
+        };
+        const parent = layer.parent && ids.get(layer.parent);
+        if (parent) {
+          copy.parent = parent;
+        }
+        // Only the bottom layer can be a file's background, so its copy is an ordinary layer.
+        if ((layer.asepriteFlags ?? 0) & ASEPRITE_BACKGROUND_FLAG) {
+          delete copy.asepriteFlags;
+        }
+        return copy;
+      });
+      sprite.layers = [
+        ...sprite.layers.slice(0, end + 1),
+        ...copies,
+        ...sprite.layers.slice(end + 1),
+      ];
+      sprite.nextLayerNumber += originals.length;
+      const copiedCels = new Map<Cel, Cel>();
+      for (const [key, cel] of [...sprite.cels]) {
+        const to = copyKey(key);
+        if (to) {
+          const copy = copiedCels.get(cel) ?? { pixels: cel.pixels.slice() };
+          copiedCels.set(cel, copy);
+          sprite.cels.set(to, copy);
+        }
+      }
+      const withCopies = <T>(record: Record<string, T>): Record<string, T> => {
+        const all = { ...record };
+        for (const [key, value] of Object.entries(record)) {
+          const to = copyKey(key);
+          if (to) {
+            all[to] = value;
+          }
+        }
+        return all;
+      };
+      sprite.tilemaps = withCopies(sprite.tilemaps);
+      if (sprite.celUserData) {
+        sprite.celUserData = withCopies(sprite.celUserData);
+      }
+      return;
+    }
+    case "merge_down":
+    case "merge_group":
+      mergeLayers(sprite, op);
+      return;
     case "update_layer": {
       const layer = sprite.layers[requireLayerIndex(sprite, op.type, op.layer)];
       if (op.opacity !== undefined && !(op.opacity >= 0 && op.opacity <= 1)) {

@@ -39,6 +39,11 @@ export { type ApplyOptions, applyOp } from "./ops/apply-op";
 export { highestIndexInUse } from "./ops/apply-palette-op";
 export { MAX_FRAMES, MAX_LAYERS } from "./ops/apply-structure-op";
 export { colorModeOps, colorsLostToIndexed } from "./ops/color-mode-ops";
+export {
+  type MergeOp,
+  mergeDownProblem,
+  mergeLayerOps,
+} from "./ops/merge-layers";
 export type {
   CelSnapshot,
   Op,

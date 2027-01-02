@@ -107,6 +107,24 @@ export type StructureOp =
       tileset?: string;
     }
   | { type: "remove_layer"; layer: string }
+  /**
+   * Copies a layer, or a group with everything in it, to right above the original. The copy
+   * gets the next id, then the layers in a copied group get the ones after it. Cels linked to
+   * each other are linked in the copy too.
+   */
+  | { type: "duplicate_layer"; layer: string; name?: string }
+  /**
+   * Draws a layer into the one right below it in the same group, on every frame. The lower
+   * layer stays, with its id, name and blend mode; its opacity becomes 1, because both
+   * opacities are drawn into the pixels. A tilemap layer becomes an ordinary one. In an
+   * indexed sprite mixed colours become the nearest palette colour (see `mergeLayerOps`).
+   */
+  | { type: "merge_down"; layer: string }
+  /**
+   * Turns a group into one layer that shows what the group did, with the group's id, name,
+   * opacity and blend mode. Hidden and reference layers in it are dropped.
+   */
+  | { type: "merge_group"; layer: string }
   | {
       type: "update_layer";
       layer: string;

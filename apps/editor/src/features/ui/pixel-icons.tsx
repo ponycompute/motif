@@ -123,6 +123,9 @@ export const Grid3x3: PixelIcon = (props) => (
   <Glyph {...props} name="Grid3x3" />
 );
 export const Hand: PixelIcon = (props) => <Glyph {...props} name="Hand" />;
+export const Flatten: PixelIcon = (props) => (
+  <Glyph {...props} name="Flatten" />
+);
 export const ImagePlus: PixelIcon = (props) => (
   <Glyph {...props} name="ImagePlus" />
 );

@@ -1192,11 +1192,11 @@ button:disabled {
 
 @container timeline (max-width: 600px) {
   .timeline-grid {
-    --layer-column: 224px;
+    --layer-column: 252px;
   }
 
-  .layers-head > span:first-child {
-    display: none;
+  .layers-head .group {
+    gap: 0;
   }
 }
 
@@ -1211,8 +1211,8 @@ button:disabled {
   z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 4px 0 10px;
+  justify-content: flex-end;
+  padding: 0 4px;
   background: var(--surface);
   border-right: 1px solid var(--ink);
   border-bottom: 1px solid var(--ink);
@@ -1464,6 +1464,7 @@ button:disabled {
   position: absolute;
   width: 1px;
   height: 1px;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
 }
