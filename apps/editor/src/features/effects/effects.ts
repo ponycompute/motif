@@ -6,6 +6,7 @@ import {
   type ColorAdjustment,
   celKey,
   colorsInRegion,
+  getCel,
   isDirectColor,
   linkedKeys,
   type OutlinePlacement,
@@ -60,11 +61,7 @@ function adjustLabel({ hue, saturation, lightness }: AdjustDraft): string {
   return text[0].toUpperCase() + text.slice(1);
 }
 
-function previewOf(
-  sprite: Sprite,
-  target: CelTarget,
-  ops: readonly ClientOp[],
-): Sprite {
+function previewOf(sprite: Sprite, ops: readonly ClientOp[]): Sprite {
   const colors = [...sprite.palette.colors];
   const cels = new Map(sprite.cels);
   for (const op of ops) {
@@ -73,7 +70,8 @@ function previewOf(
     } else if (op.type === "add_palette_colors") {
       colors.push(...op.colors);
     } else if (op.type === "set_pixels") {
-      const cel = sprite.cels.get(celKey(target));
+      const key = celKey(op.target);
+      const cel = sprite.cels.get(key);
       if (!cel) {
         continue;
       }
@@ -81,7 +79,6 @@ function previewOf(
       for (const { x, y, color } of op.pixels) {
         pixels[y * sprite.width + x] = color;
       }
-      const key = celKey(target);
       // Cels linked to this one show the same pixels.
       for (const shown of [key, ...linkedKeys(sprite.cels, key)]) {
         cels.set(shown, { ...cel, pixels });
@@ -92,41 +89,48 @@ function previewOf(
 }
 
 /**
- * What an outline or a colour change would do to the selected pixels of a cel, or to the
- * whole cel. The same ops make the preview and, on Apply, the edit.
+ * What an outline or a colour change would do to the selected pixels of each target cel, or
+ * to the whole of them. The same ops make the preview and, on Apply, the edit.
  */
 export function runEffect(
   sprite: Sprite,
-  target: CelTarget,
+  targets: readonly CelTarget[],
   region: Clip | undefined,
   draft: EffectDraft,
 ): EffectResult {
-  const cel = sprite.cels.get(celKey(target));
+  const drawn = targets.filter((target) => sprite.cels.has(celKey(target)));
   let ops: ClientOp[] = [];
   let added = 0;
   let approximated = 0;
   if (draft.kind === "outline") {
-    const pixels: PixelWrite[] = cel
-      ? outlinePoints(cel.pixels, sprite.width, sprite.height, {
-          ...draft,
-          region,
-        })
-          .filter(
-            ({ x, y }) => cel.pixels[y * sprite.width + x] !== draft.color,
-          )
-          .map((point) => ({ ...point, color: draft.color }))
-      : [];
-    if (pixels.length > 0) {
-      ops = [{ type: "set_pixels", target, pixels }];
-    }
+    ops = drawn.flatMap((target) => {
+      const before = getCel(sprite, target).pixels;
+      const pixels: PixelWrite[] = outlinePoints(
+        before,
+        sprite.width,
+        sprite.height,
+        { ...draft, region },
+      )
+        .filter(({ x, y }) => before[y * sprite.width + x] !== draft.color)
+        .map((point) => ({ ...point, color: draft.color }));
+      return pixels.length > 0
+        ? [{ type: "set_pixels" as const, target, pixels }]
+        : [];
+    });
   } else if (draft.scope === "palette" && !isDirectColor(sprite.colorMode)) {
     ops = adjustPaletteOps(
       sprite,
       draft,
-      region && cel ? colorsInRegion(sprite, target, region) : undefined,
+      region && drawn.length > 0
+        ? new Set(
+            drawn.flatMap((target) => [
+              ...colorsInRegion(sprite, target, region),
+            ]),
+          )
+        : undefined,
     );
-  } else if (cel) {
-    const result = adjustPixelOps(sprite, target, draft, { region });
+  } else {
+    const result = adjustPixelOps(sprite, drawn, draft, { region });
     ops = result.ops;
     added = result.added.length;
     approximated = result.approximated;
@@ -134,7 +138,7 @@ export function runEffect(
   return {
     label: draft.kind === "outline" ? "Outline" : adjustLabel(draft),
     ops,
-    preview: previewOf(sprite, target, ops),
+    preview: previewOf(sprite, ops),
     recolored: ops.filter((op) => op.type === "set_palette_color").length,
     added,
     approximated,

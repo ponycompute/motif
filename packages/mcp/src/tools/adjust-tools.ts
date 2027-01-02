@@ -141,7 +141,7 @@ export function registerAdjustTools(
           const first = sprite.palette.colors.length;
           const result = adjustPixelOps(
             sprite,
-            resolveTarget(sprite, layer, frame),
+            [resolveTarget(sprite, layer, frame)],
             adjustment,
             {
               region: narrow(rect, resolveClip(session, args.clipToSelection)),

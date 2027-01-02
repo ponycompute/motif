@@ -35,7 +35,7 @@ test("the preview shows what applying the ops gives, and leaves the sprite alone
     { ...HUE, scope: "pixels" },
   ] as const) {
     const sprite = sample();
-    const { ops, preview } = runEffect(sprite, TARGET, undefined, draft);
+    const { ops, preview } = runEffect(sprite, [TARGET], undefined, draft);
     expect(middleRow(sprite)).toEqual([0, 1, 2, 1, 0]);
     expect(sprite.palette.colors).toHaveLength(3);
     applyOps(sprite, ops);
@@ -49,7 +49,7 @@ test("the preview shows what applying the ops gives, and leaves the sprite alone
 test("an outline goes around the selected pixels, even just past the selection", () => {
   const { preview } = runEffect(
     sample(),
-    TARGET,
+    [TARGET],
     { x: 1, y: 1, width: 1, height: 1 },
     { kind: "outline", color: 2, placement: "outside", corners: false },
   );
@@ -58,14 +58,17 @@ test("an outline goes around the selected pixels, even just past the selection",
 
 test("with a selection only its colours, or only its pixels, change", () => {
   const region = { x: 3, y: 1, width: 1, height: 1 };
-  const everywhere = runEffect(sample(), TARGET, region, {
+  const everywhere = runEffect(sample(), [TARGET], region, {
     ...HUE,
     scope: "palette",
   });
   expect(everywhere.ops).toEqual([
     { type: "set_palette_color", index: 1, color: "#00ff00" },
   ]);
-  const here = runEffect(sample(), TARGET, region, { ...HUE, scope: "pixels" });
+  const here = runEffect(sample(), [TARGET], region, {
+    ...HUE,
+    scope: "pixels",
+  });
   expect(here).toMatchObject({ added: 1, label: "Hue +120°" });
   expect(middleRow(here.preview)).toEqual([0, 1, 2, 3, 0]);
 });
@@ -73,7 +76,7 @@ test("with a selection only its colours, or only its pixels, change", () => {
 test("the preview changes linked cels too", () => {
   const sprite = sample();
   applyOps(sprite, [{ type: "add_frame", copyOf: "F1", linked: true }]);
-  const { preview } = runEffect(sprite, TARGET, undefined, {
+  const { preview } = runEffect(sprite, [TARGET], undefined, {
     ...HUE,
     scope: "pixels",
   });

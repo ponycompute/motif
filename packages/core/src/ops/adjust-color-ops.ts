@@ -84,7 +84,7 @@ export function adjustPaletteOps(
 }
 
 export interface PixelAdjustment {
-  /** At most two: the palette colours to add, then the pixels to repaint. */
+  /** The palette colours to add, if any, then the pixels to repaint in each cel. */
   ops: (
     | Extract<PaletteOp, { type: "add_palette_colors" }>
     | Extract<PixelOp, { type: "set_pixels" }>
@@ -96,18 +96,17 @@ export interface PixelAdjustment {
 }
 
 /**
- * The ops that adjust one cel's pixels and nothing else. In an indexed sprite the adjusted
- * colours that the palette lacks are added to it while there is room. `only` limits it to
- * pixels of some colours, as stored.
+ * The ops that adjust the pixels of these cels and nothing else. In an indexed sprite the
+ * adjusted colours that the palette lacks are added to it, once for all the cels, while there
+ * is room. `only` limits it to pixels of some colours, as stored.
  */
 export function adjustPixelOps(
   sprite: Sprite,
-  target: CelTarget,
+  targets: readonly CelTarget[],
   adjustment: ColorAdjustment,
   { region, only }: { region?: Clip; only?: ReadonlySet<number> } = {},
 ): PixelAdjustment {
   requireAdjustment(adjustment);
-  const { pixels } = getCel(sprite, target);
   const { colors } = sprite.palette;
   const added: string[] = [];
   let approximated = 0;
@@ -133,8 +132,11 @@ export function adjustPixelOps(
     approximated++;
     return nearestPaletteIndex(palette, after);
   };
-  for (const color of colorsInRegion(sprite, target, region)) {
-    if (only && !only.has(color)) {
+  const used = targets.flatMap((target) => [
+    ...colorsInRegion(sprite, target, region),
+  ]);
+  for (const color of used) {
+    if (next.has(color) || (only && !only.has(color))) {
       continue;
     }
     if (sprite.colorMode === "indexed") {
@@ -145,26 +147,30 @@ export function adjustPixelOps(
     }
   }
 
-  const writes: PixelWrite[] = [];
-  for (let index = 0; index < pixels.length; index++) {
-    const color = next.get(pixels[index]);
-    if (color === undefined || color === pixels[index]) {
-      continue;
+  const repaints = targets.flatMap((target) => {
+    const { pixels } = getCel(sprite, target);
+    const writes: PixelWrite[] = [];
+    for (let index = 0; index < pixels.length; index++) {
+      const color = next.get(pixels[index]);
+      if (color === undefined || color === pixels[index]) {
+        continue;
+      }
+      const x = index % sprite.width;
+      const y = Math.floor(index / sprite.width);
+      if (!region || isInClip(region, x, y)) {
+        writes.push({ x, y, color });
+      }
     }
-    const x = index % sprite.width;
-    const y = Math.floor(index / sprite.width);
-    if (!region || isInClip(region, x, y)) {
-      writes.push({ x, y, color });
-    }
-  }
+    return writes.length > 0
+      ? [{ type: "set_pixels" as const, target, pixels: writes }]
+      : [];
+  });
   return {
     ops: [
       ...(added.length > 0
         ? [{ type: "add_palette_colors" as const, colors: added }]
         : []),
-      ...(writes.length > 0
-        ? [{ type: "set_pixels" as const, target, pixels: writes }]
-        : []),
+      ...repaints,
     ],
     added,
     approximated,

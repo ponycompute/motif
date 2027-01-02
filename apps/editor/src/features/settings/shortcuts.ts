@@ -60,7 +60,11 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
         action: "Nudge the selected pixels by 1 (Shift: 8)",
       },
       { keys: "Enter", action: "Place moved or pasted pixels" },
-      { keys: "Esc", action: "Cancel a move, or clear the selection" },
+      {
+        keys: "Esc",
+        action:
+          "Cancel a move, or clear the selection, then the selected frames",
+      },
       { keys: `${MOD}C  /  ${MOD}X  /  ${MOD}V`, action: "Copy / cut / paste" },
       { keys: "Delete", action: "Erase the selected pixels" },
       { keys: `${MOD}A  /  ${MOD}D`, action: "Select all / deselect" },
@@ -88,7 +92,8 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: "Enter", action: "Play or pause (when nothing is being moved)" },
       {
         keys: "Shift + click",
-        action: "Select a run of frames or cels in the timeline",
+        action:
+          "Select a run of frames or cels in the timeline, and edit the active layer on all of them",
       },
       {
         keys: "Drag a frame number",

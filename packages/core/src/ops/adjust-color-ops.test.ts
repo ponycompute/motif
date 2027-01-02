@@ -50,7 +50,7 @@ test("adjusting pixels adds the missing colours and leaves the rest of the drawi
   ]);
   const { ops, added } = adjustPixelOps(
     sprite,
-    TARGET,
+    [TARGET],
     { saturation: -100 },
     { region: { x: 0, y: 0, width: 2, height: 1 } },
   );
@@ -59,7 +59,7 @@ test("adjusting pixels adds the missing colours and leaves the rest of the drawi
   expect(rows(sprite)).toEqual(["442."]);
   expect(sprite.palette.colors[2]).toBe("#b13e53");
   // A colour the palette already has is used, not added twice.
-  const again = adjustPixelOps(sprite, TARGET, { saturation: -100 });
+  const again = adjustPixelOps(sprite, [TARGET], { saturation: -100 });
   expect(again.added).toEqual([]);
   applyOps(sprite, again.ops);
   expect(rows(sprite)).toEqual(["444."]);
@@ -79,7 +79,7 @@ test("with a full palette the nearest colour is used", () => {
   applyOps(sprite, [
     { type: "set_pixels", target: TARGET, pixels: [{ x: 0, y: 0, color: 1 }] },
   ]);
-  const result = adjustPixelOps(sprite, TARGET, { lightness: -10 });
+  const result = adjustPixelOps(sprite, [TARGET], { lightness: -10 });
   expect(result).toMatchObject({ added: [], approximated: 1 });
 });
 
@@ -94,7 +94,24 @@ test("rgb pixels change themselves, and adjusting the palette is refused", () =>
     },
   ]);
   expect(() => adjustPaletteOps(sprite, { hue: 120 })).toThrow("rgb");
-  applyOps(sprite, adjustPixelOps(sprite, TARGET, { hue: 120 }).ops);
+  applyOps(sprite, adjustPixelOps(sprite, [TARGET], { hue: 120 }).ops);
   expect(getCel(sprite, TARGET).pixels[0]).toBe(packHex("#00ff00"));
   expect(getCel(sprite, TARGET).pixels[1]).toBe(0);
+});
+
+test("several cels share the colours that are added", () => {
+  const sprite = testSprite(2, 1);
+  const second = { layer: "L1", frame: "F2" };
+  applyOps(sprite, [
+    { type: "add_frame" },
+    { type: "set_pixels", target: TARGET, pixels: [{ x: 0, y: 0, color: 2 }] },
+    { type: "set_pixels", target: second, pixels: [{ x: 1, y: 0, color: 2 }] },
+  ]);
+  const { ops, added } = adjustPixelOps(sprite, [TARGET, second], {
+    saturation: -100,
+  });
+  expect(added).toHaveLength(1);
+  applyOps(sprite, ops);
+  expect([...getCel(sprite, TARGET).pixels]).toEqual([4, 0]);
+  expect([...getCel(sprite, second).pixels]).toEqual([0, 4]);
 });

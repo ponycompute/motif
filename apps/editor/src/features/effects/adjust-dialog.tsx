@@ -83,6 +83,7 @@ export function AdjustDialog({
   result,
   scope,
   selected,
+  frames,
   onChange,
   onApply,
   onClose,
@@ -94,6 +95,8 @@ export function AdjustDialog({
   scope: string;
   /** Whether those are a selection. */
   selected: boolean;
+  /** The frames it changes when several are selected, such as "frames 2–5". */
+  frames: string | null;
   onChange(draft: AdjustDraft): void;
   onApply(): void;
   onClose(): void;
@@ -149,7 +152,9 @@ export function AdjustDialog({
               aria-pressed={draft.scope === "pixels"}
               onClick={() => onChange({ ...draft, scope: "pixels" })}
             >
-              {selected ? "Only the selection" : "Only this layer and frame"}
+              {selected
+                ? "Only the selection"
+                : `Only this layer${frames ? `, ${frames}` : " and frame"}`}
             </button>
           </fieldset>
         )}

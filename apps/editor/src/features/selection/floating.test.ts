@@ -131,7 +131,12 @@ describe("masked selections", () => {
   const target = { layer: "l", frame: "f" };
 
   test("lifting leaves the unselected pixels behind", () => {
-    const floating = liftFloating(filled, 4, selection, target, false);
+    const floating = liftFloating(
+      [{ target, pixels: filled }],
+      4,
+      selection,
+      false,
+    );
     expect([...floating.grid.pixels]).toEqual([5, 0, 5, 5]);
     // Placed one to the right: only the three selected pixels are cleared at the source.
     const writes = floatingWrites({ ...floating, x: 2 }, filled, 4, 3);
@@ -143,7 +148,12 @@ describe("masked selections", () => {
   });
 
   test("the mask turns with the pixels and is cropped to the canvas", () => {
-    const floating = liftFloating(filled, 4, selection, target, false);
+    const floating = liftFloating(
+      [{ target, pixels: filled }],
+      4,
+      selection,
+      false,
+    );
     const turned = transformFloating(floating, "flip_horizontal");
     expect([...(turned.mask ?? [])]).toEqual([0, 1, 1, 1]);
     const off = floatingSelection({ ...turned, x: -1 }, 4, 3);
