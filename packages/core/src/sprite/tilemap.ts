@@ -1,7 +1,7 @@
 import { MotifError } from "../errors";
 import { linkedKeys } from "./cel-links";
 import { blankPixels, type PixelData } from "./color-mode";
-import type { Cel, CelKey, Sprite } from "./sprite";
+import type { Cel, CelKey, Sprite, UserData } from "./sprite";
 
 /**
  * A set of same-sized tiles that tilemap layers place on a grid. Editing a tile changes
@@ -19,6 +19,7 @@ export interface Tileset {
    * each array as read-only: an edit replaces it, so structure snapshots can share them.
    */
   tiles: number[][];
+  userData?: UserData;
 }
 
 /**

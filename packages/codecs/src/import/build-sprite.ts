@@ -19,6 +19,7 @@ import {
   syncTilemaps,
   type Tag,
   type TagDirection,
+  type UserData,
   validateLayerTree,
 } from "@motif/core";
 import { indexColors } from "./index-colors";
@@ -46,6 +47,11 @@ export interface DraftLayer {
   group?: boolean;
   /** Index of the enclosing group in the draft's layers, which must sit above this one. */
   parent?: number;
+  /** A group that is always composited on its own first. */
+  isolated?: boolean;
+  userData?: UserData;
+  /** The cels' user data, one entry per frame. */
+  celUserData?: (UserData | undefined)[];
   /** A reference layer: shown for tracing, left out of exports. */
   reference?: boolean;
   /**
@@ -63,6 +69,7 @@ export interface DraftTag {
   from: number;
   to: number;
   direction?: TagDirection;
+  userData?: UserData;
 }
 
 /** A decoded file in format-neutral terms, ready to become a Motif sprite. */
@@ -78,11 +85,21 @@ export interface SpriteDraft {
   /** Named regions, kept as they are (names made unique). */
   slices?: Slice[];
   /** Tilesets that tilemap layers name by index. */
-  tilesets?: { name: string; tileWidth: number; tileHeight: number }[];
+  tilesets?: {
+    name: string;
+    tileWidth: number;
+    tileHeight: number;
+    userData?: UserData;
+  }[];
+  userData?: UserData;
+  /** See Sprite.externalFiles. */
+  externalFiles?: string;
   /** The file's own palette, in order, to keep ahead of any other colours. */
   paletteSeed: string[];
+  /** Set for a file whose pixels hold their own colours: the sprite gets this mode. */
+  colorMode?: "rgb" | "grayscale";
   /**
-   * The colours are gathered into a palette (an indexed sprite) when they fit. With
+   * Without `colorMode`, the colours are gathered into a palette (an indexed sprite). With
    * `directWhenTooMany`, a drawing with more colours than a palette holds becomes a sprite in
    * that direct colour mode, which keeps every colour, with `swatches` as its palette.
    */
@@ -206,6 +223,7 @@ function buildTags(
       ...(tag.direction && tag.direction !== "forward"
         ? { direction: tag.direction }
         : {}),
+      ...(tag.userData ? { userData: tag.userData } : {}),
     });
   }
   return result;
@@ -266,16 +284,30 @@ export function buildSprite(
       }
     }
   }
-  const direct =
+  const tooMany =
+    draft.colorMode === undefined &&
     draft.directWhenTooMany !== undefined &&
     countColors(patches) > MAX_PALETTE_SIZE - 1;
-  const colorMode: ColorMode =
-    direct && draft.directWhenTooMany ? draft.directWhenTooMany : "indexed";
+  const directMode =
+    draft.colorMode ?? (tooMany ? draft.directWhenTooMany : undefined);
+  const direct = directMode !== undefined;
+  const colorMode: ColorMode = directMode ?? "indexed";
+  if (tooMany) {
+    warnings.add(
+      `The pixels use more than the ${MAX_PALETTE_SIZE - 1} colours a Motif palette holds besides transparent, so the sprite was opened in ${colorMode === "rgb" ? "RGB" : "grayscale"} colour mode to keep them all.`,
+    );
+  }
+  const swatches = (draft.swatches ?? draft.paletteSeed).filter(
+    (color) => !color.endsWith("00") || color.length !== 9,
+  );
+  if (direct && swatches.length > MAX_PALETTE_SIZE - 1) {
+    warnings.add(
+      `The palette had ${swatches.length} colours; Motif keeps the first ${MAX_PALETTE_SIZE - 1}. The pixels keep their own colours.`,
+    );
+  }
   const indexed = direct
     ? {
-        colors: (draft.swatches ?? draft.paletteSeed)
-          .filter((color) => !color.endsWith("00") || color.length !== 9)
-          .slice(0, MAX_PALETTE_SIZE - 1),
+        colors: swatches.slice(0, MAX_PALETTE_SIZE - 1),
         indices: new Map<RgbaPatch, Uint8Array>(),
       }
     : indexColors([...patches], draft.paletteSeed, warnings);
@@ -306,6 +338,7 @@ export function buildSprite(
       ? { blendMode: layer.blendMode }
       : {}),
     ...(layer.group ? { group: true } : {}),
+    ...(layer.isolated ? { isolated: true } : {}),
     ...(layer.reference ? { reference: true } : {}),
     ...(layer.tileset !== undefined && draft.tilesets?.[layer.tileset]
       ? { tileset: `T${layer.tileset + 1}` }
@@ -313,6 +346,7 @@ export function buildSprite(
     ...(layer.parent !== undefined && layer.parent >= 0
       ? { parent: `L${layer.parent + 1}` }
       : {}),
+    ...(layer.userData ? { userData: layer.userData } : {}),
   }));
   validateLayerTree(layers, "import");
   const cels = new Map<CelKey, Cel>();
@@ -389,10 +423,35 @@ export function buildSprite(
     tileWidth: tileset.tileWidth,
     tileHeight: tileset.tileHeight,
     tiles: [emptyTile(tileset)],
+    ...(tileset.userData ? { userData: tileset.userData } : {}),
   }));
   sprite.nextTilesetNumber = sprite.tilesets.length + 1;
   // Cuts each tilemap layer's cels into tiles.
   syncTilemaps(sprite);
+  const celUserData = draftLayers.flatMap((layer, layerIndex) =>
+    (layer.celUserData ?? []).flatMap((data, frameIndex) =>
+      data
+        ? [
+            [
+              celKey({
+                layer: layers[layerIndex].id,
+                frame: frames[frameIndex].id,
+              }),
+              data,
+            ] as const,
+          ]
+        : [],
+    ),
+  );
+  if (celUserData.length > 0) {
+    sprite.celUserData = Object.fromEntries(celUserData);
+  }
+  if (draft.userData) {
+    sprite.userData = draft.userData;
+  }
+  if (draft.externalFiles) {
+    sprite.externalFiles = draft.externalFiles;
+  }
   sprite.nextLayerNumber = layers.length + 1;
   sprite.nextFrameNumber = frames.length + 1;
   return { sprite, warnings: warnings.list() };

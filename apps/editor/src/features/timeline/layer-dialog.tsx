@@ -116,9 +116,10 @@ export function LayerDialog({
         )}
         {layer.group && (
           <p className="hint">
-            A group's visibility and opacity apply to everything in it. With
-            Normal its layers blend straight onto what is below; with another
-            mode they are combined first and blended as one picture.
+            A group's visibility and opacity apply to everything in it.{" "}
+            {layer.isolated
+              ? "Its layers are combined first, then blended as one picture."
+              : "With Normal at full opacity its layers blend straight onto what is below; otherwise they are combined first and blended as one picture."}
           </p>
         )}
         <div className="dialog-actions">

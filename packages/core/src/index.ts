@@ -134,6 +134,7 @@ export {
   type CelTarget,
   type CreateSpriteOptions,
   celKey,
+  compositesSeparately,
   createPalette,
   createSprite,
   DEFAULT_FRAME_DURATION_MS,
@@ -153,6 +154,7 @@ export {
   type TagDirection,
   TRANSPARENT,
   TRANSPARENT_COLOR,
+  type UserData,
 } from "./sprite/sprite";
 export {
   copyTileset,

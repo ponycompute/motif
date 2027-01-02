@@ -1,7 +1,12 @@
 import { MotifError } from "../errors";
 import { parseHexColor } from "../palette/color";
 import { packPalette } from "../palette/packed";
-import { celKey, type Layer, type Sprite } from "../sprite/sprite";
+import {
+  celKey,
+  compositesSeparately,
+  type Layer,
+  type Sprite,
+} from "../sprite/sprite";
 import {
   type CoreWasm,
   coreWasm,
@@ -246,9 +251,9 @@ export function flattenFrameReference(
 
 /**
  * Composites the layers directly inside one group (or the top level), bottom first, into
- * `output`, their opacity scaled by `fade`. A group with normal blending passes through: its
- * layers blend straight onto what is below, faded by the group's opacity. A group with
- * another blend mode is composited on its own first, then laid down as one image.
+ * `output`. A group at full opacity with normal blending passes through: its layers blend
+ * straight onto what is below. Any other group is composited on its own first, then laid down
+ * as one image, so where its layers overlap the lower one does not show through.
  */
 function compositeGroup(
   sprite: Sprite,
@@ -256,20 +261,19 @@ function compositeGroup(
   lookup: readonly { r: number; g: number; b: number; a: number }[],
   parent: string | undefined,
   output: Uint8ClampedArray,
-  fade = 1,
 ): void {
   const children = sprite.layers.filter(
     (layer: Layer) => layer.parent === parent,
   );
   for (const layer of children) {
-    const opacity = layer.opacity * fade;
+    const { opacity } = layer;
     if (!layer.visible || opacity <= 0) {
       continue;
     }
     const mode = layer.blendMode ?? "normal";
     if (layer.group) {
-      if (mode === "normal") {
-        compositeGroup(sprite, frameId, lookup, layer.id, output, opacity);
+      if (!compositesSeparately(layer)) {
+        compositeGroup(sprite, frameId, lookup, layer.id, output);
       } else {
         const image = new Uint8ClampedArray(output.length);
         compositeGroup(sprite, frameId, lookup, layer.id, image);

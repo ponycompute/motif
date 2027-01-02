@@ -1,13 +1,18 @@
 import {
   BLEND_MODES,
+  base64ToBytes,
   blankCelPixels,
   celKey,
+  compositesSeparately,
+  isDirectColor,
+  type Layer,
   layerDepth,
   type PixelData,
   parseHexColor,
   type Sprite,
   type TagDirection,
   tilemapSize,
+  type UserData,
   unpackRgba,
 } from "@motif/core";
 import { zlibSync } from "fflate";
@@ -24,6 +29,7 @@ const CHUNK_OLD_PALETTE = 0x0004;
 const CHUNK_LAYER = 0x2004;
 const CHUNK_CEL = 0x2005;
 const CHUNK_COLOR_PROFILE = 0x2007;
+const CHUNK_EXTERNAL_FILES = 0x2008;
 const CHUNK_TAGS = 0x2018;
 const CHUNK_PALETTE = 0x2019;
 const CHUNK_USER_DATA = 0x2020;
@@ -51,6 +57,9 @@ const TILE_X_FLIP = 0x20000000;
 const TILE_Y_FLIP = 0x40000000;
 const TILE_DIAGONAL_FLIP = 0x80000000;
 const PROFILE_SRGB = 1;
+const USER_DATA_HAS_TEXT = 1;
+const USER_DATA_HAS_COLOR = 2;
+const USER_DATA_HAS_PROPERTIES = 4;
 /** Aseprite's own grid for a new sprite; it only affects the editor's snapping. */
 const GRID_SIZE = 16;
 
@@ -62,15 +71,48 @@ function chunk(type: number, body: ByteWriter): Uint8Array {
     .toBytes();
 }
 
+/** A user data chunk for the object written just before it. */
+function userDataChunk({ text, color, properties }: UserData): Uint8Array {
+  const body = new ByteWriter().u32(
+    (text !== undefined ? USER_DATA_HAS_TEXT : 0) |
+      (color !== undefined ? USER_DATA_HAS_COLOR : 0) |
+      (properties !== undefined ? USER_DATA_HAS_PROPERTIES : 0),
+  );
+  if (text !== undefined) {
+    body.string(text);
+  }
+  if (color !== undefined) {
+    const { r, g, b, a } = parseHexColor(color);
+    body.u8(r).u8(g).u8(b).u8(a);
+  }
+  if (properties !== undefined) {
+    const maps = base64ToBytes(properties);
+    body.u32(maps.length + 4).bytes(maps);
+  }
+  return chunk(CHUNK_USER_DATA, body);
+}
+
+function optionalUserData(data: UserData | undefined): Uint8Array[] {
+  return data ? [userDataChunk(data)] : [];
+}
+
 /**
- * Motif's palette as Aseprite's: the same indices, with index 0 as the file's transparent
- * colour. Written twice, as Aseprite does: the old chunk for readers that predate the new
+ * The colours of the file's palette. In an indexed sprite index 0 is the file's transparent
+ * colour; in the direct modes that slot is only Motif's, so the file gets just the swatches.
+ */
+function fileColors(sprite: Sprite): readonly string[] {
+  const { colors } = sprite.palette;
+  return isDirectColor(sprite.colorMode) && colors.length > 1
+    ? colors.slice(1)
+    : colors;
+}
+
+/**
+ * Motif's palette as Aseprite's, in the same order (see {@link fileColors}). Written twice, as Aseprite does: the old chunk for readers that predate the new
  * one, which is the only one that carries each colour's alpha.
  */
 function paletteChunks(sprite: Sprite): Uint8Array[] {
-  const colors = sprite.palette.colors.map((color, index) =>
-    index === 0 ? { r: 0, g: 0, b: 0, a: 0 } : parseHexColor(color),
-  );
+  const colors = fileColors(sprite).map(parseHexColor);
   const old = new ByteWriter()
     .u16(1)
     .u8(0)
@@ -108,7 +150,7 @@ function fileOrder(sprite: Sprite): number[] {
 }
 
 function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
-  return order.map((index) => {
+  return order.flatMap((index) => {
     const layer = sprite.layers[index];
     const tileset = tilesetIndex(sprite, layer.tileset);
     const body = new ByteWriter()
@@ -133,7 +175,7 @@ function layerChunks(sprite: Sprite, order: number[]): Uint8Array[] {
     if (tileset >= 0) {
       body.u32(tileset);
     }
-    return chunk(CHUNK_LAYER, body);
+    return [chunk(CHUNK_LAYER, body), ...optionalUserData(layer.userData)];
   });
 }
 
@@ -146,7 +188,7 @@ function tilesetIndex(sprite: Sprite, id: string | undefined): number {
 
 /** Every tileset with its tiles stacked into one image, tile 0 (empty) first. */
 function tilesetChunks(sprite: Sprite): Uint8Array[] {
-  return sprite.tilesets.map((tileset, index) => {
+  return sprite.tilesets.flatMap((tileset, index) => {
     const { tileWidth, tileHeight, tiles } = tileset;
     const image = blankCelPixels({
       ...sprite,
@@ -167,7 +209,7 @@ function tilesetChunks(sprite: Sprite): Uint8Array[] {
         tileWidth,
       ),
     );
-    return chunk(
+    const written = chunk(
       CHUNK_TILESET,
       new ByteWriter()
         .u32(index)
@@ -181,6 +223,14 @@ function tilesetChunks(sprite: Sprite): Uint8Array[] {
         .u32(compressed.length)
         .bytes(compressed),
     );
+    // The format wants a user data chunk for every tile after the tileset's own.
+    return tileset.userData
+      ? [
+          written,
+          userDataChunk(tileset.userData),
+          ...tiles.map(() => userDataChunk({})),
+        ]
+      : [written];
   });
 }
 
@@ -204,10 +254,18 @@ function tagsChunk(sprite: Sprite): Uint8Array[] {
       .u16(indexOf(tag.toFrame))
       .u8(ASEPRITE_DIRECTIONS[tag.direction ?? "forward"])
       .u16(0) // repeats for as long as it is played
-      .zeros(10)
-      .string(tag.name);
+      .zeros(6);
+    // The colour goes here too, for readers from before tags had user data.
+    const { r, g, b } = parseHexColor(tag.userData?.color ?? "#000000");
+    body.u8(r).u8(g).u8(b).u8(0).string(tag.name);
   }
-  return [chunk(CHUNK_TAGS, body)];
+  return [
+    chunk(CHUNK_TAGS, body),
+    // All tags or none: each chunk belongs to the tag at the same place.
+    ...(sprite.tags.some((tag) => tag.userData)
+      ? sprite.tags.map((tag) => userDataChunk(tag.userData ?? {}))
+      : []),
+  ];
 }
 
 /** Each slice, with its colour in a user data chunk right after it, as Aseprite reads it. */
@@ -234,10 +292,14 @@ function sliceChunks(sprite: Sprite): Uint8Array[] {
     if (slice.pivot) {
       body.u32(slice.pivot.x).u32(slice.pivot.y);
     }
-    const { r, g, b } = parseHexColor(slice.color ?? "#0000ff");
+    // Motif's slice colours are opaque; the file's alpha is kept in the user data.
+    const alpha = slice.userData?.color?.slice(7) ?? "";
     return [
       chunk(CHUNK_SLICE, body),
-      chunk(CHUNK_USER_DATA, new ByteWriter().u32(2).u8(r).u8(g).u8(b).u8(255)),
+      userDataChunk({
+        ...slice.userData,
+        color: `${slice.color ?? "#0000ff"}${alpha}`,
+      }),
     ];
   });
 }
@@ -288,13 +350,32 @@ function celBytes(
   return drawn;
 }
 
-/** One layer's cel on a frame, cut down to the pixels that are drawn; nothing for an empty cel. */
+/** One layer's cel on a frame with its user data; nothing for an empty cel without any. */
+function celChunks(
+  sprite: Sprite,
+  layerIndex: number,
+  fileIndex: number,
+  frameId: string,
+): Uint8Array[] {
+  const key = celKey({ layer: sprite.layers[layerIndex].id, frame: frameId });
+  const userData = sprite.celUserData?.[key];
+  return [
+    ...celChunk(sprite, layerIndex, fileIndex, frameId, userData !== undefined),
+    ...optionalUserData(userData),
+  ];
+}
+
+/**
+ * One layer's cel on a frame, cut down to the pixels that are drawn. An empty cel gives
+ * nothing, or with `keepEmpty` one transparent pixel, to have something to attach data to.
+ */
 function celChunk(
   sprite: Sprite,
   layerIndex: number,
   /** The layer's index in the file. */
   fileIndex: number,
   frameId: string,
+  keepEmpty: boolean,
 ): Uint8Array[] {
   const { width, height } = sprite;
   const layerId = sprite.layers[layerIndex].id;
@@ -331,7 +412,7 @@ function celChunk(
     (candidate) => candidate.id === sprite.layers[layerIndex].tileset,
   );
   if (grid && tileset) {
-    if (grid.every((tile) => tile === 0)) {
+    if (!keepEmpty && grid.every((tile) => tile === 0)) {
       return [];
     }
     const tiles = new ByteWriter();
@@ -377,7 +458,10 @@ function celChunk(
     }
   }
   if (right < 0) {
-    return [];
+    if (!keepEmpty) {
+      return [];
+    }
+    left = top = right = bottom = 0;
   }
   const celWidth = right - left + 1;
   const celHeight = bottom - top + 1;
@@ -401,9 +485,41 @@ function celChunk(
 }
 
 /**
+ * Whether the file says groups are composited separately. The format has one setting for all
+ * groups: with it each group is composited on its own first; without it groups only gather
+ * layers, and their opacity and blend mode do not count.
+ */
+function compositesGroups(sprite: Sprite): boolean {
+  const groups = sprite.layers.filter((layer) => layer.group);
+  return groups.length === 0 || groups.some(compositesSeparately);
+}
+
+/**
+ * The groups that will look different in the file, by name: they let a blend mode inside
+ * them reach what is below, but another group needs groups composited separately.
+ */
+export function groupsChangedByAseprite(sprite: Sprite): string[] {
+  if (!compositesGroups(sprite)) {
+    return [];
+  }
+  const blendsThrough = (group: Layer): boolean =>
+    !compositesSeparately(group) &&
+    sprite.layers.some(
+      (layer) =>
+        layer.parent === group.id &&
+        ((layer.blendMode ?? "normal") !== "normal" ||
+          (layer.group === true && blendsThrough(layer))),
+    );
+  return sprite.layers
+    .filter((layer) => layer.group && blendsThrough(layer))
+    .map((layer) => layer.name);
+}
+
+/**
  * Writes the sprite as an Aseprite file in the same colour mode (indexed, grayscale or RGBA):
- * every layer, frame, duration and tag, with the palette in the same order. Everything in a Motif sprite has a place in the format,
- * so nothing of the drawing is lost.
+ * every layer, frame, duration, tag and user data, with the palette in the same order.
+ * Everything in a Motif sprite has a place in the format except what
+ * {@link groupsChangedByAseprite} names.
  */
 export function encodeAseprite(sprite: Sprite): Uint8Array {
   const order = fileOrder(sprite);
@@ -415,7 +531,16 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
               CHUNK_COLOR_PROFILE,
               new ByteWriter().u16(PROFILE_SRGB).zeros(14),
             ),
+            ...(sprite.externalFiles
+              ? [
+                  chunk(
+                    CHUNK_EXTERNAL_FILES,
+                    new ByteWriter().bytes(base64ToBytes(sprite.externalFiles)),
+                  ),
+                ]
+              : []),
             ...paletteChunks(sprite),
+            ...optionalUserData(sprite.userData),
             ...tilesetChunks(sprite),
             ...layerChunks(sprite, order),
             ...tagsChunk(sprite),
@@ -423,7 +548,7 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
           ]
         : []),
       ...order.flatMap((layerIndex, fileIndex) =>
-        celChunk(sprite, layerIndex, fileIndex, frame.id),
+        celChunks(sprite, layerIndex, fileIndex, frame.id),
       ),
     ];
     const size = chunks.reduce((total, part) => total + part.length, 16);
@@ -448,12 +573,15 @@ export function encodeAseprite(sprite: Sprite): Uint8Array {
     .u16(sprite.width)
     .u16(sprite.height)
     .u16(fileDepth(sprite))
-    .u32(HEADER_LAYER_OPACITY_VALID | HEADER_GROUP_OPACITY_VALID)
+    .u32(
+      HEADER_LAYER_OPACITY_VALID |
+        (compositesGroups(sprite) ? HEADER_GROUP_OPACITY_VALID : 0),
+    )
     .u16(sprite.frames[0].durationMs) // the old file-wide speed; each frame has its own
     .zeros(8)
     .u8(0) // palette index 0 is transparent, as in Motif
     .zeros(3)
-    .u16(sprite.palette.colors.length)
+    .u16(fileColors(sprite).length)
     .u8(1) // square pixels
     .u8(1)
     .zeros(4) // grid origin

@@ -7,6 +7,7 @@ import {
   expectFrame,
 } from "../import/test-support";
 import { decodeAseprite } from "./decode";
+import { encodeAseprite } from "./encode";
 import { type AseSpec, writeAseprite } from "./test-writer";
 
 const options = { id: "imported", name: "Hero" };
@@ -126,7 +127,7 @@ describe("RGBA files", () => {
     }
     expect([sprite.nextLayerNumber, sprite.nextFrameNumber]).toEqual([4, 3]);
     expect(sprite.palette.colors[0]).toBe("#00000000");
-    expect(sprite.palette.colors).toContain("#ffffff80");
+    expect(sprite.colorMode).toBe("rgb");
 
     const back = new Canvas(4, 3).draw(-1, 0, 3, [
       RED,
@@ -172,7 +173,7 @@ describe("RGBA files", () => {
     );
   });
 
-  test("user data, slices, colour profiles and other chunks are skipped", () => {
+  test("user data, slices, colour profiles and other chunks leave the picture as it is", () => {
     const plain = decode(spec).sprite;
     const noisy = decode({
       ...spec,
@@ -181,7 +182,12 @@ describe("RGBA files", () => {
     });
     expect(noisy.warnings).toEqual([]);
     expect(noisy.sprite.tags).toEqual([
-      { name: "all", fromFrame: "F1", toFrame: "F2" },
+      {
+        name: "all",
+        fromFrame: "F1",
+        toFrame: "F2",
+        userData: { text: "note", color: "#010203" },
+      },
     ]);
     for (const frame of ["F1", "F2"]) {
       expect(flattenFrame(noisy.sprite, frame)).toEqual(
@@ -453,7 +459,7 @@ describe("indexed files", () => {
   });
 });
 
-test("grayscale pixels become grey palette colours", () => {
+test("a grayscale file stays grayscale, however few greys it uses", () => {
   const { sprite } = decode({
     width: 3,
     height: 1,
@@ -471,7 +477,7 @@ test("grayscale pixels become grey palette colours", () => {
       },
     ],
   });
-  expect(sprite.palette.colors).toEqual(["#00000000", "#323232", "#c8c8c880"]);
+  expect(sprite.colorMode).toBe("grayscale");
   expectFrame(
     sprite,
     "F1",
@@ -514,7 +520,7 @@ describe("linked cels", () => {
     const { sprite, warnings } = decode(spec);
     const first = sprite.cels.get("L1:F1");
     const second = sprite.cels.get("L1:F2");
-    expect([...(second?.pixels ?? [])]).toEqual([0, 0, 0, 1]);
+    expect([...(second?.pixels ?? [])]).toEqual([0, 0, 0, 0xff00ff00]);
     expect(second).toBe(first);
     expect([...(sprite.cels.get("L1:F3")?.pixels ?? [])]).toEqual([0, 0, 0, 0]);
     expect(warnings).toEqual([
@@ -582,6 +588,7 @@ describe("groups", () => {
         visible: true,
         opacity: 128 / 255,
         group: true,
+        isolated: true,
       },
       { id: "L4", name: "deep", visible: true, opacity: 1, parent: "L5" },
       {
@@ -590,6 +597,7 @@ describe("groups", () => {
         visible: true,
         opacity: 1,
         group: true,
+        isolated: true,
         parent: "L6",
       },
       {
@@ -598,6 +606,7 @@ describe("groups", () => {
         visible: false,
         opacity: 1,
         group: true,
+        isolated: true,
       },
       { id: "L7", name: "top", visible: true, opacity: 1 },
     ]);
@@ -628,6 +637,59 @@ describe("groups", () => {
     expect(sprite.layers[2].blendMode).toBeUndefined();
     expect(warnings).toEqual([]);
     expect(decode(blended).sprite.layers[2].blendMode).toBe("screen");
+  });
+
+  const dot = (layer: number, pixels: Color) => ({
+    layer,
+    frame: 0,
+    kind: "raw" as const,
+    width: 1,
+    height: 1,
+    pixels,
+  });
+
+  test("where a faded group's layers overlap, only the top one shows", () => {
+    const { sprite } = decode({
+      width: 1,
+      height: 1,
+      depth: 32,
+      flags: 3,
+      frameDurations: [100],
+      layers: [
+        { name: "ground" },
+        { name: "body", type: "group", opacity: 128 },
+        { name: "under", level: 1 },
+        { name: "over", level: 1 },
+      ],
+      cels: [dot(0, WHITE), dot(2, RED), dot(3, BLUE)],
+    });
+    // Half blue over white, with no red in it.
+    expect([...flattenFrame(sprite, "F1")]).toEqual([127, 127, 255, 255]);
+  });
+
+  test("a blend mode inside a group reaches below it only when the header leaves groups out", () => {
+    const multiplied: AseSpec = {
+      width: 1,
+      height: 1,
+      depth: 32,
+      frameDurations: [100],
+      layers: [
+        { name: "ground" },
+        { name: "shade", type: "group" },
+        { name: "tint", level: 1, blendMode: 1 },
+      ],
+      cels: [dot(0, RED), dot(2, BLUE)],
+    };
+    const separate = decode({ ...multiplied, flags: 3 }).sprite;
+    const through = decode({ ...multiplied, flags: 1 }).sprite;
+    expect([...flattenFrame(separate, "F1")]).toEqual(BLUE);
+    expect([...flattenFrame(through, "F1")]).toEqual([0, 0, 0, 255]);
+    // Saving keeps the difference.
+    for (const sprite of [separate, through]) {
+      const again = decodeAseprite(encodeAseprite(sprite), options).sprite;
+      expect(again.layers).toEqual(sprite.layers);
+      expect(flattenFrame(again, "F1")).toEqual(flattenFrame(sprite, "F1"));
+    }
   });
 });
 
@@ -877,6 +939,238 @@ test("a 32-bit file with more than 255 colours imports as an RGB sprite", () => 
   const rendered = flattenFrame(sprite, "F1");
   colors.forEach((color, index) => {
     expect([...rendered.slice(index * 4, index * 4 + 4)]).toEqual(color);
+  });
+});
+
+describe("colour mode and palette", () => {
+  const spec: AseSpec = {
+    width: 2,
+    height: 1,
+    depth: 32,
+    frameDurations: [100],
+    palettes: [
+      {
+        chunk: "new",
+        colors: [
+          [0, 0, 0],
+          [255, 0, 0],
+        ],
+      },
+    ],
+    layers: [{ name: "a" }],
+    cels: [
+      {
+        layer: 0,
+        frame: 0,
+        kind: "raw",
+        width: 2,
+        height: 1,
+        pixels: [RED, GREEN].flat(),
+      },
+    ],
+  };
+
+  test("an RGBA file with few colours stays RGB, and its palette is saved as it was", () => {
+    const { sprite, warnings } = decode(spec);
+    expect(warnings).toEqual([]);
+    expect(sprite.colorMode).toBe("rgb");
+    expect(sprite.palette.colors).toEqual(["#00000000", "#000000", "#ff0000"]);
+    const bytes = encodeAseprite(sprite);
+    expect(bytes[12]).toBe(32);
+    expect(bytes[32]).toBe(2); // palette size: the file's two colours, nothing added
+    const again = decodeAseprite(bytes, options).sprite;
+    expect(again.palette).toEqual(sprite.palette);
+    expect(again.cels).toEqual(sprite.cels);
+  });
+
+  test("an RGBA palette too big for Motif is cut with a warning", () => {
+    const { sprite, warnings } = decode({
+      ...spec,
+      palettes: [
+        {
+          chunk: "new",
+          colors: Array.from({ length: 256 }, (_, index) => [index, 0, 0]),
+        },
+      ],
+    });
+    expect(sprite.palette.colors.length).toBe(256);
+    expect(warnings).toEqual([
+      "The palette had 256 colours; Motif keeps the first 255. The pixels keep their own colours.",
+    ]);
+  });
+
+  test("an indexed file with more colours than a Motif palette opens as RGB, and says so", () => {
+    const { sprite, warnings } = decode({
+      width: 256,
+      height: 1,
+      depth: 8,
+      frameDurations: [100],
+      palettes: [
+        {
+          chunk: "new",
+          colors: Array.from({ length: 256 }, (_, index) => [index, 0, 0]),
+        },
+      ],
+      layers: [{ name: "bg", background: true }],
+      cels: [
+        {
+          layer: 0,
+          frame: 0,
+          kind: "raw",
+          width: 256,
+          height: 1,
+          pixels: Array.from({ length: 256 }, (_, index) => index),
+        },
+      ],
+    });
+    expect(sprite.colorMode).toBe("rgb");
+    expect(warnings).toEqual([
+      "The pixels use more than the 255 colours a Motif palette holds besides transparent, so the sprite was opened in RGB colour mode to keep them all.",
+    ]);
+  });
+});
+
+describe("user data", () => {
+  // One map (key 0) with one property: "hp", a uint8 of 7.
+  const properties = [
+    1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 104, 112, 3, 0, 7,
+  ];
+  const propertiesBase64 = Buffer.from(properties).toString("base64");
+  const spec: AseSpec = {
+    width: 4,
+    height: 2,
+    depth: 32,
+    flags: 3,
+    frameDurations: [100, 100],
+    palettes: [{ chunk: "new", colors: [[0, 0, 0]] }],
+    userData: { text: "sprite" },
+    tilesets: [
+      {
+        id: 0,
+        tileWidth: 2,
+        tileHeight: 2,
+        count: 2,
+        pixels: [CLEAR, CLEAR, CLEAR, CLEAR, RED, RED, RED, RED].flat(),
+        userData: [{ text: "tiles" }, {}, {}],
+      },
+    ],
+    layers: [
+      { name: "group", type: "group", userData: { color: [1, 2, 3, 4] } },
+      { name: "body", level: 1, userData: { text: "몸", properties } },
+      { name: "map", type: "tilemap", tilesetId: 0 },
+    ],
+    tags: [
+      { name: "idle", from: 0, to: 0 },
+      { name: "walk", from: 0, to: 1 },
+    ],
+    tagUserData: [{}, { text: "loop", color: [9, 8, 7, 255] }],
+    cels: [
+      {
+        layer: 1,
+        frame: 0,
+        kind: "raw",
+        width: 1,
+        height: 1,
+        pixels: RED,
+        userData: { text: "hit" },
+      },
+      {
+        layer: 1,
+        frame: 1,
+        kind: "raw",
+        width: 1,
+        height: 1,
+        pixels: CLEAR,
+        userData: { text: "empty" },
+      },
+      {
+        layer: 2,
+        frame: 0,
+        kind: "tilemap",
+        width: 2,
+        height: 1,
+        tiles: [1, 0],
+      },
+      {
+        layer: 2,
+        frame: 1,
+        kind: "tilemap",
+        width: 2,
+        height: 1,
+        tiles: [0, 0],
+        userData: { text: "no tiles" },
+      },
+    ],
+  };
+
+  const expectUserData = (sprite: ReturnType<typeof decode>["sprite"]) => {
+    expect(sprite.userData).toEqual({ text: "sprite" });
+    expect(sprite.tilesets[0].userData).toEqual({ text: "tiles" });
+    expect(sprite.layers.map(({ name, userData }) => [name, userData])).toEqual(
+      [
+        ["body", { text: "몸", properties: propertiesBase64 }],
+        ["group", { color: "#01020304" }],
+        ["map", undefined],
+      ],
+    );
+    expect(sprite.tags.map((tag) => tag.userData)).toEqual([
+      undefined,
+      { text: "loop", color: "#090807" },
+    ]);
+    expect(sprite.celUserData).toEqual({
+      "L1:F1": { text: "hit" },
+      "L1:F2": { text: "empty" },
+      "L3:F2": { text: "no tiles" },
+    });
+  };
+
+  test("is kept on everything that has it, and written back", () => {
+    const { sprite, warnings } = decode(spec);
+    expect(warnings).toEqual([]);
+    expectUserData(sprite);
+    const again = decodeAseprite(encodeAseprite(sprite), options);
+    expect(again.warnings).toEqual([]);
+    expectUserData(again.sprite);
+    expect(again.sprite.cels).toEqual(sprite.cels);
+  });
+
+  test("the list of external files its properties refer to is kept", () => {
+    const { sprite } = decode({ ...spec, noise: true });
+    expect(sprite.externalFiles).toBeDefined();
+    const again = decodeAseprite(encodeAseprite(sprite), options).sprite;
+    expect(again.externalFiles).toBe(sprite.externalFiles as string);
+  });
+
+  test("a tag colour from before tags had user data is read", () => {
+    const { sprite } = decode({
+      ...spec,
+      tags: [{ name: "idle", from: 0, to: 0, color: [255, 0, 0] }],
+      tagUserData: [],
+    });
+    expect(sprite.tags[0].userData).toEqual({ color: "#ff0000" });
+  });
+
+  test("on single tiles it is left out with a warning", () => {
+    const { warnings } = decode({
+      ...spec,
+      tilesets: spec.tilesets?.map((tileset) => ({
+        ...tileset,
+        userData: [{}, {}, { text: "wall" }],
+      })),
+    });
+    expect(warnings).toEqual([
+      "Tileset \"tiles\" has user data on single tiles. Motif keeps a tileset's user data but not its tiles', so that was left out.",
+    ]);
+  });
+
+  test("damaged user data does not stop the file from opening", () => {
+    const { sprite, warnings } = decode({
+      ...spec,
+      // A colour cut short.
+      userData: { text: "sprite", color: [1] },
+    });
+    expect(sprite.userData).toBeUndefined();
+    expect(warnings).toEqual(["Some user data is damaged and was left out."]);
   });
 });
 

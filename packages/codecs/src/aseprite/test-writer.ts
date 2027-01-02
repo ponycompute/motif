@@ -3,7 +3,15 @@ import { zlibSync } from "fflate";
 // Builds .aseprite bytes from a description, following the public file format spec, so the
 // importer can be tested without Aseprite installed.
 
+export interface AseUserDataSpec {
+  text?: string;
+  color?: number[];
+  /** The property maps after their size field, starting with how many there are. */
+  properties?: number[];
+}
+
 export interface AseLayerSpec {
+  userData?: AseUserDataSpec;
   name: string;
   type?: "image" | "group" | "tilemap";
   level?: number;
@@ -17,6 +25,7 @@ export interface AseLayerSpec {
 }
 
 interface AseCelBase {
+  userData?: AseUserDataSpec;
   layer: number;
   frame: number;
   x?: number;
@@ -59,6 +68,8 @@ export interface AseTagSpec {
   to: number;
   direction?: number;
   repeat?: number;
+  /** The colour inside the tags chunk, which old files use. */
+  color?: number[];
 }
 
 export interface AseTilesetSpec {
@@ -68,9 +79,15 @@ export interface AseTilesetSpec {
   count: number;
   /** Tile images stacked vertically, in the file's colour depth. Omit for an external tileset. */
   pixels?: number[];
+  /** The tileset's own, then its tiles'. */
+  userData?: AseUserDataSpec[];
 }
 
 export interface AseSpec {
+  /** The sprite's, written after the palette. */
+  userData?: AseUserDataSpec;
+  /** One per tag, written after the tags chunk. */
+  tagUserData?: AseUserDataSpec[];
   width: number;
   height: number;
   depth: 8 | 16 | 32;
@@ -258,21 +275,30 @@ function tagsChunk(tags: AseTagSpec[]): number[] {
       .u8(tag.direction ?? 0)
       .u16(tag.repeat ?? 0)
       .zeros(6)
-      .raw([255, 0, 0])
+      .raw(tag.color ?? [0, 0, 0])
       .u8(0)
       .string(tag.name);
   }
   return chunk(0x2018, body);
 }
 
-const userData = () =>
-  chunk(
-    0x2020,
-    new Bytes()
-      .u32(1 | 2)
-      .string("note")
-      .raw([1, 2, 3, 255]),
+function userDataChunk(spec: AseUserDataSpec): number[] {
+  const body = new Bytes().u32(
+    (spec.text === undefined ? 0 : 1) |
+      (spec.color ? 2 : 0) |
+      (spec.properties ? 4 : 0),
   );
+  if (spec.text !== undefined) {
+    body.string(spec.text);
+  }
+  body.raw(spec.color ?? []);
+  if (spec.properties) {
+    body.u32(spec.properties.length + 4).raw(spec.properties);
+  }
+  return chunk(0x2020, body);
+}
+
+const userData = () => userDataChunk({ text: "note", color: [1, 2, 3, 255] });
 
 export function writeAseprite(spec: AseSpec): Uint8Array {
   const frames = spec.frameDurations.map((duration, frameIndex) => {
@@ -301,17 +327,25 @@ export function writeAseprite(spec: AseSpec): Uint8Array {
       if (spec.noise) {
         chunks.push(userData());
       }
+      if (spec.userData) {
+        chunks.push(userDataChunk(spec.userData));
+      }
       for (const layer of spec.layers) {
         chunks.push(layerChunk(layer));
+        if (layer.userData) {
+          chunks.push(userDataChunk(layer.userData));
+        }
         if (spec.noise) {
           chunks.push(userData());
         }
       }
       for (const tileset of spec.tilesets ?? []) {
         chunks.push(tilesetChunk(tileset));
+        chunks.push(...(tileset.userData ?? []).map(userDataChunk));
       }
       if (spec.tags) {
         chunks.push(tagsChunk(spec.tags));
+        chunks.push(...(spec.tagUserData ?? []).map(userDataChunk));
         if (spec.noise) {
           chunks.push(...spec.tags.map(userData));
         }
@@ -320,6 +354,9 @@ export function writeAseprite(spec: AseSpec): Uint8Array {
     for (const cel of spec.cels ?? []) {
       if (cel.frame === frameIndex) {
         chunks.push(celChunk(cel));
+        if (cel.userData) {
+          chunks.push(userDataChunk(cel.userData));
+        }
         if (spec.noise) {
           chunks.push(
             chunk(0x2006, new Bytes().u32(0).zeros(16).zeros(16)),

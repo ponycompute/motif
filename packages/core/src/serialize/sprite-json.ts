@@ -13,6 +13,7 @@ import type {
   Slice,
   Sprite,
   Tag,
+  UserData,
 } from "../sprite/sprite";
 import { copyTileset, type Tileset } from "../sprite/tilemap";
 import { copySlice } from "../structure/structure";
@@ -42,10 +43,27 @@ export interface SpriteJson {
   /** Tilemap cels' grids by cel key; see Sprite.tilemaps. */
   tilemaps?: Record<string, number[]>;
   nextTilesetNumber?: number;
+  /** These three are absent in documents without user data. See Sprite. */
+  userData?: UserData;
+  celUserData?: Record<string, UserData>;
+  externalFiles?: string;
   /** Absent in documents saved before export targets existed. */
   exportTargets?: ExportTarget[];
   nextLayerNumber: number;
   nextFrameNumber: number;
+}
+
+/** The user data a sprite or its JSON has outside its layers, tags, slices and tilesets. */
+function userDataFields(
+  from: Pick<Sprite, "userData" | "celUserData" | "externalFiles">,
+): Pick<Sprite, "userData" | "celUserData" | "externalFiles"> {
+  return {
+    ...(from.userData ? { userData: from.userData } : {}),
+    ...(from.celUserData && Object.keys(from.celUserData).length > 0
+      ? { celUserData: { ...from.celUserData } }
+      : {}),
+    ...(from.externalFiles ? { externalFiles: from.externalFiles } : {}),
+  };
 }
 
 export function serializeSprite(sprite: Sprite): SpriteJson {
@@ -93,6 +111,7 @@ export function serializeSpriteWith<Encoded>(
           nextTilesetNumber: sprite.nextTilesetNumber,
         }
       : {}),
+    ...userDataFields(sprite),
     exportTargets: sprite.exportTargets.map((target) => ({ ...target })),
     nextLayerNumber: sprite.nextLayerNumber,
     nextFrameNumber: sprite.nextFrameNumber,
@@ -150,6 +169,7 @@ export function deserializeSprite(json: SpriteJson): Sprite {
     tilemaps: { ...json.tilemaps },
     nextTilesetNumber:
       json.nextTilesetNumber ?? (json.tilesets?.length ?? 0) + 1,
+    ...userDataFields(json),
     exportTargets: (json.exportTargets ?? []).map((target) => ({
       ...target,
     })),
