@@ -915,6 +915,8 @@ export function App({
         stepFrame(1);
       } else if (key === "enter") {
         if (actions.floating) {
+          // A frame clicked last still has focus; Enter would click it and drop the others.
+          event.preventDefault();
           actions.commit();
         } else {
           setPlaying((value) => !value);
