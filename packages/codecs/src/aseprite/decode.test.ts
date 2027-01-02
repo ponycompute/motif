@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { flattenFrame, MotifError } from "@motif/core";
+import { applyOps, flattenFrame, MotifError } from "@motif/core";
+import { renderExport } from "../export/render-export";
 import {
   Canvas,
   type Color,
@@ -1171,6 +1172,97 @@ describe("user data", () => {
     });
     expect(sprite.userData).toBeUndefined();
     expect(warnings).toEqual(["Some user data is damaged and was left out."]);
+  });
+});
+
+describe("layer flags and colour names", () => {
+  const spec: AseSpec = {
+    width: 2,
+    height: 1,
+    depth: 8,
+    transparentIndex: 1,
+    frameDurations: [100],
+    palettes: [
+      {
+        chunk: "new",
+        colors: [
+          [255, 0, 0],
+          [0, 0, 0],
+          [0, 255, 0],
+          [255, 0, 0],
+        ],
+        names: ["Blood", "Clear", "", "Rose"],
+      },
+    ],
+    layers: [
+      { name: "bg", background: true, flags: 4 },
+      { name: "folder", type: "group", flags: 32 },
+      { name: "locked", level: 1, editable: false },
+      { name: "plain" },
+    ],
+    cels: [
+      {
+        layer: 0,
+        frame: 0,
+        kind: "raw",
+        width: 2,
+        height: 1,
+        pixels: [0, 2],
+      },
+    ],
+  };
+  const flagsOf = (layers: { name: string; asepriteFlags?: number }[]) =>
+    Object.fromEntries(
+      layers.map((layer) => [layer.name, layer.asepriteFlags]),
+    );
+  const save = (sprite: ReturnType<typeof decode>["sprite"]) =>
+    renderExport(sprite, { format: "aseprite", path: "a.aseprite" });
+
+  test("background, locked and collapsed layers stay that way", () => {
+    const { sprite } = decode(spec);
+    const flags = {
+      bg: 2 | 4 | 8,
+      folder: 2 | 32,
+      locked: 0,
+      plain: undefined,
+    };
+    expect(flagsOf(sprite.layers)).toEqual(flags);
+    const saved = save(sprite);
+    expect(saved.summary).not.toContain("normal layer");
+    const again = decodeAseprite(saved.files[0].bytes, options).sprite;
+    expect(flagsOf(again.layers)).toEqual(flags);
+    expect(flattenFrame(again, "F1")).toEqual(flattenFrame(sprite, "F1"));
+  });
+
+  test("a background with a hole in it, or moved up, is saved as a normal layer, and says so", () => {
+    const holed = decode(spec).sprite;
+    applyOps(holed, [
+      {
+        type: "set_pixels",
+        target: { layer: "L1", frame: "F1" },
+        pixels: [{ x: 0, y: 0, color: 0 }],
+      },
+    ]);
+    const moved = decode(spec).sprite;
+    applyOps(moved, [{ type: "move_layer", layer: "L1", index: 3 }]);
+    for (const sprite of [holed, moved]) {
+      const saved = save(sprite);
+      expect(saved.summary).toContain('"bg" is written as a normal layer');
+      const again = decodeAseprite(saved.files[0].bytes, options).sprite;
+      expect(flagsOf(again.layers).bg).toBe(2 | 4);
+    }
+  });
+
+  test("colour names follow their colours, repeated ones in order", () => {
+    const { sprite } = decode(spec);
+    const names = {
+      "#00000000": ["Clear"],
+      "#ff0000": ["Blood", "Rose"],
+    };
+    expect(sprite.colorNames).toEqual(names);
+    const again = decodeAseprite(encodeAseprite(sprite), options).sprite;
+    expect(again.colorNames).toEqual(names);
+    expect(again.palette).toEqual(sprite.palette);
   });
 });
 

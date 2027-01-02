@@ -104,6 +104,12 @@ export interface Layer {
    */
   tileset?: string;
   userData?: UserData;
+  /**
+   * Layer flags of the .aseprite file that mean nothing in Motif (locked, background,
+   * collapsed and so on), as that format numbers them, to write back. Absent when they are
+   * the format's usual ones.
+   */
+  asepriteFlags?: number;
 }
 
 /** Whether a group's layers are composited together first, then laid down as one image. */
@@ -258,6 +264,11 @@ export interface Sprite {
    * in user data name the extension they belong to by its entry here.
    */
   externalFiles?: string;
+  /**
+   * Names the opened file gave its palette colours, by colour. A colour listed more than once
+   * in the palette has a name for each, in order, "" for none.
+   */
+  colorNames?: Record<string, string[]>;
   exportTargets: ExportTarget[];
   /** Counters behind the short, stable ids ("L1", "F1", "T1") that agents address. */
   nextLayerNumber: number;

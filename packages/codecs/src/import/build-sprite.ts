@@ -50,6 +50,8 @@ export interface DraftLayer {
   /** A group that is always composited on its own first. */
   isolated?: boolean;
   userData?: UserData;
+  /** See Layer.asepriteFlags. */
+  asepriteFlags?: number;
   /** The cels' user data, one entry per frame. */
   celUserData?: (UserData | undefined)[];
   /** A reference layer: shown for tracing, left out of exports. */
@@ -94,6 +96,8 @@ export interface SpriteDraft {
   userData?: UserData;
   /** See Sprite.externalFiles. */
   externalFiles?: string;
+  /** See Sprite.colorNames. */
+  colorNames?: Record<string, string[]>;
   /** The file's own palette, in order, to keep ahead of any other colours. */
   paletteSeed: string[];
   /** Set for a file whose pixels hold their own colours: the sprite gets this mode. */
@@ -347,6 +351,9 @@ export function buildSprite(
       ? { parent: `L${layer.parent + 1}` }
       : {}),
     ...(layer.userData ? { userData: layer.userData } : {}),
+    ...(layer.asepriteFlags !== undefined
+      ? { asepriteFlags: layer.asepriteFlags }
+      : {}),
   }));
   validateLayerTree(layers, "import");
   const cels = new Map<CelKey, Cel>();
@@ -451,6 +458,9 @@ export function buildSprite(
   }
   if (draft.externalFiles) {
     sprite.externalFiles = draft.externalFiles;
+  }
+  if (draft.colorNames) {
+    sprite.colorNames = draft.colorNames;
   }
   sprite.nextLayerNumber = layers.length + 1;
   sprite.nextFrameNumber = frames.length + 1;
